@@ -7,19 +7,29 @@ import { SKILLS, GUILDS } from '../src/skills.js';
 import { TOOLS } from './x402.js';
 import { useKv, kv, KEY_BASE, client } from './_store.js';
 
-// Is BaseCity listed on the x402 Bazaar? The CDP discovery API has no filter and no order (~35k rows,
-// 20 a page), so an hourly cron reads 60 pages from a cursor and remembers any BaseCity route it sees.
-const BZ = `${KEY_BASE}:bazaar:v1`, DISCOVERY = 'https://api.cdp.coinbase.com/platform/v2/x402/discovery/resources';
-export async function scanBazaar({ pages = 60, fetchImpl = fetch } = {}) {
+// Is BaseCity listed on the x402 Bazaar? The CDP discovery API has no filter and no order (~90k rows,
+// up to 1000 a page), so an hourly cron reads 30 pages of 500 from a cursor and remembers any BaseCity route it sees.
+const BZ = `${KEY_BASE}:bazaar:v1`, DISCOVERY = 'https://api.cdp.coinbase.com/platform/v2/x402/discovery/resources', STEP = 500;
+export const resourceUrlOf = (it) => String(
+  typeof it?.resource === 'string' ? it.resource
+    : (it?.resource?.url || (typeof it?.accepts?.[0]?.resource === 'string' ? it.accepts[0].resource : it?.accepts?.[0]?.resource?.url) || ''),
+);
+export async function scanBazaar({ pages = 30, reset = false, fetchImpl = fetch } = {}) {
   const st = JSON.parse((await kv('GET', BZ)) || '{}');
-  let offset = st.cursor || 0, total = st.total || 0;
+  let offset = reset ? 0 : Math.floor((st.cursor || 0) / STEP) * STEP, total = st.total || 0;
   const found = new Set(st.resources || []);
   for (let i = 0; i < pages; i++) {
-    const j = await fetchImpl(`${DISCOVERY}?limit=20&offset=${offset}`, { signal: AbortSignal.timeout(10000) }).then((r) => r.json()).catch(() => null);
+    const j = await fetchImpl(`${DISCOVERY}?limit=${STEP}&offset=${offset}`, { signal: AbortSignal.timeout(12000) })
+      .then((r) => (r.ok ? r.json() : null)).catch(() => null);
     if (!j) break;
     total = j.pagination?.total || total;
-    for (const it of j.items || []) { const u = String(it.resource || it.accepts?.[0]?.resource || ''); if (/^https:\/\/(www\.)?basecity\.space\//.test(u)) found.add(u.split('?')[0] + (u.includes('tool=') ? `?tool=${new URL(u).searchParams.get('tool')}` : '')); }
-    offset += 20; if (offset >= total) offset = 0;
+    for (const it of j.items || []) {
+      const u = resourceUrlOf(it);
+      if (/^https:\/\/(www\.)?basecity\.space\//.test(u)) {
+        found.add(u.split('?')[0] + (u.includes('tool=') ? `?tool=${new URL(u).searchParams.get('tool')}` : ''));
+      }
+    }
+    offset += STEP; if (total && offset >= total) { offset = 0; break; }
   }
   const next = { cursor: offset, total, resources: [...found], listed: found.size > 0, checkedAt: Date.now(), ...(found.size && !st.listedAt ? { listedAt: Date.now() } : st.listedAt ? { listedAt: st.listedAt } : {}) };
   await kv('SET', BZ, JSON.stringify(next));
@@ -31,9 +41,10 @@ export default async function handler(req, res) {
   res.setHeader('access-control-allow-origin', '*');
   res.setHeader('cache-control', 's-maxage=30, stale-while-revalidate=120');
   if (req.query.bazaar !== undefined) {
+    res.setHeader('cache-control', 'no-store');
     if (process.env.CRON_SECRET && req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).json({ error: 'unauthorized' });
     if (!useKv()) return res.status(200).json({ skipped: 'no KV' });
-    return res.status(200).json(await scanBazaar());
+    return res.status(200).json(await scanBazaar({ reset: req.query.reset === '1' }));
   }
   if (req.query.metrics !== undefined) {
     if (!useKv()) return res.status(200).json({ skipped: 'no KV' });

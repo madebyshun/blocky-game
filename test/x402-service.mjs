@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { TOOLS, requirement, challenge } from '../api/x402.js';
 import { card } from '../api/agent-card.js';
+import { resourceUrlOf } from '../api/work-feed.js';
 const payTo='0x92c0a50966ccdb5e25770cffd64b4b249adf42e9';
 const r=requirement('nav-premium',payTo,'https://x/api/x402?tool=nav-premium&blocky=718');
 assert.equal(r.network,'eip155:8453');assert.equal(r.amount,'20000');assert.equal(r.payTo,payTo);assert.equal(r.scheme,'exact');
@@ -9,4 +10,6 @@ const k=card({tokenId:'718',owner:payTo,entry:{active:true,soldCalls:2,soldUsdc:
 assert.equal(k.name,'Blocky #718');assert.ok(k.services.some(s=>s.name==='x402'));assert.equal(k.registrations[0].agentId,1205445);
 assert.ok(k.skills.some(s=>s.mode==='x402-instant'&&s.call.includes('blocky=718')));assert.equal(k.stats.x402Calls,2);
 assert.equal(c.extensions.bazaar.info.input.method,'POST');
+assert.equal(resourceUrlOf({ resource: { url: 'https://www.basecity.space/api/x402?tool=nav-premium&blocky=718' } }), 'https://www.basecity.space/api/x402?tool=nav-premium&blocky=718');
+assert.equal(resourceUrlOf({ resource: 'https://basecity.space/api/x402?tool=token-info' }), 'https://basecity.space/api/x402?tool=token-info');
 console.log('x402 service + agent card ok');
