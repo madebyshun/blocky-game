@@ -755,6 +755,10 @@ body.play .view-controls, body.play .chips, body.play .brand, body.play .citynav
 .tm-attest { display: block; margin-top: 5px; font: 600 10px 'JetBrains Mono', ui-monospace, monospace; color: #64748b; }
 .tm-post-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: #9aa6b8; }
 .tm-post-foot code { color: #7db1ff; font-family: 'JetBrains Mono', ui-monospace, monospace; }
+@media (max-width: 520px) {
+  .tm-head, .tm-sub-item, .tm-post-foot { flex-direction: column; align-items: stretch; }
+  .tm-right, .tm-sub-acts { align-items: flex-start; flex-direction: row; flex-wrap: wrap; }
+}
 .b10-sec-pills { display: flex; flex-wrap: wrap; gap: 5px; }
 .b10-sec-pill { border: 1px solid #262a33; background: #14161b; color: #9aa6b8; border-radius: 4px; padding: 5px 9px; font: 700 11px Inter, sans-serif; cursor: pointer; }
 .b10-sec-pill:hover { color: #fff; border-color: #3a4152; }

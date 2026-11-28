@@ -172,6 +172,13 @@ export function createWorkHQ(city, { log = () => {}, from = () => null, crew = (
           <p>${esc(s.task)}</p>
         </div>`).join('') || '<p class="lp-desc">Loading callable x402 services...</p>'}</div>`;
 
+    const bz = d.bazaar;
+    const bazaarNote = bz?.listed
+      ? ` · <span style="color:#2ee87a;font-weight:700">Listed on the x402 Bazaar${bz.resources?.length ? ` (${bz.resources.length})` : ''}</span>`
+      : bz?.scanned
+        ? ` · <span>x402 Bazaar scan ${esc(bz.scanned)}</span>`
+        : '';
+
     panel.innerHTML = `<div class="td whq-v2" role="dialog" aria-label="x402 HQ">
       <div class="td-head">
         ${itemSprite('poi-x402', 38)}
@@ -197,7 +204,7 @@ export function createWorkHQ(city, { log = () => {}, from = () => null, crew = (
         <a class="btn td-copy" href="/docs" target="_blank" rel="noopener">Docs</a>
         <a class="btn td-copy" href="/flywheel" target="_blank" rel="noopener">Flywheel</a>
       </div>
-      <div class="td-foot">Settled on Base via Coinbase CDP x402 facilitator · 100% self-custody.</div>
+      <div class="td-foot">Settled on Base via Coinbase CDP x402 facilitator · 100% self-custody${bazaarNote}.</div>
     </div>`;
     if (activeTab === 'worker') mountWorkerTab();
   }

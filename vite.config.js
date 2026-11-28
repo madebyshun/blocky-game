@@ -7,7 +7,7 @@ export default defineConfig(({ mode }) => {
   Object.assign(process.env, loadEnv(mode, process.cwd(), ''));
   // share cards need absolute image URLs: SITE_URL, siteUrl in src/config.js, or the Vercel production domain
   const env = process.env;
-  const prodApi = env.PROD_API === '1' || env.PROD_API === 'true' ? 'https://basecity.space' : (env.PROD_API || '');
+  const prodApi = env.PROD_API === '0' ? '' : env.PROD_API === '1' || env.PROD_API === 'true' ? 'https://basecity.space' : (env.PROD_API || '');
   const previewApi = env.PROD_API === '0' ? '' : (prodApi || 'https://basecity.space');
   const site = (env.SITE_URL || CONFIG.siteUrl || (env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
   const stripOrigin = (proxy) => {

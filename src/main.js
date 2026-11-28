@@ -1492,6 +1492,33 @@ new ResizeObserver(() => document.documentElement.style.setProperty('--side-top'
   requestAnimationFrame(frame);
   if (shouldResumePlayAfterPrivy() || qs.has('play')) enterGame();
   else if (STREAM) startStream();
+  else if (import.meta.env.DEV && qs.get('film') === 'base-minute') {
+    const devClip = '/clips/base-minute.js';
+    try { await (await import(/* @vite-ignore */ devClip)).start(); }
+    catch (error) { toast('ONE MINUTE ON BASE', 'Replay unavailable', error.message); }
+  }
+  else if (import.meta.env.DEV && qs.get('film') === 'first-block') {
+    const devClip = '/clips/first-block.js';
+    await import(/* @vite-ignore */ devClip);
+  }
+  else if (qs.get('film') === 'trailer') {
+    try {
+      const mod = await import('../clips/trailer.js');
+      mod.start({ autoplay: true });
+    } catch (err) {
+      console.error('[trailer]', err);
+      toast('TRAILER ERROR', err?.message || 'Failed to load trailer', 'Check browser console');
+    }
+  }
+  else if (qs.get('film') === 'tasks') {
+    try {
+      const mod = await import('../clips/tasks-trailer.js');
+      mod.start({ autoplay: true });
+    } catch (err) {
+      console.error('[tasks-trailer]', err);
+      toast('TASKS TRAILER ERROR', err?.message || 'Failed to load tasks trailer', 'Check browser console');
+    }
+  }
   else if (qs.get('film')) filmCast(qs.get('film'));
   else if (qs.get('shot')) { // ?shot=jetcam: straight into the film camera on that shot (for recording)
     const id = qs.get('shot');

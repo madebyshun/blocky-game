@@ -126,5 +126,6 @@
 }
 @media (max-width: 640px) {
   .mx-guilds { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .mx-chart { height: 110px; }
+  .mx-chart { height: 110px; overflow-x: auto; }
+  .ag-price label, .ag-price input { width: 100%; }
 }

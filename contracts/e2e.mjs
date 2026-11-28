@@ -157,7 +157,7 @@ assert.equal((await call(nftApi, { url: '/api/nft/999', query: { id: '999' } }))
 assert.equal((await call(nftApi, { url: '/api/nft/abc', query: { id: 'abc' } })).code, 404);
 r = await call(nftApi, { url: '/api/nft/collection', query: { id: 'collection' } });
 assert.equal(r.body.name, 'BaseCity Blockies');
-assert.match(r.body.description, /Trading opens once \$75 of \$BLOCKY has been bought/);
+assert.match(r.body.description, /Every \$5 of \$BLOCKY a wallet buys brings one Blocky.*a Blocky held a day is a citizen for good/);
 assert.equal(r.body.seller_fee_basis_points, 500);
 assert.equal(r.body.fee_recipient, '0x8eBA37eF94E6b831Fe8bf6a62e79D0DC6FD8C34D');
 r = await call(nftApi, { url: '/api/nft/collection.svg', query: { id: 'collection.svg' } });

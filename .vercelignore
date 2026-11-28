@@ -1,7 +1,15 @@
 node_modules
 contracts/node_modules
 dist
-clips
+clips/*.mp4
+clips/*.webm
+clips/base-dashboard-*
+clips/base-minute.js
+clips/first-block.js
+api/_phone-market.js
+src/blocky-phone.*
+src/phone-stock-data.js
+public/base-minute.json
 docs/posters
 docs/deliveries
 .git
