@@ -2,7 +2,7 @@
 const landmarks = [
   ['square', 'Town Square', 0, 0, 5, 1],
   ['cottage', 'Riverside Cottage', 0, -1, 4, 3],
-  ['house', 'Builder House', -1, 0, 4, 4],
+  ['house', 'Task Hall', -1, 0, 4, 4],
   ['cafe', 'Corner Café', -1, 1, 4, 3],
   ['park', 'River Park', 1, 1, 5, 1],
 ];

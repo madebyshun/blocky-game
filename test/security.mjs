@@ -111,6 +111,28 @@ assert.equal((await submitLocked()).status, 503, 'escrow unreadable: try again, 
 tasks.deps.readEscrowSubmission = async () => '0x' + 'ab'.repeat(32);
 const lsub = (await submitLocked()).body.submission;
 assert.ok(lsub?.id, 'a delivery recorded on the escrow is accepted');
+assert.equal((await submitLocked()).status, 409, 'one submission per wallet');
+assert.equal((await post(await sign(requester, 'submit', { taskId: lockedTask.id, worker: requester.address, blockyName: 'B', actorType: 'citizen', summary: 'paying myself for it', proofUrl: '' }))).status, 400, 'nobody does their own task');
+assert.equal((await post(await sign(requester, 'cancel', { taskId: lockedTask.id, requester: requester.address }))).status, 409, 'a task with submitted work cannot be cancelled');
+assert.equal((await post(await sign(requester, 'create', escTask('Not locked')))).status, 409, 'with the escrow on, only a locked reward gets listed');
+{
+  const second = (await createEsc('Closed by chain', 33, lockStub({ _hash: escHash('Closed by chain') }))).body.task;
+  const close = () => post({ action: 'cancel', taskId: second.id, requester: requester.address });
+  assert.equal((await close()).status, 409, 'unsigned close while the escrow still holds the reward');
+  tasks.deps.readEscrowTask = async () => { throw new Error('rpc down'); };
+  assert.equal((await close()).status, 409, 'escrow unreadable: the task stays open');
+  tasks.deps.readEscrowTask = lockStub({ 7: 4 });
+  assert.equal((await close()).body.task.status, 'cancelled', 'the escrow returned the reward: the task closes');
+}
+{
+  const realNow = Date.now; const at = realNow() + 2 * 86400e3; Date.now = () => at;
+  const late = async (acct) => { const b = { taskId: lockedTask.id, worker: acct.address, blockyName: 'B', actorType: 'citizen', summary: 'finished before the deadline', proofUrl: '' }, issuedAt = new Date(at).toISOString(); return post({ ...b, action: 'submit', issuedAt, signature: await acct.signMessage({ message: taskMessage('submit', { ...b, action: 'submit' }, issuedAt) }) }); };
+  const inTime = wallet();
+  assert.equal((await late(inTime)).status, 200, 'work the escrow recorded in time can still be listed during the review');
+  tasks.deps.readEscrowSubmission = async () => '0x' + '0'.repeat(64);
+  assert.equal((await late(wallet())).status, 409, 'late work is refused');
+  Date.now = realNow;
+}
 const doneLog = (taskNo, payout, fee, to = worker.address) => ({ address: ESC, topics: [TASK_COMPLETED, pad(toHex(taskNo)), pad(requester.address), pad(to)], data: '0x' + payout.toString(16).padStart(64, '0') + fee.toString(16).padStart(64, '0') + '0'.repeat(64) });
 const approveLocked = (logs) => { tasks.deps.getReceipt = async () => ({ status: 'success', logs }); return post({ action: 'approve', taskId: lockedTask.id, submissionId: lsub.id, requester: requester.address, payTxHash: '0x' + 'c'.repeat(64) }); };
 assert.equal((await approveLocked([transferLog(USDC, ESC, worker.address, 970_000n)])).status, 409, 'money from the escrow without its TaskCompleted event');

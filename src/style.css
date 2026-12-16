@@ -1559,3 +1559,29 @@ body > dialog.game-access { visibility: visible !important; width: min(380px, ca
 .game-access .ga-dots i { width: 9px; height: 9px; border-radius: 50%; background: #ffc83d; animation: ga-pulse 1.6s ease-in-out infinite; }
 @keyframes ga-pulse { 50% { opacity: 0.3; } }
 @media (prefers-reduced-motion: reduce) { .game-access .ga-dots i { animation: none; } }
+
+/* The task board in the game's Tasks window (src/task-board.js) */
+#gm-tasks-tabs { margin: 12px 0; }
+.tb { color: #f5f7fb; }
+.tb .tb-body { margin-top: 12px; }
+.tb-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.tb-row span { min-width: 0; overflow-wrap: anywhere; }
+.tb-row b, .tb-row small { display: block; }
+.tb-row b { font: 700 14px/1.35 Inter, sans-serif; }
+.tb-row small { margin-top: 3px; font-size: 12px; color: #9aa6b8; }
+.tb-row strong { flex: none; font: 700 15px 'JetBrains Mono', ui-monospace, monospace; color: #2ee87a; }
+.tb-row:focus-visible, .tb-foot button:focus-visible { outline: 2px solid #7db1ff; outline-offset: 3px; }
+.tb-text { margin: 0 0 10px; font-size: 13px; line-height: 1.5; color: #d5dceb; white-space: pre-line; overflow-wrap: anywhere; }
+.tb-note { display: block; margin: 8px 0 0; font-size: 11.5px; line-height: 1.45; color: #9aa6b8; }
+.tb-note a, .tb-sub a { color: #7db1ff; overflow-wrap: anywhere; }
+.tb-sub { margin: 10px 0; padding: 12px; border-radius: 6px; background: #1a1e26; font-size: 13px; }
+.tb-sub > b { display: block; margin-bottom: 6px; }
+.tb-sub .btn { display: block; margin-top: 10px; }
+.tb-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.tb textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 4px; border: 1px solid #262a33; background: #0d0e11; color: #f5f7fb; font: 600 13.5px/1.45 Inter, sans-serif; resize: vertical; }
+.tb textarea:focus { outline: none; border-color: #0052ff; box-shadow: 0 0 0 2px rgba(0, 82, 255, 0.28); }
+.tb button:disabled { opacity: 0.5; cursor: default; }
+.tb-foot { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 12px; font: 600 12px 'JetBrains Mono', ui-monospace, monospace; color: #9aa6b8; }
+.tb-foot button { border: 0; padding: 4px 0; background: none; color: #7db1ff; font: 700 12px Inter, sans-serif; cursor: pointer; }
+.tb .tm-list { max-height: none; } /* the window itself scrolls */
+.gm-modal-wrap > .gm-tasks-modal { width: min(560px, 100%); }

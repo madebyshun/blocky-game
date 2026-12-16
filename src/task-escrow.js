@@ -185,7 +185,7 @@ function pubClient() {
 export async function lockTaskEscrow({
   provider, account, tokenAddress, amount, decimals = 6,
   evaluatorAddress, expiryHours = 24, mode = 'bounty', gate = 'open',
-  criteriaHash = zeroHash, onStatus,
+  criteriaHash = zeroHash, onStatus, onSent, onReverted,
 }) {
   if (!escrowConfigured()) throw new Error('BaseCityTaskEscrow contract is not configured yet (set VITE_TASK_ESCROW_ADDRESS).');
   const escrow = getAddress(TASK_ESCROW_ADDRESS);
@@ -197,7 +197,7 @@ export async function lockTaskEscrow({
 
   await toBase(provider);
 
-  onStatus?.('Checking token allowance for BaseCity Task Escrow...');
+  onStatus?.('Checking your USDC…');
   const allowance = await pubClient().readContract({
     address: token,
     abi: erc20Abi,
@@ -206,7 +206,7 @@ export async function lockTaskEscrow({
   }).catch(() => 0n);
 
   if (allowance < units) {
-    onStatus?.('Approve token spend for BaseCity Task Escrow in your wallet...');
+    onStatus?.('1 of 3: allow the escrow to take the reward, in your wallet…');
     const appData = encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [escrow, units] });
     const appHash = await sendTx(provider, withBuilderCode({ from: owner, to: token, data: appData }));
     onStatus?.('Waiting for approval confirmation on Base...');
@@ -218,16 +218,17 @@ export async function lockTaskEscrow({
   const modeCode = mode === 'claim' ? 1 : 0;
   const gateCode = GATE_MODES.find((g) => g.id === gate)?.code ?? 0;
 
-  onStatus?.('Confirm onchain escrow lock in your wallet...');
+  onStatus?.('2 of 3: lock the reward, in your wallet…');
   const data = encodeFunctionData({
     abi: TASK_ESCROW_ABI,
     functionName: 'createTask',
     args: [token, units, evalAddr, deadline, modeCode, gateCode, criteriaHash],
   });
   const txHash = await sendTx(provider, withBuilderCode({ from: owner, to: escrow, data }));
+  onSent?.(txHash);
   onStatus?.('Confirming escrow lock on Base...');
   const res = await waitTx(txHash, provider);
-  if (res.ok === false) throw new Error('Escrow createTask transaction reverted on Base.');
+  if (res.ok === false) { onReverted?.(); throw new Error('Locking the reward failed on Base. Nothing was taken; you can try again.'); }
 
   let escrowTaskId = null;
   try {
@@ -238,7 +239,7 @@ export async function lockTaskEscrow({
   return { escrowTaskId, escrowTxHash: txHash };
 }
 
-export async function completeEscrowOnchain({ provider, account, escrowTaskId, winner, attestationHash = zeroHash, onStatus }) {
+export async function completeEscrowOnchain({ provider, account, escrowTaskId, winner, attestationHash = zeroHash, onStatus, onSent }) {
   if (!escrowConfigured()) throw new Error('BaseCityTaskEscrow contract is not configured.');
   const escrow = getAddress(TASK_ESCROW_ADDRESS);
   const data = encodeFunctionData({
@@ -247,8 +248,9 @@ export async function completeEscrowOnchain({ provider, account, escrowTaskId, w
     args: [BigInt(escrowTaskId), getAddress(winner), attestationHash || zeroHash],
   });
   await toBase(provider);
-  onStatus?.('Confirm onchain escrow settlement (auto-splits Flywheel fee)...');
+  onStatus?.('Confirm the payment in your wallet…');
   const txHash = await sendTx(provider, withBuilderCode({ from: account, to: escrow, data }));
+  onSent?.(txHash);
   onStatus?.('Confirming escrow payout on Base...');
   const res = await waitTx(txHash, provider);
   if (res.ok === false) throw new Error('Escrow complete() reverted (ensure winner submitted onchain or wallet is evaluator).');
@@ -269,19 +271,21 @@ export async function refundExpiredEscrowOnchain({ provider, account, escrowTask
   onStatus?.('Confirming refund on Base...');
   const res = await waitTx(txHash, provider);
   if (res.ok === false) throw new Error('Escrow refundExpired() reverted (deadline may not have passed yet).');
+  if (res.ok == null) throw new Error('Base has not confirmed yet. Wait a minute, then try again.');
   return txHash;
 }
 
 // Anyone can call this once the deadline plus the 3-day review window has passed with work submitted and nobody
 // deciding: the first submitter is paid (requester judged their own task) or the requester is refunded (a third-party
 // evaluator went missing).
-export async function settleDefaultEscrowOnchain({ provider, account, escrowTaskId, onStatus }) {
+export async function settleDefaultEscrowOnchain({ provider, account, escrowTaskId, onStatus, onSent }) {
   if (!escrowConfigured()) throw new Error('BaseCityTaskEscrow contract is not configured.');
   const escrow = getAddress(TASK_ESCROW_ADDRESS);
   const data = encodeFunctionData({ abi: TASK_ESCROW_ABI, functionName: 'settleDefault', args: [BigInt(escrowTaskId)] });
   await toBase(provider);
   onStatus?.('Confirm the default settlement in your wallet...');
   const txHash = await sendTx(provider, withBuilderCode({ from: account, to: escrow, data }));
+  onSent?.(txHash);
   onStatus?.('Confirming settlement on Base...');
   const res = await waitTx(txHash, provider);
   if (res.ok === false) throw new Error('settleDefault() reverted (the review window may still be open, or there is no submission).');
@@ -299,10 +303,48 @@ export async function submitWorkEscrowOnchain({ provider, account, escrowTaskId,
   if (done && done !== zeroHash) return null; // already on chain
   const data = encodeFunctionData({ abi: TASK_ESCROW_ABI, functionName: 'submitWork', args: [BigInt(escrowTaskId), deliveryHash] });
   await toBase(provider);
-  onStatus?.('Confirm recording your delivery on the escrow (a small gas fee)...');
+  onStatus?.('Record your work on Base, in your wallet (small gas fee)…');
   const txHash = await sendTx(provider, withBuilderCode({ from: worker, to: escrow, data }));
   onStatus?.('Confirming your delivery on Base...');
   const res = await waitTx(txHash, provider);
   if (res.ok === false) throw new Error('Recording the delivery on the escrow reverted (the task may be closed, expired or gated).');
+  if (res.ok == null) throw new Error('Base has not confirmed yet. Wait a minute, then try again.');
   return txHash;
+}
+
+// The poster takes the reward back while nobody has submitted work.
+export async function cancelEscrowOnchain({ provider, account, escrowTaskId, onStatus }) {
+  if (!escrowConfigured()) throw new Error('BaseCityTaskEscrow contract is not configured.');
+  const data = encodeFunctionData({ abi: TASK_ESCROW_ABI, functionName: 'cancelTask', args: [BigInt(escrowTaskId)] });
+  await toBase(provider);
+  onStatus?.('Confirm taking your reward back, in your wallet…');
+  const txHash = await sendTx(provider, withBuilderCode({ from: account, to: getAddress(TASK_ESCROW_ADDRESS), data }));
+  onStatus?.('Waiting for Base…');
+  const res = await waitTx(txHash, provider);
+  if (res.ok === false) throw new Error('The escrow refused: someone may have just submitted work, or the task is already closed.');
+  if (res.ok == null) throw new Error('Base has not confirmed yet. Check your wallet, then try again in a minute.');
+  return txHash;
+}
+
+const escrowEvents = (receipt, eventName) => parseEventLogs({ abi: TASK_ESCROW_ABI, eventName, logs: receipt.logs })
+  .filter((l) => l.address.toLowerCase() === TASK_ESCROW_ADDRESS.toLowerCase());
+// which lock a createTask transaction made; { escrowTaskId: null } while Base has not confirmed it
+export async function escrowLockOf(tx) {
+  const receipt = await pubClient().getTransactionReceipt({ hash: tx }).catch(() => null);
+  if (!receipt) return { escrowTaskId: null };
+  if (receipt.status !== 'success') return { escrowTaskId: null, reverted: true };
+  const hit = escrowEvents(receipt, 'TaskCreated')[0];
+  return { escrowTaskId: hit ? Number(hit.args.taskId) : null };
+}
+// who a payout transaction paid: {} while Base has not confirmed it
+export async function escrowPayoutOf(tx) {
+  const receipt = await pubClient().waitForTransactionReceipt({ hash: tx, timeout: 30000 }).catch(() => null);
+  if (!receipt) return {};
+  if (receipt.status !== 'success') return { reverted: true };
+  return { winner: escrowEvents(receipt, 'TaskCompleted')[0]?.args.winner.toLowerCase() };
+}
+let feeRead = null;
+export function escrowFeeBps() { // the fee on new tasks, as the contract has it now
+  feeRead ||= pubClient().readContract({ address: getAddress(TASK_ESCROW_ADDRESS), abi: TASK_ESCROW_ABI, functionName: 'feeBps' }).then(Number).catch(() => { feeRead = null; return null; });
+  return feeRead;
 }

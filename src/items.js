@@ -122,6 +122,7 @@ export function poiSpriteId(id) {
     exchange: 'poi-exchange',
     x402: 'poi-x402',
     tasks: 'poi-tasks',
+    board: 'poi-tasks',
     usdc: 'poi-usdc',
     morpho: 'poi-morpho',
     launch: 'poi-launch',

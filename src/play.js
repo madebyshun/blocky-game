@@ -18,6 +18,7 @@ import { now } from './time.js';
 import { PROJECTS } from './projects.js';
 import { createGameWorld, GAME_NODES } from './game-world.js';
 import { createSkatePlaza, createSkateRoom, makeSkateboardMesh, getPlazaSurface, isInsideSkatePlaza, SKATE_PLAZA } from './skate-plaza.js';
+import { createTaskBoard } from './task-board.js';
 import { itemSprite, itemIcon, poiSpriteId, rarityGemId } from './items.js';
 
 const v3 = () => new THREE.Vector3();
@@ -99,7 +100,7 @@ function modalOpen() {
   return Boolean(document.querySelector('.td-wrap:not([hidden]), .cinema-room:not([hidden]), .skate-room:not([hidden]), .gm-modal-wrap:not([hidden])'));
 }
 
-export function createPlayMode({ scene, renderer, city, controls, street, sim, crew, views, toast, onInteract, onOpenRanks, onOpenAction, onExit }) {
+export function createPlayMode({ scene, renderer, city, controls, street, sim, crew, views, toast, onInteract, onOpenRanks, onOpenAction, onConnectWallet, onExit }) {
   const cam = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 450);
   const hud = document.getElementById('play-hud');
   const promptEl = document.getElementById('play-prompt');
@@ -242,7 +243,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       if (destination) { routeFirstShift(destination); return; }
       const claimId = e.target.closest('[data-qt-claim]')?.dataset.qtClaim;
       if (claimId) { world.claimDailyMission(claimId); return; }
-      if (e.target.closest('[data-qt-open]')) { openTasks(); return; }
+      if (e.target.closest('[data-qt-open]')) { openTasks('shift'); return; }
       if (e.target.closest('[data-qt-toggle]')) { trackerCollapsed = !trackerCollapsed; renderQuestTracker(); }
     });
   }
@@ -614,7 +615,9 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     </div>`;
   document.body.appendChild(lockerWrap);
 
-  // BaseCity Native TaskMarket & Citizen Missions Modal (T)
+  // Tasks (T): the paid task board, and the First Shift missions
+  let tasksTab = 'board';
+  const taskBoard = createTaskBoard({ onConnect: onConnectWallet, getName: () => customAvatar.name, toast });
   const tasksWrap = document.createElement('div');
   tasksWrap.className = 'gm-modal-wrap';
   tasksWrap.hidden = true;
@@ -622,9 +625,13 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     <div class="td gm-tasks-modal" role="dialog" aria-modal="true" aria-label="BaseCity Tasks">
       <div class="td-head">
         ${itemSprite('poi-tasks', 38)}
-        <div class="td-title"><b>BASECITY TASKS</b><span>First Shift and local city contracts</span></div>
+        <div class="td-title"><b>TASK BOARD</b><span>Do a task, get paid in USDC on Base</span></div>
         <button type="button" class="td-x" id="gm-tasks-close">Close</button>
       </div>
+      <nav class="lp-seg" id="gm-tasks-tabs" aria-label="Tasks">
+        <button type="button" class="lp-seg-btn" data-ttab="board">Earn USDC</button>
+        <button type="button" class="lp-seg-btn" data-ttab="shift">City missions</button>
+      </nav>
       <div id="gm-tasks-body"></div>
     </div>`;
   document.body.appendChild(tasksWrap);
@@ -765,6 +772,13 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
 
 
   function renderTasksModal() {
+    tasksWrap.querySelectorAll('[data-ttab]').forEach((b) => b.classList.toggle('on', b.dataset.ttab === tasksTab));
+    tasksWrap.querySelector('.td-title').innerHTML = tasksTab === 'board' ? '<b>TASK BOARD</b><span>Do a task, get paid in USDC on Base</span>' : '<b>CITY MISSIONS</b><span>First Shift and daily city contracts</span>';
+    if (tasksTab === 'board') {
+      tasksWrap.querySelector('#gm-tasks-body').replaceChildren(taskBoard.el);
+      taskBoard.show();
+      return;
+    }
     const { firstShift, dailies } = world.getProgressionSummary();
     tasksWrap.querySelector('#gm-tasks-body').innerHTML = `
       <section class="first-shift">
@@ -781,12 +795,15 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       </section>`;
   }
 
-  function openTasks() {
+  function openTasks(tab = 'board') {
+    tasksTab = tab === 'shift' ? 'shift' : 'board';
     renderTasksModal();
     tasksWrap.hidden = false;
   }
 
   tasksWrap.addEventListener('click', (event) => {
+    const tab = event.target.closest('[data-ttab]')?.dataset.ttab;
+    if (tab) { tasksTab = tab; renderTasksModal(); return; }
     const id = event.target.closest('[data-contract]')?.dataset.contract;
     if (!id) return;
     world.claimDailyMission(id);
@@ -1134,7 +1151,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     const li = Math.round(x / PITCH), lj = Math.round(z / PITCH);
     if (li <= -4 && lj >= -2 && lj <= 1) { return 'STOCK STREET'; }
     if (li <= -4 && lj >= 2 && lj <= 5) return 'BASE LIVE';
-    if (li === -1 && lj === 1) { return 'X402 AGENT HQ'; }
+    if (li === -1 && lj === 0) { return 'TASK HALL'; }
     if (li === -1 && lj === 3) { return 'LAUNCHPAD TOWER'; }
     if (li >= -3 && li <= 2 && lj >= 2 && lj <= 3) { return 'DEFI STRIP'; }
     if (Math.abs(li) <= 1 && Math.abs(lj) <= 1) return 'CIVIC CORE';
@@ -1434,7 +1451,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
 
   function interact() {
     if (!active || !nearLot || modalOpen()) return;
-    if (nearLot.type === 'game-node' && nearLot.node.id === 'founder') { openTasks(); return; }
+    if (nearLot.type === 'game-node' && nearLot.node.id === 'founder') { openTasks('shift'); return; }
     if (nearLot.type === 'game-node') {
       world.handleNodeInteract(nearLot.node);
       syncUserPill();
@@ -1957,7 +1974,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   if (newsBtn) newsBtn.onclick = () => world.openNews();
   if (shopBtn) shopBtn.onclick = () => world.openShop();
   if (ctaBtn) ctaBtn.onclick = () => { if (!modalOpen()) world.openPlotStudio(); };
-  if (questBtn) questBtn.onclick = openTasks;
+  if (questBtn) questBtn.onclick = () => openTasks();
   if (rankBtn) rankBtn.onclick = () => onOpenRanks?.();
   if (mapBtn) mapBtn.onclick = openFullMap;
   mapWrap?.querySelector('#pm-expand')?.addEventListener('click', (e) => {

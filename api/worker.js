@@ -4,7 +4,7 @@ import {client,useKv,kv} from './_store.js';
 import {workerSettings,controlMessage,workerGrantMessage} from '../src/worker-protocol.js';
 import {get,set,read,write,session,sessionOwner,owners,index,hash,prefix,seal,publicState} from './_worker-store.js';
 import {assertOwners,tick,log,blue} from './_worker-engine.js';
-import {tickCityTasks} from './city-tasks.js';
+import {tickCityTasks} from './_city-worker.js';
 export const config={maxDuration:60};
 export default async function handler(req,res){res.setHeader('Cache-Control','no-store');try{
  if(req.method==='GET'&&req.query?.cron==='1'){

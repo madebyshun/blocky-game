@@ -435,11 +435,12 @@ ipoBtn.onclick = () => { directory.close(); builderList.close(); baseLivePanel.c
   let cityWalletName = '';
   const wWrap = document.createElement('div');
   wWrap.className = 'td-wrap';
+  wWrap.style.zIndex = 95; // above the game's windows: the task board opens it
   wWrap.hidden = true;
   wWrap.innerHTML = `
     <div class="td cw-modal" role="dialog" aria-modal="true" aria-label="Connect Base Wallet">
       <div class="td-head">
-        <div class="td-title"><b>BASE WALLET</b><span>Connect once to enter BaseCity, trade & work tasks</span></div>
+        <div class="td-title"><b>BASE WALLET</b><span>Post tasks and get paid on Base</span></div>
         <button type="button" class="td-x" id="cw-close">Close</button>
       </div>
       <div id="cw-body" style="margin-top:12px"></div>
@@ -460,15 +461,15 @@ ipoBtn.onclick = () => { directory.close(); builderList.close(); baseLivePanel.c
         <div class="cw-info">
           <div><span>Wallet</span><b>${esc(cityAddr.slice(0, 6))}…${esc(cityAddr.slice(-4))}</b></div>
           <div><span>Network</span><b>Base Mainnet</b></div>
-          <div><span>Your Blockies</span><b>${owned}</b></div>
+          ${CONFIG.showToken ? `<div><span>Your Blockies</span><b>${owned}</b></div>` : ''}
         </div>
         <div class="td-actions" style="margin-top:12px">
-          <button type="button" class="btn td-go" id="cw-enter-play">Enter City (Play)</button>
+          <button type="button" class="btn td-go" id="cw-enter-play">${play?.active ? 'Back to the game' : 'Enter City (Play)'}</button>
           <button type="button" class="btn td-copy" id="cw-copy">Copy</button>
           <button type="button" class="btn td-copy" id="cw-switch">Switch</button>
           <button type="button" class="btn td-copy" id="cw-disc">Disconnect</button>
         </div>`;
-      body.querySelector('#cw-enter-play').onclick = () => { wWrap.hidden = true; play.enter(); };
+      body.querySelector('#cw-enter-play').onclick = () => { wWrap.hidden = true; if (!play.active) play.enter(); };
       body.querySelector('#cw-copy').onclick = async (e) => {
         const btn = e.currentTarget;
         try { await navigator.clipboard.writeText(cityAddr); btn.textContent = 'Copied'; } catch { btn.textContent = 'Failed'; }
@@ -508,12 +509,13 @@ ipoBtn.onclick = () => { directory.close(); builderList.close(); baseLivePanel.c
       </div>`;
     const msg = body.querySelector('#cw-msg');
     const showMsg = (text, err = false) => { msg.hidden = false; msg.className = err ? 'lp-msg err' : 'lp-msg'; msg.textContent = text; };
-    const onConnected = (addr, name) => {
+    const onConnected = (addr, name, provider) => {
       cityAddr = addr;
       cityWalletName = name;
       syncBtn();
+      window.dispatchEvent(new CustomEvent('basecity:wallet-changed', { detail: { address: addr, name, provider } }));
       toast('WALLET CONNECTED', `${addr.slice(0, 6)}…${addr.slice(-4)}`, `${name} · Base Mainnet`);
-      renderWalletModal(false);
+      if (play?.active) wWrap.hidden = true; else renderWalletModal(false);
     };
     body.querySelectorAll('[data-cw-privy]').forEach((b) => {
       b.onclick = async () => {
@@ -538,7 +540,7 @@ ipoBtn.onclick = () => { directory.close(); builderList.close(); baseLivePanel.c
       try {
         showMsg('Verifying code & creating Base wallet...');
         const res = await verifyPrivyEmailCode(email, otp);
-        if (res?.address) onConnected(res.address, res.name || 'Privy');
+        if (res?.address) onConnected(res.address, res.name || 'Privy', res.provider);
       } catch (err) { showMsg(err.message || 'Invalid code', true); }
     });
     body.querySelectorAll('[data-cwi]').forEach((b) => {
@@ -547,7 +549,7 @@ ipoBtn.onclick = () => { directory.close(); builderList.close(); baseLivePanel.c
         if (!w) return;
         try {
           const addr = await connect(w.provider, w);
-          onConnected(addr, w.name);
+          onConnected(addr, w.name, w.provider);
         } catch (err) {
           if (!rejected(err)) { msg.hidden = false; msg.className = 'lp-msg err'; msg.textContent = err.message || 'Connection failed'; }
         }
@@ -557,7 +559,7 @@ ipoBtn.onclick = () => { directory.close(); builderList.close(); baseLivePanel.c
       try {
         const p = await smartWallet(CONFIG.cityName || 'BaseCity', `${location.origin}/favicon.svg`);
         const addr = await connect(p, { name: 'Smart Wallet' });
-        onConnected(addr, 'Smart Wallet');
+        onConnected(addr, 'Smart Wallet', p);
       } catch (err) {
         if (!rejected(err)) { msg.hidden = false; msg.className = 'lp-msg err'; msg.textContent = err.message || 'Connection failed'; }
       }
@@ -569,7 +571,7 @@ ipoBtn.onclick = () => { directory.close(); builderList.close(); baseLivePanel.c
   }
   wWrap.querySelector('#cw-close').onclick = () => { wWrap.hidden = true; };
   wWrap.addEventListener('click', (e) => { if (e.target === wWrap) wWrap.hidden = true; });
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && !wWrap.hidden) wWrap.hidden = true; });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && !wWrap.hidden) { e.preventDefault(); wWrap.hidden = true; } });
   restoreWallet().then((saved) => {
     if (saved?.address) { cityAddr = saved.address; cityWalletName = saved.name || 'Wallet'; syncBtn(); }
     else {
@@ -1061,6 +1063,7 @@ const play = createPlayMode({
   views: () => views,
   toast,
   onOpenRanks: () => ranksModal.open(),
+  onConnectWallet: () => $('city-wallet-btn')?.click(),
   onOpenAction: (action, arg = '') => {
     if (action === 'trade') { openBlocky10('trade', arg); return; }
     if (action === 'blocky') { openBlocky10('blocky'); return; }
