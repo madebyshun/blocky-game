@@ -158,7 +158,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   let customAvatar = loadDefaultAvatar();
 
   const firstShiftStops = [
-    { id: 'quarry', flag: 'mined', title: 'Mine silicon', hint: 'At River Silicon Quarry, press E or tap Mine Silicon.' },
+    { id: 'quarry', flag: 'mined', title: 'Mine silicon', hint: 'At River Silicon Quarry, <i class="key-hint">press E or </i>tap Mine Silicon.' },
     { id: 'fab', flag: 'crafted', title: 'Craft AI chips', hint: 'At the Chip Fab, interact and press Craft AI Chips.' },
     { id: 'myplot', flag: 'built', title: 'Build your first structure', hint: 'Claim your plot, select a tile and place a structure.' },
   ];
@@ -224,12 +224,12 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   });
 
   function initDockSprites() {
-    if (userBtn) userBtn.innerHTML = `${itemIcon('chips', 18)}<span>Craft (U)</span>`;
-    if (mapBtn) mapBtn.innerHTML = `${itemIcon('compass-gold', 18)}<span>Map (M)</span>`;
-    if (questBtn) questBtn.innerHTML = `${itemIcon('poi-tasks', 18)}<span>Tasks (T)</span>`;
-    if (newsBtn) newsBtn.innerHTML = `${itemIcon('newspaper', 18)}<span>News (N)</span>`;
-    if (shopBtn) shopBtn.innerHTML = `${itemIcon('poi-shop', 18)}<span>Shop (B)</span>`;
-    if (rankBtn) rankBtn.innerHTML = `${itemIcon('poi-ranks', 18)}<span>Ranks (L)</span>`;
+    if (userBtn) userBtn.innerHTML = `${itemIcon('chips', 18)}<span>Craft<i class="key-hint"> (U)</i></span>`;
+    if (mapBtn) mapBtn.innerHTML = `${itemIcon('compass-gold', 18)}<span>Map<i class="key-hint"> (M)</i></span>`;
+    if (questBtn) questBtn.innerHTML = `${itemIcon('poi-tasks', 18)}<span>Tasks<i class="key-hint"> (T)</i></span>`;
+    if (newsBtn) newsBtn.innerHTML = `${itemIcon('newspaper', 18)}<span>News<i class="key-hint"> (N)</i></span>`;
+    if (shopBtn) shopBtn.innerHTML = `${itemIcon('poi-shop', 18)}<span>Shop<i class="key-hint"> (B)</i></span>`;
+    if (rankBtn) rankBtn.innerHTML = `${itemIcon('poi-ranks', 18)}<span>Ranks<i class="key-hint"> (L)</i></span>`;
   }
   initDockSprites();
 
@@ -361,7 +361,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         eyebrow: 'GAME NODE · INTERACTIVE',
         title: node.full,
         desc: node.desc,
-        rows: cd > 0 ? [['Cooldown', world.fmtCooldown(cd)]] : [['Status', 'Ready (Press E nearby)']],
+        rows: cd > 0 ? [['Cooldown', world.fmtCooldown(cd)]] : [['Status', 'Ready']],
         gps: [node.enter[0], node.enter[1]],
         primaryLbl: node.actionLbl,
         onPrimary: () => world.handleNodeInteract(node),
@@ -372,10 +372,8 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       showInspect({
         eyebrow: 'DISTRICT · STOCK STREET',
         title: 'Stock Street · Tokenized Stocks',
-        desc: 'Trade Coinbase Tokenized Stocks 24/7 & 1-tx Sector Baskets on Base.',
+        desc: 'One tower for each tokenized stock on Base, as tall as its onchain activity.',
         gps: [-36, 0],
-        primaryLbl: 'Trade Stocks',
-        onPrimary: () => onOpenAction?.('trade'),
       });
       return;
     }
@@ -385,8 +383,6 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         title: 'Base Live District',
         desc: 'Real-time Base Mainnet blocks & live transaction streams.',
         gps: [-36, 28],
-        primaryLbl: 'Open Base Live',
-        onPrimary: () => onOpenAction?.('live'),
       });
       return;
     }
@@ -404,8 +400,6 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
           desc: proj?.tagline || p.brand.tagline || 'Base Ecosystem Project Headquarters.',
           rows: [['Grid', `(${li}, ${lj})`]],
           gps: [gx, gz + 4],
-          primaryLbl: 'Open HQ & Stamp',
-          onPrimary: () => (proj ? world.openProjectDossier(proj) : onInteract?.(p)),
           link: p.brand.url ? { href: p.brand.url, label: 'Website', ext: true } : null,
         });
         return;
@@ -420,22 +414,12 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         });
         return;
       }
-      const specialMap = {
-        square: { eye: 'CIVIC CORE', act: '', fn: null },
-        exchange: { eye: 'TRADING FLOOR', act: CONFIG.showToken ? 'Buy $BLOCKY' : 'Open Trade Hub', fn: () => onOpenAction?.('blocky') },
-        agenthub: { eye: 'AGENT HUB', act: 'Open x402 HQ', fn: () => onOpenAction?.('hq') },
-        launchpad: { eye: 'LAUNCHPAD', act: 'Launch Token', fn: () => onOpenAction?.('launch') },
-        stage: { eye: 'ENTERTAINMENT', act: 'Enter Cinema', fn: () => onOpenAction?.('cinema') },
-      };
-      const sp = specialMap[p.type];
       showInspect({
-        eyebrow: sp?.eye || (p.kind === 'landmark' ? 'CITY LANDMARK' : 'CITY BUILDING'),
+        eyebrow: (p.kind === 'landmark' ? 'CITY LANDMARK' : 'CITY BUILDING'),
         title: p.name || poi?.full || p.type,
-        desc: poi?.desc || `Built 24/7 by BaseCity builders at grid (${li}, ${lj}).`,
+        desc: poi?.desc || 'Part of BaseCity.',
         rows: [['Grid', `(${li}, ${lj})`], ...(p.h ? [['Height', `${Math.round(p.h)} blocks`]] : [])],
         gps: p.type === GPU_FRONTAGE.type ? [gx + GPU_FRONTAGE.entranceX, gz + GPU_FRONTAGE.roadZ] : poi?.enter || [gx, gz + 4],
-        primaryLbl: sp?.act || '',
-        onPrimary: sp?.fn || null,
       });
       return;
     }
@@ -476,7 +460,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     mapWrap.id = 'play-minimap';
     mapWrap.className = 'play-minimap';
     mapWrap.innerHTML = `
-      <div class="pm-head"><span id="pm-loc">CIVIC CORE</span><button type="button" id="pm-expand" class="pm-exp">MAP (M)</button></div>
+      <div class="pm-head"><span id="pm-loc">CIVIC CORE</span><button type="button" id="pm-expand" class="pm-exp">MAP<i class="key-hint"> (M)</i></button></div>
       <canvas id="pm-canvas" width="184" height="184"></canvas>`;
     hud.appendChild(mapWrap);
     mapCanvas = mapWrap.querySelector('#pm-canvas');
@@ -504,7 +488,6 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
           <div class="gm-map-hint">Click any building pin or road to auto-walk / auto-drive via GPS</div>
         </div>
         <div class="gm-map-right">
-          <div class="gm-stock-strip" id="gm-stock-strip"></div>
           <div class="gm-poi-list" id="gm-poi-list"></div>
         </div>
       </div>
@@ -513,7 +496,6 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   const fullMapCanvas = fullMapWrap.querySelector('#gm-full-canvas');
   const fullMapCtx = fullMapCanvas.getContext('2d');
   const fullPoiList = fullMapWrap.querySelector('#gm-poi-list');
-  const stockStripEl = fullMapWrap.querySelector('#gm-stock-strip');
 
   function renderFullMapDirectory() {
     fullMapWrap.querySelectorAll('[data-mcat]').forEach((b) => b.classList.toggle('on', b.dataset.mcat === mapCat));
@@ -530,14 +512,6 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         </div>
       </div>`).join('');
 
-    const towers = street?.getTowers?.() || [];
-    if (stockStripEl) {
-      const showStocks = (mapCat === 'all' || mapCat === 'trade') && towers.length > 0;
-      stockStripEl.hidden = !showStocks;
-      if (showStocks) {
-        stockStripEl.innerHTML = `<div class="gm-strip-lbl">STOCK STREET · STOCK TOWERS (CLICK TO TRADE)</div><div class="gm-strip-chips">${towers.map((tw) => `<button type="button" class="gm-stk-chip" data-stktrade="${esc(tw.ticker)}"><b>${esc(tw.ticker)}</b>${tw.price ? `<span>$${Number(tw.price).toFixed(0)}</span>` : ''}</button>`).join('')}</div>`;
-      }
-    }
   }
 
   function openFullMap() {
@@ -762,12 +736,12 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
 
   function updateCharButton() {
     if (!charBtn) return;
-    charBtn.textContent = playerCharacter ? `${playerCharacter.name} (C)` : 'Character (C)';
+    charBtn.innerHTML = `${esc(playerCharacter?.name || 'Character')}<i class="key-hint"> (C)</i>`;
   }
 
   function updateQuestHud() {
     if (!questBtn) return;
-    questBtn.innerHTML = `${itemIcon('poi-tasks', 18)}<span>Tasks (T)</span>`;
+    questBtn.innerHTML = `${itemIcon('poi-tasks', 18)}<span>Tasks<i class="key-hint"> (T)</i></span>`;
   }
 
 
@@ -1151,28 +1125,34 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     const li = Math.round(x / PITCH), lj = Math.round(z / PITCH);
     if (li <= -4 && lj >= -2 && lj <= 1) { return 'STOCK STREET'; }
     if (li <= -4 && lj >= 2 && lj <= 5) return 'BASE LIVE';
-    if (li === -1 && lj === 0) { return 'TASK HALL'; }
+    if (li === 0 && lj === -1) { return 'TASK HALL'; }
+    if (li === -1 && lj === 1) { return 'AI AGENT HUB'; }
     if (li === -1 && lj === 3) { return 'LAUNCHPAD TOWER'; }
     if (li >= -3 && li <= 2 && lj >= 2 && lj <= 3) { return 'DEFI STRIP'; }
     if (Math.abs(li) <= 1 && Math.abs(lj) <= 1) return 'CIVIC CORE';
     return `GRID (${li}, ${lj})`;
   }
 
-  function mapSpan() { return Math.max(8, city.land + 1); }
+  // the corner radar follows the player; the big map shows the whole land
+  const RADAR_LOTS = 4.5;
+  function mapView(size) {
+    if (mapCanvas && size === mapCanvas.width) return { x: pos.x, z: pos.z, half: RADAR_LOTS * PITCH };
+    return { x: 0, z: 0, half: Math.max(8, city.land + 1) * PITCH };
+  }
   function worldToMap(wx, wz, size) {
-    const span = mapSpan() * PITCH;
-    return [((wx / span) * 0.5 + 0.5) * size, ((wz / span) * 0.5 + 0.5) * size];
+    const v = mapView(size);
+    return [(((wx - v.x) / v.half) * 0.5 + 0.5) * size, (((wz - v.z) / v.half) * 0.5 + 0.5) * size];
   }
   function mapToWorld(mx, my, size) {
-    const span = mapSpan() * PITCH;
-    return [((mx / size) - 0.5) * 2 * span, ((my / size) - 0.5) * 2 * span];
+    const v = mapView(size);
+    return [v.x + ((mx / size) - 0.5) * 2 * v.half, v.z + ((my / size) - 0.5) * 2 * v.half];
   }
 
   function drawRadar(g, cv, large = false) {
     if (!g || !cv) return;
     const W = cv.width, H = cv.height;
-    const L = mapSpan();
-    const cell = W / (2 * L);
+    const L = Math.max(8, city.land + 1);
+    const cell = (W * PITCH) / (2 * mapView(W).half);
 
     g.fillStyle = '#0d0e11';
     g.fillRect(0, 0, W, H);
@@ -1368,12 +1348,6 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       }
       return;
     }
-    const stk = e.target.closest('[data-stktrade]')?.dataset.stktrade;
-    if (stk) {
-      fullMapWrap.hidden = true;
-      world.showInsideEffect(`STOCK STREET · ${stk} TERMINAL`, '#2ee87a');
-      onOpenAction?.('trade', stk);
-    }
   });
   fullPoiList.addEventListener('mouseover', (e) => {
     const id = e.target.closest('[data-hpoi]')?.dataset.hpoi || null;
@@ -1386,120 +1360,40 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   function checkNearby() {
     const s = sim?.();
     if (!s?.standing) { nearLot = null; return; }
-    let best = null, bestD = 6.6;
-    // 1. RPG Game Nodes (Mining, Solar, Chip Fab, Personal Plot, Shop, Newsstand)
+    let best = null;
     let bestNode = null, bestNodeD = 4.6;
     for (const n of GAME_NODES) {
       const d = Math.hypot(pos.x - n.enter[0], pos.z - n.enter[1]);
       if (d < bestNodeD) { bestNodeD = d; bestNode = n; }
     }
     if (bestNode) best = { type: 'game-node', node: bestNode, name: bestNode.full };
-    // 2. Individual Stock Towers on Blocky Street
-    if (!best && s.stOpen && street?.getTowers) {
-      let bestTw = null, bestTwD = 4.9;
-      for (const tw of street.getTowers()) {
-        const d = Math.hypot(pos.x - tw.x, pos.z - tw.z);
-        if (d < bestTwD) { bestTwD = d; bestTw = tw; }
-      }
-      if (bestTw) best = { type: 'stock-tower', ticker: bestTw.ticker, name: `${bestTw.ticker} Stock Tower` };
-    }
-    // 3. Standing City Landmarks & 24 Base Avenue HQs
-    if (!best) {
-      for (const p of s.standing.values()) {
-        if (!p.lot) continue;
-        const lx = p.lot[0] * PITCH, lz = p.lot[1] * PITCH;
-        const d = Math.hypot(pos.x - lx, pos.z - lz);
-        if (d < bestD) { bestD = d; best = p; }
-      }
-    }
-    if (!best && s.stOpen) {
-      const li = Math.round(pos.x / PITCH), lj = Math.round(pos.z / PITCH);
-      if (li <= -3 && li >= -7 && lj >= -3 && lj <= 2) {
-        best = { type: 'stocks-district', name: 'Stock Street' };
-      }
-    }
     nearLot = best;
     let actionLabel = '';
     if (nearLot) {
-      const nodeCd = nearLot.type === 'game-node' ? world.getCooldownRemaining(nearLot.node.kind) : 0;
-      actionLabel = nearLot.type === 'game-node' ? (nodeCd > 0 ? `${nearLot.node.actionLbl} (Ready in ${world.fmtCooldown(nodeCd)})` : `${nearLot.node.actionLbl} · ${nearLot.node.full}`)
-        : nearLot.type === 'stock-tower' ? `Trade ${nearLot.ticker} on Base`
-        : nearLot.type === 'exchange' ? 'Enter Base Stock Exchange'
-        : nearLot.type === 'square' ? 'Enter Hall of Fame'
-        : nearLot.type === 'stage' ? 'Enter BaseCity Cinema'
-        : nearLot.type === 'agenthub' ? 'Enter x402 HQ'
-        : nearLot.type === 'launchpad' ? 'Enter Launchpad Tower'
-        : nearLot.brand?.id === 'usdc' ? 'Enter USDC Bank'
-        : nearLot.brand?.id === 'morpho' ? 'Enter Morpho Vault'
-        : nearLot.type === GPU_FRONTAGE.type ? 'Enter Power Plant'
-        : nearLot.brand ? `Enter ${nearLot.brand.name} HQ (Passport)`
-        : nearLot.type === 'stocks-district' ? 'Enter Stock Street Trade'
-        : `Inspect ${nearLot.name || nearLot.type}`;
+      const nodeCd = world.getCooldownRemaining(nearLot.node.kind);
+      actionLabel = nodeCd > 0 ? `${nearLot.node.actionLbl} (Ready in ${world.fmtCooldown(nodeCd)})` : `${nearLot.node.actionLbl} · ${nearLot.node.full}`;
     }
     if (promptEl) {
       if (nearLot && !modalOpen()) {
-        promptEl.textContent = `Press E · ${actionLabel}`;
+        if (promptEl.dataset.label !== actionLabel) {
+          promptEl.dataset.label = actionLabel;
+          promptEl.innerHTML = `<i class="key-hint">Press E · </i>${esc(actionLabel)}`;
+        }
         promptEl.hidden = false;
       } else {
         promptEl.hidden = true;
       }
     }
     if (ctaBtn) {
-      ctaBtn.textContent = 'MY PLOT · BUILD';
+      if (!ctaBtn.querySelector('.key-hint')) ctaBtn.innerHTML = 'MY PLOT<i class="key-hint"> · BUILD</i>';
     }
   }
 
   function interact() {
     if (!active || !nearLot || modalOpen()) return;
-    if (nearLot.type === 'game-node' && nearLot.node.id === 'founder') { openTasks('shift'); return; }
-    if (nearLot.type === 'game-node') {
-      world.handleNodeInteract(nearLot.node);
-      syncUserPill();
-      return;
-    }
-    if (nearLot.type === 'stock-tower') {
-      world.completeChapter('ch3_stocks');
-      world.showInsideEffect(`STOCK STREET · ${nearLot.ticker} TRADING FLOOR`, '#2ee87a');
-      onInteract?.(nearLot);
-      return;
-    }
-    if (nearLot.type === 'stocks-district') {
-      world.completeChapter('ch3_stocks');
-      world.showInsideEffect('STOCK STREET · TRADING FLOOR', '#2ee87a');
-      onInteract?.(nearLot);
-      return;
-    }
-    if (nearLot.type === 'exchange') {
-      world.showInsideEffect('BASE STOCK EXCHANGE', '#ffc83d');
-      onInteract?.(nearLot);
-      return;
-    }
-    if (nearLot.type === 'agenthub') {
-      world.completeChapter('ch4_agents');
-      world.showInsideEffect('OPERATIONS FLOOR', '#a855f7');
-      onInteract?.(nearLot);
-      return;
-    }
-    if (nearLot.type === 'launchpad') {
-      world.showInsideEffect('LAUNCHPAD TOWER · CONTROL ROOM', '#ff5c5c');
-      onInteract?.(nearLot);
-      return;
-    }
-    if (nearLot.brand?.id === 'usdc' || nearLot.brand?.id === 'morpho') {
-      world.completeChapter('ch2_defi');
-      const proj = PROJECTS.find((x) => x.id === nearLot.brand.id);
-      if (proj) world.openProjectDossier(proj);
-      else onInteract?.(nearLot);
-      return;
-    }
-    if (nearLot.brand?.id) {
-      const proj = PROJECTS.find((x) => x.id === nearLot.brand.id);
-      if (proj) { world.openProjectDossier(proj); syncUserPill(); return; }
-    }
-    if (nearLot.type === 'square') {
-      world.showInsideEffect('TOWN SQUARE · HALL OF FAME', '#fbbf24');
-    }
-    onInteract?.(nearLot);
+    if (nearLot.node.id === 'founder') { openTasks('shift'); return; }
+    world.handleNodeInteract(nearLot.node);
+    syncUserPill();
   }
 
   function update(t, dt) {
@@ -1543,7 +1437,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
           navGoal = null;
           navPath = [];
           checkNearby();
-          if (arrivedLbl && arrivedLbl !== 'GPS Pin') toast?.('ARRIVED', arrivedLbl, 'Press E to interact');
+          if (arrivedLbl && arrivedLbl !== 'GPS Pin') toast?.('ARRIVED', arrivedLbl, matchMedia('(max-width: 900px), (pointer: coarse)').matches ? 'Tap the gold button to interact' : 'Press E to interact');
         }
       } else {
         mx = dx / distWp;
@@ -1753,12 +1647,24 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         const armLen = armDir.length() || 1;
         ray.set(camTarget, armDir.divideScalar(armLen));
         ray.far = armLen;
-        const hits = ray.intersectObject(city.solids, true).filter((hit) => hit.distance > 0.6);
-        const hit = hits[0];
-        let occluder = hit?.object;
-        while (occluder && occluder.parent !== city.solids) occluder = occluder.parent;
-        const canFade = mode === 'walk' && occluder?.userData.streetBuilding;
-        fadeBuilding(canFade ? occluder : null);
+        // only what stands near the camera's arm: testing the whole city costs whole frames
+        const around = city.solids.children.filter((g) => Math.abs(g.position.x - pos.x) < 16 && Math.abs(g.position.z - pos.z) < 16);
+        const buildingOf = (object) => {
+          while (object && object.parent !== city.solids) object = object.parent;
+          return object?.userData.streetBuilding ? object : null;
+        };
+        const hit = ray.intersectObjects(around, true).find((h) => h.distance > 0.6);
+        let occluder = buildingOf(hit?.object);
+        const canFade = Boolean(occluder);
+        if (!hit) { // a low roof clears the line to the head and still hides the feet, or the whole car
+          rayOrg.set(pos.x, groundY + 0.2, pos.z);
+          armDir.subVectors(camWant, rayOrg);
+          const lowLen = armDir.length() || 1;
+          ray.set(rayOrg, armDir.divideScalar(lowLen));
+          ray.far = lowLen;
+          occluder = buildingOf(ray.intersectObjects(around, true).find((h) => h.distance > 0.6)?.object);
+        }
+        fadeBuilding(occluder);
         armScaleWant = !canFade && hit && hit.distance < armLen ? Math.max(0.45, (hit.distance - 0.45) / armLen) : 1;
       }
     }
@@ -1887,22 +1793,6 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         desc: 'Coinbase tokenized stock on Base.',
         rows: tw?.price ? [['Reference price', `$${Number(tw.price).toFixed(2)}`]] : [],
         gps: tw ? [tw.x, tw.z] : [-36, 0],
-        primaryLbl: `Trade ${hitStock}`,
-        onPrimary: () => onInteract?.({ type: 'stock-tower', ticker: hitStock }),
-      });
-      return;
-    }
-
-    // 3. Launchpad Tower
-    if (clickRay.intersectObjects(city.launchpadHits || [], false)[0]) {
-
-      showInspect({
-        eyebrow: 'LAUNCHPAD TOWER',
-        title: 'BaseCity Launchpad · Quadra v3',
-        desc: 'Launch a new Base token paired with ETH or a Base asset and spawn a tower.',
-        gps: [-8, 28],
-        primaryLbl: 'Launch Token',
-        onPrimary: () => onInteract?.({ type: 'launchpad', id: 'launchpad' }),
       });
       return;
     }
@@ -1913,10 +1803,8 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       showInspect({
         eyebrow: 'ENTERTAINMENT',
         title: 'BaseCity Cinema',
-        desc: 'Watch community clips, drop live reactions & save souvenir tickets.',
+        desc: 'The big screen of the city.',
         gps: [0, 12],
-        primaryLbl: 'Enter Cinema',
-        onPrimary: () => onInteract?.({ type: 'stage' }),
       });
       return;
     }
@@ -1927,8 +1815,6 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         title: board.name || board.id.toUpperCase(),
         desc: board.tagline || 'Base Mainnet DeFi terminal.',
         gps: board.id === 'usdc' ? [-16, 28] : [8, 28],
-        primaryLbl: board.id === 'usdc' ? 'Open USDC Bank' : 'Open Morpho Vault',
-        onPrimary: () => onInteract?.({ brand: board }),
       });
       return;
     }
@@ -1940,8 +1826,6 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         desc: proj?.tagline || board.tagline || 'Featured project on BaseCity.',
         gps: board.id === 'gpu' && city.powerPlant
           ? [city.powerPlant.x + GPU_FRONTAGE.entranceX, city.powerPlant.z + GPU_FRONTAGE.roadZ] : null,
-        primaryLbl: proj ? 'Open HQ & Stamp' : '',
-        onPrimary: proj ? () => world.openProjectDossier(proj) : null,
         link: board.url ? { href: board.url, label: 'Website', ext: true } : null,
       });
       return;

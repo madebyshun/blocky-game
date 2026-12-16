@@ -1585,3 +1585,56 @@ body > dialog.game-access { visibility: visible !important; width: min(380px, ca
 .tb-foot button { border: 0; padding: 4px 0; background: none; color: #7db1ff; font: 700 12px Inter, sans-serif; cursor: pointer; }
 .tb .tm-list { max-height: none; } /* the window itself scrolls */
 .gm-modal-wrap > .gm-tasks-modal { width: min(560px, 100%); }
+
+/* Game HUD on touch screens and small windows. One block, last in the file, so nothing above fights it.
+   Phones upright: bars at the top and bottom, the pad and the radar above the bottom bar. */
+.key-hint { font-style: normal; }
+@media (max-width: 900px), (pointer: coarse) {
+  .play-hud { --gap: 12px; --low: calc(12px + env(safe-area-inset-bottom)); --high: calc(var(--low) + 64px); }
+  .play-hud .key-hint { display: none; }
+  .play-top { left: var(--gap); right: var(--gap); gap: 8px; }
+  .play-top .play-badge:first-child { display: none; }
+  .play-top-left, .play-top-right { flex-wrap: nowrap; }
+  #play-presence { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .play-user-pill { white-space: nowrap; }
+
+  .play-dock { left: var(--gap); right: 124px; bottom: var(--low); height: 54px; transform: none; overflow: visible; padding: 4px; gap: 4px; }
+  .play-dock button { flex: 1; flex-direction: column; justify-content: center; gap: 2px; padding: 2px 8px; font-size: 11px; }
+  .play-cta-btn { right: var(--gap); bottom: var(--low); width: 104px; height: 54px; padding: 0 6px; }
+
+  .play-pad { left: var(--gap); bottom: var(--high); }
+  .play-pad button { width: 50px; height: 50px; }
+  .play-minimap { left: auto; right: var(--gap); bottom: var(--high); padding: 5px; }
+  .play-minimap canvas { width: 104px; height: 104px; }
+  .play-minimap .pm-head { width: 104px; font-size: 9px; gap: 4px; }
+  #pm-loc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .play-minimap .pm-exp { flex: none; padding: 4px 6px; }
+
+  .play-prompt { bottom: calc(var(--high) + 152px); width: max-content; max-width: calc(100vw - 2 * var(--gap)); }
+  .gm-speed { right: var(--gap); bottom: calc(var(--high) + 204px); padding: 6px 10px; }
+  .gm-speed b { font-size: 20px; }
+  .gm-inspect { top: auto; left: var(--gap); right: var(--gap); bottom: calc(var(--high) + 204px); width: auto; max-height: 45vh; overflow-y: auto; }
+  body.skate-park .play-pad { bottom: 24px; }
+}
+@media (max-width: 599px) {
+  .play-top { flex-direction: column; align-items: stretch; }
+  .play-top-left, .play-top-right { display: contents; }
+  .play-top { display: grid; grid-template-columns: auto auto 1fr; justify-content: start; justify-items: start; }
+  #play-char-btn { grid-area: 1 / 1; } .play-vmodes { grid-area: 1 / 2; } #play-guide-btn { grid-area: 1 / 3; }
+  #play-user-pill { grid-area: 2 / 1 / 3 / 3; }
+  #play-presence { grid-area: 2 / 3; align-self: center; max-width: 100%; box-sizing: border-box; }
+  .gm-qtracker.first-shift-active { left: var(--gap); right: var(--gap); top: calc(max(12px, env(safe-area-inset-top)) + 76px); width: auto; }
+  .first-shift { grid-template-columns: 1fr auto; gap: 2px 12px; padding: 0 2px; }
+  .first-shift > * { grid-column: 1; }
+  .first-shift button { grid-area: 1 / 2 / 4 / 3; align-self: center; }
+}
+/* phones on their side, tablets: the bottom bar shrinks to the middle, the pad sits in the corner */
+@media (min-width: 600px) and (max-width: 900px), (min-width: 600px) and (pointer: coarse) {
+  .play-dock { left: 50%; right: auto; transform: translateX(-50%); }
+  .play-dock button { min-width: 68px; }
+  .play-pad { bottom: var(--low); }
+  .play-prompt { bottom: var(--high); max-width: calc(100vw - 360px); }
+  .gm-speed { right: calc(var(--gap) + 132px); bottom: var(--high); }
+  .gm-inspect { top: 54px; bottom: auto; left: auto; width: 280px; max-height: calc(100vh - 130px); }
+  .gm-qtracker.first-shift-active { left: var(--gap); top: 54px; }
+}

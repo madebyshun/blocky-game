@@ -40,9 +40,9 @@ export const SOLAR_CD_MS = 5 * 60 * 1000; // 5m free solar recharge cooldown
 
 export const GAME_NODES = [
   { id: 'founder', cat: 'city', kind: 'founder', label: 'FOUNDER', full: 'The Founder', desc: 'Talk to the builder who started Basecity', action: 'tasks', actionLbl: 'Talk to the Founder', lot: [0, 0], enter: [0, 4], color: '#facc15' },
-  { id: 'board', cat: 'city', kind: 'task-board', label: 'TASKS', full: 'Task Hall', desc: 'Real tasks, paid in USDC on Base', action: 'node:board', actionLbl: 'Open Task Board', lot: [-1, 0], enter: [-8, 4], color: '#2e7dff' },
+  { id: 'board', cat: 'city', kind: 'task-board', label: 'TASKS', full: 'Task Hall', desc: 'Real tasks, paid in USDC on Base', action: 'node:board', actionLbl: 'Open Task Board', lot: [0, -1], enter: [0, -4], color: '#2e7dff' },
   { id: 'quarry', cat: 'build', kind: 'mine-silicon', label: 'SILICON', full: 'River Silicon Quarry', desc: 'Mine raw silicon along the river to make chips', action: 'node:quarry', actionLbl: 'Mine Silicon', lot: [2, 0], enter: [14, 0], color: '#38bdf8' },
-  { id: 'fab', cat: 'build', kind: 'refine-chips', label: 'CHIP FAB', full: 'BaseCity Chip Fab', desc: 'Refine Silicon + Energy into AI Chips for tools, Plot Buildings & Upgrades', action: 'node:fab', actionLbl: 'Refine Chips', lot: [4, 2], enter: [28, 16], color: '#2ee87a' },
+  { id: 'fab', cat: 'build', kind: 'refine-chips', label: 'CHIP FAB', full: 'BaseCity Chip Fab', desc: 'Refine Silicon + Energy into AI Chips for tools, Plot Buildings & Upgrades', action: 'node:fab', actionLbl: 'Refine Chips', lot: [4, 3], enter: [28, 24], color: '#2ee87a' },
   { id: 'myplot', cat: 'build', kind: 'personal-plot', label: 'MY PLOT', full: 'Personal Land Plot', desc: 'Claim land, place buffed 3D buildings & upgrade Lv.1-Lv.3 structures', action: 'node:myplot', actionLbl: 'Build Plot', lot: [3, 1], enter: [24, 12], color: '#ffc83d' },
 ];
 

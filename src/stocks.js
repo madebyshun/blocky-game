@@ -77,7 +77,7 @@ export function createBlockyStreet(city, { baseLive, open = () => true, log = ()
   for (const s of [-1, 1]) box(arch, 0.6, 6, 0.6, 0x1d2430, 2.6 * s, 3, 0);
   box(arch, 6, 1.3, 0.6, 0x0052ff, 0, 6.3, 0);
   const title = panel(5.6, 1.1); title.position.set(0, 6.3, 0.31); arch.add(title);
-  title.userData.draw((g, w, h) => { g.fillStyle = '#0052ff'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = `900 ${h * 0.58}px Inter, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('BLOCKY STREET', w / 2, h / 2 + 3); });
+  title.userData.draw((g, w, h) => { g.fillStyle = '#0052ff'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = `900 ${h * 0.58}px Inter, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('STOCK STREET', w / 2, h / 2 + 3); });
 
   // the board at the north end: is Wall Street open, and the week on Base
   const boardG = new THREE.Group(); boardG.position.set(0, 0, -D / 2 + 1); group.add(boardG);
@@ -285,11 +285,11 @@ export function createBlockyStreet(city, { baseLive, open = () => true, log = ()
         const gr = S.weekend?.graded; // Blue Agent's weekend calls, graded at the open
         if (!ny.open && S.weekend?.call) { g.fillStyle = '#3d7bff'; g.fillText(`Weekend prices on Base vs Friday's close · calls by Blue Agent${gr?.calls ? ` · ${gr.hits}/${gr.calls} right so far` : ''}`, w * 0.05, h * 0.93); }
       } else if (S.film) { // a film (clips/streetfilm.js): no numbers it hasn't read
-        g.font = `900 ${h * 0.1}px Inter, sans-serif`; g.fillText('Blocky Street never closes.', w * 0.05, h * 0.66);
+        g.font = `900 ${h * 0.1}px Inter, sans-serif`; g.fillText('Stock Street never closes.', w * 0.05, h * 0.66);
         g.fillStyle = '#9aa3b2'; g.font = `600 ${h * 0.058}px Inter, sans-serif`; g.fillText("Coinbase's tokenized stocks on Base, built block by block", w * 0.05, h * 0.82);
       } else if (S.stocks?.length) {
         g.font = `900 ${h * 0.09}px Inter, sans-serif`; g.fillText(`${S.stocks.length} tokenized stocks live on Base`, w * 0.05, h * 0.65);
-        g.fillStyle = '#9aa3b2'; g.font = `600 ${h * 0.056}px Inter, sans-serif`; g.fillText('Coinbase B20 · 24/7 self-custody swaps on BaseCity', w * 0.05, h * 0.82);
+        g.fillStyle = '#9aa3b2'; g.font = `600 ${h * 0.056}px Inter, sans-serif`; g.fillText('Coinbase B20 · trading 24/7 on Base', w * 0.05, h * 0.82);
       } else {
         g.font = `700 ${h * 0.08}px Inter, sans-serif`; g.fillText('Reading Base…', w * 0.05, h * 0.66);
       }

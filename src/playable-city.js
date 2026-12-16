@@ -1,15 +1,13 @@
-// These landmarks are part of the map. Player construction is managed by the Plot Studio.
-const landmarks = [
-  ['square', 'Town Square', 0, 0, 5, 1],
-  ['cottage', 'Riverside Cottage', 0, -1, 4, 3],
-  ['house', 'Task Hall', -1, 0, 4, 4],
-  ['cafe', 'Corner Café', -1, 1, 4, 3],
-  ['park', 'River Park', 1, 1, 5, 1],
-];
+// The city the game is played on: every building the crews put up, frozen (src/city-map.js). Nothing is simulated.
+import { CITY_MAP, LAND } from './city-map.js';
+import { PROJECTS } from './projects.js';
 
 export function createPlayableCity() {
-  const standing = new Map(landmarks.map(([type, name, x, z, w, h], k) => [
-    `${x},${z}`, { k, type, name, kind: type === 'square' ? 'landmark' : 'building', lot: [x, z], w, d: w, h, color: 0x799cc7 },
-  ]));
-  return { land: 4, standing, sites: [], done: [...standing.values()], events: [], placed: 0 };
+  const standing = new Map();
+  for (const [k, kind, type, x, z, w, d, h, color, name, project] of CITY_MAP) {
+    const brand = project && PROJECTS.find((p) => p.id === project);
+    if (project && !brand) continue; // a project that left the list leaves its lot empty
+    standing.set(`${x},${z}`, { k, kind, type, name, lot: [x, z], w, d, h, color, at: 0, ...(brand ? { brand } : {}) });
+  }
+  return { land: LAND, standing, sites: [], done: [...standing.values()], events: [], placed: 0, now: 0, blOpen: true, stOpen: true, metroBuilt: true };
 }

@@ -1090,10 +1090,11 @@ const play = createPlayMode({
   },
   onExit: () => { renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); resize(); },
 });
-// Game Mode opens with an email (src/game-access.js), asked once per device, whichever way in is used
+// Game Mode opens with an email (src/game-access.js), asked once per device, whichever way in is used.
+// A local dev server skips it; ?gate shows it there too.
 {
   const enter = play.enter;
-  play.enter = async (...args) => { if (!play.active && await askGameAccess({ canClose: archive })) enter(...args); };
+  play.enter = async (...args) => { if (!play.active && ((import.meta.env.DEV && !qs.has('gate')) || await askGameAccess({ canClose: archive }))) enter(...args); };
 }
 function enterGame(blocky = null) {
   baseLive.setDash(false);
@@ -1495,6 +1496,7 @@ new ResizeObserver(() => document.documentElement.style.setProperty('--side-top'
   if (!archive) {
     sim = createPlayableCity();
     city.sync(sim, false);
+    metro.sync(sim);
     resize();
     enterGame();
     requestAnimationFrame(frame);
