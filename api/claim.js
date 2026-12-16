@@ -121,7 +121,7 @@ export default async function handler(req, res) {
     const unclaimed = active.filter((n) => !claimed.has(n));
     if (!unclaimed.length) return res.status(409).json({ error: 'Every citizen of this wallet is already claimed' });
     const citizens = unclaimed.filter((n) => citizen(n) <= now);
-    if (L.openedAt == null) return res.status(409).json({ error: L.bought >= LEDGER.unlockUsd ? 'Claims open at the next ledger update, in a minute or so. Try again shortly' : `Trading opens when ${dollars(LEDGER.unlockUsd)} of $BLOCKY has been bought: ${dollars(L.bought)} so far. Keep holding: your Blockies become NFTs then` });
+    if (L.openedAt == null) return res.status(409).json({ error: L.bought >= LEDGER.unlockUsd ? 'Claims open at the next ledger update, in a minute or so. Try again shortly' : `Trading opens when ${dollars(LEDGER.unlockUsd)} has been bought: ${dollars(L.bought)} so far. Keep holding: your Blockies become NFTs then` });
     if (!citizens.length) {
       const next = Math.min(...unclaimed.map(citizen));
       return res.status(409).json({ error: `Your Blockies are newcomers: the first becomes a citizen on ${new Date(next).toUTCString()}, ${holdText(LEDGER.citizenDays)} after it arrived, then you can claim it`, citizenAt: next });

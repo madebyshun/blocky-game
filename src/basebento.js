@@ -7,7 +7,6 @@ import { CONFIG } from './config.js';
 mountSite('base');
 const $ = (id) => document.getElementById(id);
 const board = $('bb');
-const X = CONFIG.xHandle || 'blockyonbase';
 const SITE = (CONFIG.siteUrl || 'https://basecity.space').replace(/\/$/, '');
 
 // the board is drawn at 1600x900 and scaled to the page
@@ -75,7 +74,7 @@ function render() {
   { const n = S.stats?.names?.n; const live = S.blocks.reduce((s, x) => s + (x.names?.length || 0), 0); $('v-names').textContent = n != null ? `${int(n)} new Basenames in the last hour` : live ? `${live} new Basenames while you watched` : ''; }
   // the share text follows the numbers
   const parts = [flow?.usd24h && `${money(flow.usd24h)} in USDC moved on Base in 24h`, flow?.closedShare != null && `${Math.round(flow.closedShare * 100)}% of it while US banks were closed`, `${int(denimNow())} blocks since Denim (200 ms)`, fee !== null && `sending $200 costs ${fee < 0.01 ? `$${fee.toFixed(4)}` : `$${fee.toFixed(2)}`}`].filter(Boolean);
-  $('bb-share').href = `https://x.com/intent/post?text=${encodeURIComponent(`Base, live:\n${parts.map((p) => `→ ${p}`).join('\n')}\n\nthe always-on chain, read block by block by @${X}\n${SITE}/base.html`)}`;
+  $('bb-share').href = `https://x.com/intent/post?text=${encodeURIComponent(`Base, live:\n${parts.map((p) => `→ ${p}`).join('\n')}\n\nthe always-on chain, read block by block by BaseCity\n${SITE}/base.html`)}`;
 }
 
 async function loadStats() { try { const r = await fetch('/api/basestats'); if (r.ok) S.stats = await r.json(); } catch { /* the cells say — */ } render(); }

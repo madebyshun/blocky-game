@@ -422,12 +422,12 @@ export function createCinematic({ renderer, scene, city, controls, views, select
   addEventListener('pointerdown', () => st.active && poke());
 
   const host = () => (CONFIG.siteUrl || location.origin).replace(/^https?:\/\//, '').replace(/\/$/, '');
-  const shareText = () => `${CONFIG.cityName}, a city built 24/7 by ${CONFIG.citizenPlural} on Base. ${CONFIG.ticker}\n${CONFIG.siteUrl || location.origin}`;
+  const shareText = () => `${CONFIG.cityName}, a city built 24/7 by ${CONFIG.citizenPlural} on Base.${CONFIG.showToken ? ` ${CONFIG.ticker}` : ''}\n${CONFIG.siteUrl || location.origin}`;
 
   // caption bottom left, the BaseCity watermark bottom right (top right when they'd collide: tall frames)
   function drawOverlay(g, W, H) {
     const u = Math.min(W, H) / 100, pad = u * 4;
-    const [title, sub] = st.caption, mark = CONFIG.cityName.toUpperCase(), line = `${CONFIG.ticker} on Base · ${host()}`;
+    const [title, sub] = st.caption, mark = CONFIG.cityName.toUpperCase(), line = `${CONFIG.showToken ? CONFIG.ticker : 'Built 24/7'} on Base · ${host()}`;
     const font = { title: `400 ${Math.round(u * 6)}px "Lilita One", Inter, sans-serif`, sub: `700 ${Math.round(u * 3.2)}px Inter, system-ui, sans-serif`, mark: `400 ${Math.round(u * 4.6)}px "Lilita One", Inter, sans-serif`, line: `700 ${Math.round(u * 2.6)}px Inter, system-ui, sans-serif` };
     const width = (f, t) => { g.font = f; return g.measureText(t).width; };
     const left = Math.max(title ? width(font.title, title) : 0, sub ? width(font.sub, sub) : 0);

@@ -110,7 +110,7 @@ function apply() {
   $('tiles').innerHTML = '';
   more();
   $('shown').textContent = `${fmt(list.length)} ${list.length === 1 ? CONFIG.citizen : CONFIG.citizenPlural}${filters.q || filters.rarity !== 'all' || filters.trait !== 'all' ? ' match' : ''}`;
-  if (!list.length) $('tiles').innerHTML = `<p class="empty">${all.length ? `No ${CONFIG.citizenPlural} match.` : `No ${CONFIG.citizenPlural} yet: every $${CONFIG.usdPerBlocky} of ${CONFIG.ticker} bought brings one.`}</p>`;
+  if (!list.length) $('tiles').innerHTML = `<p class="empty">${all.length ? `No ${CONFIG.citizenPlural} match.` : `No ${CONFIG.citizenPlural} yet${CONFIG.showToken ? `: every $${CONFIG.usdPerBlocky} of ${CONFIG.ticker} bought brings one` : ''}.`}</p>`;
 }
 
 function more() {

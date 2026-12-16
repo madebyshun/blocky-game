@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Duyệt người chơi · BaseCity</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/approve.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Duyệt người chơi</h1>
+      <form id="login">
+        <label for="key">Mã quản trị</label>
+        <div class="row"><input id="key" type="password" autocomplete="current-password" required /><button class="go">Mở danh sách</button></div>
+      </form>
+      <p id="msg" role="alert"></p>
+      <section id="board" hidden>
+        <div class="tabs" role="group" aria-label="Lọc yêu cầu">
+          <button type="button" data-tab="pending"></button>
+          <button type="button" data-tab="approved"></button>
+          <button type="button" data-tab="rejected"></button>
+        </div>
+        <ul id="list"></ul>
+      </section>
+    </main>
+    <script type="module" src="/src/approve.js"></script>
+  </body>
+</html>

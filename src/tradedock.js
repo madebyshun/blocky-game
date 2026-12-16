@@ -31,7 +31,7 @@ const BASECITY_ADDR = CONFIG.flywheel?.basecityToken;
 
 const CRYPTO_ASSETS = [
   { ticker: 'BASECITY', symbol: '$BASECITY', name: 'BaseCity City Token', address: BASECITY_ADDR, decimals: 18, kind: 'crypto' },
-  { ticker: 'BLOCKY', symbol: '$BLOCKY', name: 'BaseCity Blocky Token', address: BLOCKY_ADDR, decimals: 18, kind: 'crypto' },
+  ...(CONFIG.showToken ? [{ ticker: 'BLOCKY', symbol: '$BLOCKY', name: 'BaseCity Blocky Token', address: BLOCKY_ADDR, decimals: 18, kind: 'crypto' }] : []),
   { ticker: 'ETH', symbol: 'ETH', name: 'Ether on Base', address: BASE_NATIVE, decimals: 18, kind: 'crypto' },
   { ticker: 'WETH', symbol: 'WETH', name: 'Wrapped Ether', address: BASE_WETH, decimals: 18, kind: 'crypto' },
   { ticker: 'cbBTC', symbol: 'cbBTC', name: 'Coinbase Wrapped BTC', address: '0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf', decimals: 8, kind: 'crypto' },
@@ -125,7 +125,7 @@ function build() {
       </div>
 
       <div class="lp-seg" style="margin-top:12px" id="b10-tabs">
-        <button type="button" class="lp-seg-btn" data-b10tab="blocky">Blocky Builders</button>
+        ${CONFIG.showToken ? '<button type="button" class="lp-seg-btn" data-b10tab="blocky">Blocky Builders</button>' : ''}
         <button type="button" class="lp-seg-btn on" data-b10tab="trade">Stocks &amp; Crypto</button>
         <button type="button" class="lp-seg-btn" data-b10tab="basket">Sector Baskets</button>
       </div>
@@ -854,6 +854,7 @@ function build() {
 
 export function openBlocky10(initialTab = '', initialTicker = '') {
   if (!el) build();
+  if (initialTab === 'blocky' && !CONFIG.showToken) initialTab = 'trade'; // old links and shortcuts land on stocks
   if (initialTab && ['blocky', 'trade', 'basket'].includes(initialTab)) activeTab = initialTab;
   if (initialTicker) {
     const up = initialTicker.toUpperCase();

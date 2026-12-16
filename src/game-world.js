@@ -39,12 +39,10 @@ export const QUARRY_CD_MS = 3500;       // 3.5s mining cooldown
 export const SOLAR_CD_MS = 5 * 60 * 1000; // 5m free solar recharge cooldown
 
 export const GAME_NODES = [
-  { id: 'quarry', cat: 'build', kind: 'mine-silicon', label: 'SILICON', full: 'River Silicon Quarry', desc: 'Mine raw Silicon along the river (3.5s CD · boosted by NVDA/AMD/SNDK & Plot)', action: 'node:quarry', actionLbl: 'Mine Silicon', lot: [2, 0], enter: [14, 0], color: '#38bdf8' },
-  { id: 'solar', cat: 'build', kind: 'mine-energy', label: 'SOLAR', full: 'Solar Energy Grid', desc: 'Free +35 Energy recharge every 5m (or drink gm Espresso for instant boost)', action: 'node:solar', actionLbl: 'Recharge', lot: [3, -2], enter: [22, -16], color: '#facc15' },
+  { id: 'founder', cat: 'city', kind: 'founder', label: 'FOUNDER', full: 'The Founder', desc: 'Talk to the builder who started Basecity', action: 'tasks', actionLbl: 'Talk to the Founder', lot: [0, 0], enter: [0, 4], color: '#facc15' },
+  { id: 'quarry', cat: 'build', kind: 'mine-silicon', label: 'SILICON', full: 'River Silicon Quarry', desc: 'Mine raw silicon along the river to make chips', action: 'node:quarry', actionLbl: 'Mine Silicon', lot: [2, 0], enter: [14, 0], color: '#38bdf8' },
   { id: 'fab', cat: 'build', kind: 'refine-chips', label: 'CHIP FAB', full: 'BaseCity Chip Fab', desc: 'Refine Silicon + Energy into AI Chips for tools, Plot Buildings & Upgrades', action: 'node:fab', actionLbl: 'Refine Chips', lot: [4, 2], enter: [28, 16], color: '#2ee87a' },
   { id: 'myplot', cat: 'build', kind: 'personal-plot', label: 'MY PLOT', full: 'Personal Land Plot', desc: 'Claim land, place buffed 3D buildings & upgrade Lv.1-Lv.3 structures', action: 'node:myplot', actionLbl: 'Build Plot', lot: [3, 1], enter: [24, 12], color: '#ffc83d' },
-  { id: 'shop', cat: 'build', kind: 'city-shop', label: 'SHOP', full: 'BaseCity Supply Shop', desc: 'Buy mining tools, Consumables, Plot Blueprints & Voxel Decor', action: 'node:shop', actionLbl: 'Open Shop', lot: [0, -1], enter: [4, -4], color: '#fb923c' },
-  { id: 'news', cat: 'city', kind: 'newsstand', label: 'NEWS', full: 'Base Daily Newsstand', desc: 'Read live Base Ecosystem news, Onchain Pulse & Daily Check-In (+5 Si)', action: 'node:news', actionLbl: 'Read News', lot: [-1, 0], enter: [-4, 4], color: '#60a5fa' },
 ];
 
 export const SHOP_CATALOG = [
@@ -57,10 +55,10 @@ export const SHOP_CATALOG = [
   { id: 'billboard', cat: 'buildings', name: 'Custom Neon Billboard', desc: 'Displays your Plot Name in 3D & +5/10/16% Silicon mine (Max 1)', effect: '+5/10/16% Silicon', maxPlot: 1, buildSi: 8, buildChips: 3, costSilicon: 15, costChips: 8, usdcPrice: 1, color: 0xffc83d, height: 2.8 },
   { id: 'neon-lamp', cat: 'decor', name: 'Base Blue Neon Lamp', desc: '+10 / +18 / +28 Max Energy per lamp (Max 3)', effect: '+10/18/28 Max EN', maxPlot: 3, buildSi: 6, buildChips: 2, costSilicon: 10, costChips: 4, usdcPrice: 0.5, color: 0x38bdf8, height: 1.9 },
   { id: 'voxel-tree', cat: 'decor', name: 'Voxel Tree Grove', desc: '+1 / +2 / +3 Energy/min passive regen per grove (Max 3)', effect: '+1/2/3 EN/min', maxPlot: 3, buildSi: 5, buildChips: 1, costSilicon: 8, costChips: 2, usdcPrice: 0, color: 0x22c55e, height: 1.8 },
-  { id: 'gold-statue', cat: 'decor', name: 'Golden Blocky Statue', desc: '+15/25/40% Silicon & +25/40/60% Citizen XP monument (Max 1)', effect: '+15-40% Si & XP', maxPlot: 1, buildSi: 30, buildChips: 14, costSilicon: 60, costChips: 30, usdcPrice: 5, color: 0xffc83d, height: 3.1 },
+  { id: 'gold-statue', cat: 'decor', name: 'Golden Builder Statue', desc: '+15/25/40% Silicon & +25/40/60% Citizen XP monument (Max 1)', effect: '+15-40% Si & XP', maxPlot: 1, buildSi: 30, buildChips: 14, costSilicon: 60, costChips: 30, usdcPrice: 5, color: 0xffc83d, height: 3.1 },
   { id: 'gm-espresso', cat: 'consumables', name: 'gm Espresso', desc: 'Drink for +50 Energy & +25% move speed buff for 5m (Key 4)', costSilicon: 6, costChips: 2, usdcPrice: 0, consumable: true },
   { id: 'overclock-core', cat: 'consumables', name: 'Overclock Core', desc: 'Primes Chip Fab for 2x AI Chips yield on next craft (Key 5)', costSilicon: 12, costChips: 4, usdcPrice: 0.5, consumable: true },
-  { id: 'warp-beacon', cat: 'consumables', name: 'Base Warp Beacon', desc: 'Instantly teleports your Blocky straight to Personal Plot (Key 6)', costSilicon: 10, costChips: 3, usdcPrice: 0.5, consumable: true },
+  { id: 'warp-beacon', cat: 'consumables', name: 'Base Warp Beacon', desc: 'Instantly teleports you straight to Personal Plot (Key 6)', costSilicon: 10, costChips: 3, usdcPrice: 0.5, consumable: true },
 ];
 
 export { itemSprite, itemIcon };
@@ -68,25 +66,23 @@ export { itemSprite, itemIcon };
 const ECO_CHAPTERS = [
   { id: 'ch1_identity', num: '01', title: 'Identity on Base', desc: 'Visit Basenames City Hall or open your User Profile (U) to inspect Base identity.', rewardSilicon: 15, rewardChips: 6, rewardXp: 60, goto: 'basenames' },
   { id: 'ch2_defi', num: '02', title: 'Dollars & Yield on Base', desc: 'Enter Circle USDC Bank or Morpho Vault HQ on DeFi Strip to inspect Base DeFi.', rewardSilicon: 20, rewardChips: 8, rewardXp: 80, goto: 'usdc' },
-  { id: 'ch3_stocks', num: '03', title: 'Wall Street 24/7 (Stocks)', desc: 'Walk Blocky Street and enter any Coinbase Tokenized Stock Tower (NVDA, TSLA...).', rewardSilicon: 25, rewardChips: 12, rewardXp: 90, goto: 'stocks' },
-  { id: 'ch4_agents', num: '04', title: 'Agentic Economy (x402)', desc: 'Enter AI Agent Hub (x402 HQ) or Task Board to explore autonomous Blocky Agents.', rewardSilicon: 25, rewardChips: 12, rewardXp: 90, goto: 'agents' },
+  { id: 'ch3_stocks', num: '03', title: 'Wall Street 24/7 (Stocks)', desc: 'Walk Stock Street and enter any Coinbase Tokenized Stock Tower (NVDA, TSLA...).', rewardSilicon: 25, rewardChips: 12, rewardXp: 90, goto: 'stocks' },
+  { id: 'ch4_agents', num: '04', title: 'Agentic Economy (x402)', desc: 'Enter AI Agent Hub (x402 HQ) or Task Board to explore autonomous AI agents.', rewardSilicon: 25, rewardChips: 12, rewardXp: 90, goto: 'agents' },
   { id: 'ch5_builder', num: '05', title: 'Own & Build Your Plot', desc: 'Claim your Personal Land Plot, open Plot Build Studio, and place your first structure.', rewardSilicon: 35, rewardChips: 18, rewardXp: 120, goto: 'myplot' },
 ];
 
-const DAILY_POOL = [
+const STARTER_BLUEPRINTS = ['billboard', 'chip-rig', 'voxel-tree', 'neon-lamp'];
+
+const CITY_CONTRACTS = [
   { id: 'mine', title: 'River Quarry Shift', desc: 'Mine Silicon 3 times at River Quarry', target: 3, rewardSi: 18, rewardChips: 6, rewardXp: 55 },
   { id: 'craft', title: 'Chip Fab Operator', desc: 'Refine AI Chips 2 times at Chip Fab', target: 2, rewardSi: 15, rewardChips: 8, rewardXp: 60 },
-  { id: 'use_item', title: 'Hotbar Boost', desc: 'Use 1 Consumable from Quick Hotbar (4/5/6)', target: 1, rewardSi: 12, rewardChips: 5, rewardXp: 45 },
-  { id: 'passport', title: 'Base Avenue Tour', desc: 'Inspect & stamp 1 Base Avenue HQ', target: 1, rewardSi: 20, rewardChips: 6, rewardXp: 55 },
   { id: 'plot_act', title: 'Plot Architect', desc: 'Build, Upgrade, or Harvest on Personal Plot', target: 1, rewardSi: 16, rewardChips: 8, rewardXp: 65 },
-  { id: 'news', title: 'Base Daily Reader', desc: 'Check Base Daily Newsstand (N)', target: 1, rewardSi: 10, rewardChips: 4, rewardXp: 40 },
 ];
 
 const BASE_ECO_BRIEFS = [
-  { id: 'b1', tag: 'STOCKS 24/7', title: 'Coinbase Tokenized Stocks trade 24/7 on Base while NYSE sleeps', body: 'Tokenized equities like NVDAc, TSLAc, MSTRc and SPCXc settle in 200ms blocks via Aerodrome Slipstream and Uniswap V3 — even on weekends. Holding these stocks in your Base wallet automatically boosts your mining and plot yields.', poi: 'stocks', cta: 'Trade on Blocky Street' },
-  { id: 'b2', tag: 'AI AGENTS', title: 'x402 + ERC-8004 turn Blocky NFTs into autonomous Base workers', body: 'Every claimed BaseCity Blocky can link an ERC-8004 Agent ID and earn USDC autonomously on BaseCity Tasks and Blue Agent stock-research jobs using x402 micropayments.', poi: 'agents', cta: 'Open x402 HQ' },
+  { id: 'b1', tag: 'STOCKS 24/7', title: 'Coinbase Tokenized Stocks trade 24/7 on Base while NYSE sleeps', body: 'Tokenized equities like NVDAc, TSLAc, MSTRc and SPCXc settle in 200ms blocks via Aerodrome Slipstream and Uniswap V3 — even on weekends. Holding these stocks in your Base wallet automatically boosts your mining and plot yields.', poi: 'stocks', cta: 'Trade on Stock Street' },
   { id: 'b3', tag: 'BASE DEFI', title: 'Native USDC & Morpho Vaults power self-custody finance on Base', body: 'BaseCity connects directly to Base Mainnet USDC and Steakhouse Morpho Vaults so players can send digital dollars or earn onchain yield directly inside city buildings without leaving the 3D world.', poi: 'morpho', cta: 'Open Morpho Vault' },
-  { id: 'b4', tag: 'FLYWHEEL', title: '$BASECITY & $BLOCKY Flywheel routes ecosystem fees back to holders', body: 'BaseCityFlywheel (0x273c...fA3B) splits verified onchain revenue 45% Auto-Push to BCB NFT holders, 35% Buyback & Burn to 0x...dEaD, and 20% City Treasury. Onchain Shop purchases feed directly into this vault.', poi: 'exchange', cta: 'Open Stock Exchange' },
+  { id: 'b4', tag: 'FLYWHEEL', title: 'BaseCity Flywheel routes ecosystem fees back to holders', body: 'BaseCityFlywheel (0x273c...fA3B) splits verified onchain revenue 45% to holders, 35% Buyback & Burn to 0x...dEaD, and 20% City Treasury. Onchain Shop purchases feed directly into this vault.', poi: 'exchange', cta: 'Open Stock Exchange' },
 ];
 
 const PLOT_SLOTS = [
@@ -109,7 +105,7 @@ export function levelFromXp(totalXp = 0) {
 
 export function rankTitleForLevel(lv = 1) {
   if (lv >= 35) return 'CITY MAYOR';
-  if (lv >= 20) return 'BLOCKY TYCOON';
+  if (lv >= 20) return 'CITY TYCOON';
   if (lv >= 10) return 'BASE CITIZEN';
   if (lv >= 5) return 'STOCK BUILDER';
   if (lv >= 3) return 'PLOT ARCHITECT';
@@ -128,7 +124,7 @@ export const CITIZEN_PERKS = [
   { lv: 3, sprite: 'poi-plot', title: 'Plot Architect', perk: 'Free 3x3 Personal Plot + Custom 3D Neon Billboard branding', mult: '1.0x' },
   { lv: 5, sprite: 'stock-cert', title: 'Stock Builder · Tier I', perk: 'Priority Task Board badge + 1.1x Citizen Score multiplier on Hall of Fame', mult: '1.1x' },
   { lv: 10, sprite: 'chips', title: 'Master Crafter (-15% Cost)', perk: 'Active -15% Silicon & Chip discount on Chip Fab crafting & Plot upgrades', mult: '1.35x' },
-  { lv: 20, sprite: 'tab-whales', title: 'Blocky 10 Tycoon', perk: 'Verified Analyst badge on x402 Stock Intel + 1.6x Citizen Score weight', mult: '1.6x' },
+  { lv: 20, sprite: 'tab-whales', title: 'Base Stocks Tycoon', perk: 'Verified Analyst badge on x402 Stock Intel + 1.6x Citizen Score weight', mult: '1.6x' },
   { lv: 35, sprite: 'crown-gold', title: 'City Mayor · Max Rank', perk: 'Max 2.0x Citizen Score weight + top City Mayor status across BaseCity', mult: '2.0x' },
 ];
 
@@ -136,18 +132,8 @@ function utcDay() {
   return new Date().toISOString().slice(0, 10);
 }
 
-function dailyMissionsForDate(dateStr) {
-  let seed = 0;
-  for (let i = 0; i < dateStr.length; i++) seed = (seed * 31 + dateStr.charCodeAt(i)) % 9973;
-  const picks = [];
-  const used = new Set();
-  for (let i = 0; i < 3; i++) {
-    let idx = (seed + i * 2) % DAILY_POOL.length;
-    while (used.has(idx)) idx = (idx + 1) % DAILY_POOL.length;
-    used.add(idx);
-    picks.push(DAILY_POOL[idx]);
-  }
-  return picks;
+function dailyMissionsForDate() {
+  return CITY_CONTRACTS;
 }
 
 function normPlacement(val) {
@@ -177,7 +163,7 @@ function defaultState() {
     lastSolarAt: 0,
     xp: 0,
     tools: { pickaxeLv: 1, batteryLv: 1 },
-    blueprints: ['billboard', 'voxel-tree'],
+    blueprints: [...STARTER_BLUEPRINTS],
     consumables: { 'gm-espresso': 2, 'overclock-core': 1, 'warp-beacon': 1 },
     espressoUntil: 0,
     overclockReady: false,
@@ -187,7 +173,7 @@ function defaultState() {
     plot: {
       claimed: false,
       name: 'My BaseCity HQ',
-      bio: 'Building & stacking stocks on Base',
+      bio: 'My first build in Basecity',
       lastHarvestAt: Date.now(),
       placements: {},
     },
@@ -702,7 +688,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
   }
 
   // ---------- MODAL 1: USER PROFILE & PORTFOLIO (U) ----------
-  let userTab = 'overview';
+  let userTab = 'inventory';
   let userBack = null;
   const userWrap = document.createElement('div');
   userWrap.className = 'gm-modal-wrap';
@@ -718,12 +704,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
         </div>
       </div>
       <div class="lp-seg" style="margin-top:12px" id="gmu-tabs">
-        <button type="button" class="lp-seg-btn on" data-utab="overview">${itemIcon('coin-usdc', 15)} Portfolio</button>
-        <button type="button" class="lp-seg-btn" data-utab="og_skills">OG Skills</button>
-        <button type="button" class="lp-seg-btn" data-utab="stocks_perks">${itemIcon('stock-cert', 15)} Stocks &amp; Perks</button>
         <button type="button" class="lp-seg-btn" data-utab="inventory">${itemIcon('chips', 15)} Craft</button>
-        <button type="button" class="lp-seg-btn" data-utab="passport">${itemIcon('stamp-lit', 15)} Passport</button>
-        <button type="button" class="lp-seg-btn" data-utab="quests">${itemIcon('quest-medal', 15)} Quests</button>
       </div>
       <div id="gmu-body" style="margin-top:12px"></div>
     </div>`;
@@ -740,7 +721,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     const stockMult = stockMultiplierForLevel(lv.level);
     userWrap.querySelectorAll('[data-utab]').forEach((b) => b.classList.toggle('on', b.dataset.utab === userTab));
     userWrap.querySelector('#gmu-title').textContent = blocky ? `${blocky.name.toUpperCase()} · LV.${lv.level}` : `CITIZEN PROFILE · LV.${lv.level}`;
-    userWrap.querySelector('#gmu-sub').textContent = `${rankTitle} · ${tier.label} · ${state.xp.toLocaleString('en-US')} XP · Stocks x${stockMult.toFixed(2)}`;
+    userWrap.querySelector('#gmu-sub').textContent = `${rankTitle} · ${tier.label} · ${state.xp.toLocaleString('en-US')} XP`;
     const body = userWrap.querySelector('#gmu-body');
 
     if (userTab === 'overview') {
@@ -776,7 +757,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
         <div class="gmu-kpis">
           <div class="gmu-kpi mc-kpi">${itemSprite('coin-usdc', 32)}<div><span>USDC (Base)</span><b>$${balances.usdc.toFixed(2)}</b></div></div>
           <div class="gmu-kpi mc-kpi">${itemSprite('coin-eth', 32)}<div><span>ETH (Base)</span><b>${balances.eth.toFixed(4)}</b></div></div>
-          <div class="gmu-kpi mc-kpi">${itemSprite('coin-blocky', 32)}<div><span>$BLOCKY</span><b>${balances.blocky.toLocaleString('en-US', { maximumFractionDigits: 1 })}</b></div></div>
+          ${CONFIG.showToken ? `<div class="gmu-kpi mc-kpi">${itemSprite('coin-blocky', 32)}<div><span>$BLOCKY</span><b>${balances.blocky.toLocaleString('en-US', { maximumFractionDigits: 1 })}</b></div></div>` : ''}
           <div class="gmu-kpi mc-kpi">${itemSprite('coin-basecity', 32)}<div><span>$BASECITY</span><b>${balances.basecity.toLocaleString('en-US', { maximumFractionDigits: 1 })}</b></div></div>
         </div>
         <div class="gmu-box">
@@ -787,8 +768,8 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
           ${walletStocks.length ? `<div class="gmu-stk-list">${walletStocks.slice(0, 8).map((s) => `<div class="gmu-stk-row"><b>${itemIcon('stock-cert', 15)} ${esc(s.ticker)}</b><span>${Number(s.balance).toFixed(4)} shares</span><em>${s.nav ? `$${(Number(s.balance) * Number(s.nav)).toFixed(2)}` : ''}</em></div>`).join('')}</div>` : ''}
         </div>
         <div class="gmu-acts">
-          <button type="button" class="btn primary" id="gmu-go-trade">Trade Stocks &amp; $BLOCKY</button>
-          <button type="button" class="btn" id="gmu-go-char">${account ? 'Switch Blocky (C)' : 'Connect Wallet (C)'}</button>
+          <button type="button" class="btn primary" id="gmu-go-trade">Trade Stocks</button>
+          <button type="button" class="btn" id="gmu-go-char">${account ? 'Customize Builder (C)' : 'Connect Wallet (C)'}</button>
           <button type="button" class="btn" id="gmu-go-plot">My Land Plot</button>
         </div>`;
       body.querySelector('#gmu-copy-addr')?.addEventListener('click', async (e) => {
@@ -876,8 +857,8 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
       const tiers = [
         ['visitor', '1. Visitor', 'Default · Local'],
         ['builder', '2. Builder', 'Wallet · Cloud'],
-        ['newcomer', '3. Newcomer', '$BLOCKY · 0s Wait'],
-        ['citizen', '4. Citizen NFT', 'ERC-721 · Flywheel'],
+        ['newcomer', '3. Newcomer', 'Getting started'],
+        ['citizen', '4. Citizen', 'Full perks'],
       ];
       body.innerHTML = `
         <div class="gm-tier-strip">${tiers.map(([id, tLbl, tSub]) => `<div class="gm-tier-step${tier.id === id ? ' on' : ''}"><b>${tLbl}</b><span>${tSub}</span></div>`).join('')}</div>
@@ -885,10 +866,10 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
           <div class="gmsx-hero-top">
             ${itemSprite('stock-cert', 40)}
             <div>
-              <b>CITIZEN PERKS &amp; BLOCKY 10 STOCK BUFFS</b>
+              <b>CITIZEN PERKS &amp; BASE STOCK BUFFS</b>
               <span>Holding Coinbase Tokenized Stocks on Base boosts your mining, crafting, speed &amp; energy in real time — and leveling up unlocks permanent city perks.</span>
             </div>
-            <span class="gmsx-badge${isVerified ? ' ok' : ''}">${isVerified ? 'VERIFIED NFT' : esc(tier.label)}</span>
+            <span class="gmsx-badge${isVerified ? ' ok' : ''}">${isVerified ? 'VERIFIED' : esc(tier.label)}</span>
           </div>
           <div class="gmu-kpis" style="margin:10px 0 8px">
             <div class="gmu-kpi"><span>Citizen Score</span><b>${citizenScore.toLocaleString('en-US')}</b></div>
@@ -897,12 +878,11 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
             <div class="gmu-kpi"><span>Craft Cost</span><b>${lv.level >= 10 ? '-15% Lv.10' : 'Standard'}</b></div>
           </div>
           <p class="gmu-muted" style="margin-bottom:8px">${isVerified
-            ? 'Your ERC-721 Blocky NFT is verified. You earn 45% Flywheel holder rewards and full Citizen Level perks.'
-            : 'Hold any AI Stock (NVDA, AMD, SNDK) for +25% yield, Mobility (TSLA, SPCX) for +22% speed, or Mega-Cap (AAPL, MSFT...) for +20 Max Energy. Claim your ERC-721 NFT on <a href="/claim.html" style="color:#7db1ff">/claim</a> for Verified Citizen status.'}</p>
+            ? 'You are a verified citizen with full Citizen Level perks.'
+            : 'Hold any AI Stock (NVDA, AMD, SNDK) for +25% yield, Mobility (TSLA, SPCX) for +22% speed, or Mega-Cap (AAPL, MSFT...) for +20 Max Energy.'}</p>
           <div class="gmu-acts" style="margin-top:0">
-            <button type="button" class="btn primary" id="gmsx-trade">Trade Blocky 10 Stocks</button>
-            <button type="button" class="btn" id="gmsx-buy">Buy $${CONFIG.usdPerBlocky || 10} $BLOCKY</button>
-            <a class="btn" href="/claim.html">Claim NFT (/claim)</a>
+            <button type="button" class="btn primary" id="gmsx-trade">Trade Base Stocks</button>
+            ${CONFIG.showToken ? `<button type="button" class="btn" id="gmsx-buy">Buy $${CONFIG.usdPerBlocky || 10} $BLOCKY</button>` : ''}
           </div>
         </div>
         <div class="gm-sec-title">CITIZEN LEVEL PERKS ROADMAP (LV.3 -> LV.35)</div>
@@ -918,88 +898,34 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
           </div>`;
         }).join('')}</div>`;
       body.querySelector('#gmsx-trade').onclick = () => { userWrap.hidden = true; onOpenAction?.('trade'); };
-      body.querySelector('#gmsx-buy').onclick = () => { userWrap.hidden = true; onOpenAction?.('blocky'); };
+      if (CONFIG.showToken) body.querySelector('#gmsx-buy').onclick = () => { userWrap.hidden = true; onOpenAction?.('blocky'); };
       return;
     }
 
     if (userTab === 'inventory') {
-      const refineSi = lv.level >= 10 ? 8 : 10;
-      const aybFree = currentMemeId() === 'ayb' && state.aybChargeReady;
-      const refineEn = aybFree ? 0 : 10;
-      const canRefine = state.silicon >= refineSi && state.energy >= refineEn;
-      const ocMult = state.overclockReady ? 2 : 1;
-      const toshiMult = currentMemeId() === 'toshi' ? 1.2 : 1;
-      const aybMult = aybFree ? 2 : 1;
-      const totalYieldMult = buffs.chipMult * (1 + plotBuffs.yieldBonus) * ocMult * toshiMult * aybMult;
-      const chipOut = Math.max(1, Math.round(4 * totalYieldMult));
-      const pickId = `pickaxe-${Math.min(3, Math.max(1, state.tools.pickaxeLv || 1))}`;
-      const consumablesList = SHOP_CATALOG.filter((x) => x.consumable);
-      const canPrestige = state.chips >= 25;
+      const siliconCost = 10;
+      const chipsMade = 4;
       body.innerHTML = `
         <div class="gmu-kpis">
           <div class="gmu-kpi mc-kpi">${itemSprite('silicon', 34)}<div><span>Silicon</span><b>${state.silicon}</b></div></div>
           <div class="gmu-kpi mc-kpi">${itemSprite('chips', 34)}<div><span>AI Chips</span><b>${state.chips}</b></div></div>
-          <div class="gmu-kpi mc-kpi">${itemSprite('energy', 34)}<div><span>Energy</span><b>${state.energy}/${state.maxEnergy}</b></div></div>
-          <div class="gmu-kpi mc-kpi">${itemSprite(pickId, 34)}<div><span>Pickaxe</span><b>Lv.${state.tools.pickaxeLv}</b></div></div>
         </div>
         <div class="gmu-box">
-          <div class="gmu-box-h"><b>CHIP FAB REFINERY</b><span>Yield x${totalYieldMult.toFixed(2)}${lv.level >= 10 ? ' · LV.10 -15% COST' : ''}${state.overclockReady ? ' · OVERCLOCK 2X' : ''}${aybFree ? ' · AYB 2X (0 EN)' : ''}</span></div>
-          <div class="mc-recipe">
-            <div class="mc-ing">${itemSprite('silicon', 36)}<span>${refineSi} Silicon</span></div>
-            <b class="mc-op">+</b>
-            <div class="mc-ing">${itemSprite('energy', 36)}<span>${refineEn} Energy</span></div>
-            <b class="mc-op">-></b>
-            <div class="mc-ing out">${itemSprite('chips', 36)}<span>+${chipOut} AI Chips</span></div>
-          </div>
-          <div class="gmu-acts">
-            <button type="button" class="btn primary" id="gmu-refine" ${canRefine ? '' : 'disabled'}>Craft +${chipOut} AI Chips</button>
-            <button type="button" class="btn" id="gmu-prestige" ${canPrestige ? '' : 'disabled'} title="Convert 25 surplus AI Chips into +120 Citizen XP to climb Ranks">Donate 25 Chips -> +120 XP</button>
-            <button type="button" class="btn" id="gmu-open-shop">Supply Shop</button>
-          </div>
-        </div>
-        <div class="gmu-box">
-          <div class="gmu-box-h"><b>CONSUMABLES BAG (HOTBAR 4 / 5 / 6)</b></div>
-          <div class="mc-inv-grid">${consumablesList.map((it) => {
-            const qty = Number(state.consumables?.[it.id] || 0);
-            return `<div class="mc-inv-item">${itemSprite(it.id, 36)}<span>${esc(it.name)} <b>x${qty}</b></span><button type="button" class="gm-poi-open" style="width:100%;padding:4px 6px;font-size:10.5px" data-use-cons="${it.id}" ${qty > 0 ? '' : 'disabled'}>Use</button></div>`;
-          }).join('')}</div>
-        </div>
-        <div class="gmu-box">
-          <div class="gmu-box-h"><b>OWNED BLUEPRINTS (${state.blueprints.length})</b><span>${state.usdcReceipts?.length ? `${state.usdcReceipts.length} USDC verified` : ''}</span></div>
-          <div class="mc-inv-grid">${state.blueprints.map((id) => {
-            const it = SHOP_CATALOG.find((x) => x.id === id);
-            return `<div class="mc-inv-item">${itemSprite(id, 36)}<span>${esc(it?.name || id)}</span></div>`;
-          }).join('')}</div>
+          <div class="gmu-box-h"><b>CHIP FAB</b><span>${siliconCost} Silicon → ${chipsMade} AI Chips</span></div>
+          <button type="button" class="btn primary" id="gmu-refine" ${state.silicon >= siliconCost ? '' : 'disabled'}>Craft +${chipsMade} AI Chips</button>
+          ${state.silicon < siliconCost ? '<p class="gmu-muted">Mine more silicon at the River Quarry.</p>' : ''}
         </div>`;
-      body.querySelector('#gmu-refine')?.addEventListener('click', () => {
-        if (state.silicon < refineSi || state.energy < refineEn) return;
-        state.silicon -= refineSi;
-        state.energy -= refineEn;
-        state.chips += chipOut;
-        if (state.overclockReady) state.overclockReady = false;
-        if (aybFree) state.aybChargeReady = false;
-        const xpGain = addXp(14);
+      body.querySelector('#gmu-refine').onclick = () => {
+        if (state.silicon < siliconCost) return;
+        state.silicon -= siliconCost;
+        state.chips += chipsMade;
         bumpDaily('craft', 1);
+        const xpGain = addXp(14);
+        if (!state.questsDone.includes('first_shift_craft')) state.questsDone.push('first_shift_craft');
         saveState();
-        toast?.('CHIPS REFINED', `+${chipOut} AI Chips`, `+${xpGain} XP${ocMult > 1 ? ' · Overclock 2x!' : ''}`);
+        toast?.('CHIPS REFINED', `+${chipsMade} AI Chips`, `+${xpGain} XP`);
         renderUserModal();
-      });
-      body.querySelector('#gmu-prestige')?.addEventListener('click', () => {
-        if (state.chips < 25) return;
-        state.chips -= 25;
-        const xpGain = addXp(120);
-        saveState(true);
-        toast?.('CITY CONTRIBUTION', `+${xpGain} Citizen XP`, 'Surplus AI Chips donated to BaseCity');
-        renderUserModal();
-      });
-      body.querySelectorAll('[data-use-cons]').forEach((btn) => {
-        btn.onclick = () => {
-          const ok = useConsumable(btn.dataset.useCons);
-          if (ok && btn.dataset.useCons === 'warp-beacon') { userWrap.hidden = true; return; }
-          renderUserModal();
-        };
-      });
-      body.querySelector('#gmu-open-shop').onclick = () => { const prev = userBack; userWrap.hidden = true; openShop('buildings', () => openUser('inventory', prev)); };
+      };
       return;
     }
 
@@ -1077,7 +1003,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
         const g = btn.dataset.qgo;
         userWrap.hidden = true;
         if (g === 'myplot') { const prev = userBack; openPlotStudio(() => openUser('quests', prev)); return; }
-        if (g === 'stocks') { onTravelTo?.(-36, 0, 'Blocky Street Stocks'); return; }
+        if (g === 'stocks') { onTravelTo?.(-36, 0, 'Stock Street'); return; }
         if (g === 'usdc') { onTravelTo?.(-16, 28, 'Circle USDC Bank'); return; }
         if (g === 'agents') { onTravelTo?.(-8, 12, 'x402 Agent HQ'); return; }
         onTravelTo?.(-8, 16, 'Basenames City Hall');
@@ -1095,7 +1021,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
   userWrap.querySelector('#gmu-close').onclick = () => { userBack = null; userWrap.hidden = true; };
   userWrap.addEventListener('click', (e) => { if (e.target === userWrap) { userBack = null; userWrap.hidden = true; } });
 
-  async function openUser(tab = 'overview', onBack = null) {
+  async function openUser(tab = 'inventory', onBack = null) {
     userTab = tab;
     userBack = typeof onBack === 'function' ? onBack : null;
     userWrap.querySelector('#gmu-back').hidden = !userBack;
@@ -1286,7 +1212,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
       body.innerHTML = `
         <div class="gm-gate">
           <h3>EMPTY LAND PLOT AVAILABLE · GRID (3, 1)</h3>
-          <p>Claim your personal BaseCity parcel to enter Build Studio and construct <b>Mini Chip Rigs</b>, a <b>Personal Stock Tower</b>, an <b>x402 Research Booth</b>, and upgrade them up to <b>Lv.3</b>.</p>
+          <p>Claim a free plot and place your first structure. You can expand the build across nine tiles.</p>
           <div class="gm-gate-acts">
             <button type="button" class="btn primary" id="gmp-claim-btn">Claim Empty Land Plot (Free)</button>
             <button type="button" class="btn" id="gmp-open-shop">Browse Supply Shop</button>
@@ -1306,7 +1232,9 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     }
 
     const ready = pendingRigChips();
-    const ownedItems = SHOP_CATALOG.filter((x) => x.cat === plotBuildCat && state.blueprints.includes(x.id));
+    const ownedItems = SHOP_CATALOG.filter((x) => x.cat === plotBuildCat && (STARTER_BLUEPRINTS.includes(x.id) || state.blueprints.includes(x.id))).map((x) => ({
+      ...x, desc: x.id === 'chip-rig' ? 'Produces chips over time. Collect them here.' : 'Customize your plot.',
+    }));
     const citizenLv = levelFromXp(state.xp).level;
     const curPlacement = normPlacement(state.plot.placements[selectedSlot]);
     const currentItem = curPlacement ? SHOP_CATALOG.find((x) => x.id === curPlacement.id) : null;
@@ -1359,7 +1287,6 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
           <div class="gm-map-filters" style="margin-top:0">
             <button type="button" class="b10-sec-pill${plotBuildCat === 'buildings' ? ' on' : ''}" data-pcat="buildings">Buildings</button>
             <button type="button" class="b10-sec-pill${plotBuildCat === 'decor' ? ' on' : ''}" data-pcat="decor">Voxel Decor</button>
-            <button type="button" class="b10-sec-pill" id="gmp-shop-jump">+ Supply Shop</button>
           </div>
           <div class="gm-poi-list" style="margin-top:8px">${ownedItems.length ? ownedItems.map((it) => {
             const placed = countOnPlot(it.id);
@@ -1372,7 +1299,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
               <div class="gm-poi-top">${itemSprite(it.id, 38)}<div><b>${esc(it.name)} <small style="color:#ffc83d;margin-left:4px">${placed}/${max}</small></b><small>${esc(it.desc)}</small></div></div>
               <div class="gm-poi-acts"><button type="button" class="gm-poi-open" data-place-item="${it.id}" ${canBuild ? '' : 'disabled'}>${atCap ? `Max ${max} Built` : `Build (${bSi} Si · ${bCh} Chips)`}</button></div>
             </div>`;
-          }).join('') : '<p class="gmu-muted">No unlocked blueprints in this category yet. Visit BaseCity Supply Shop to craft or buy blueprints.</p>'}</div>
+          }).join('') : '<p class="gmu-muted">No unlocked blueprints in this category yet. Choose another category to build.</p>'}</div>
         </div>
       </div>`;
 
@@ -1382,7 +1309,6 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     body.querySelectorAll('[data-pcat]').forEach((b) => {
       b.onclick = () => { plotBuildCat = b.dataset.pcat; renderPlotStudio(); };
     });
-    body.querySelector('#gmp-shop-jump')?.addEventListener('click', () => { const prev = plotBack; plotWrap.hidden = true; openShop(plotBuildCat, () => openPlotStudio(prev)); });
     body.querySelector('#gmp-name-save')?.addEventListener('click', () => {
       const val = String(body.querySelector('#gmp-name-in')?.value || '').trim().slice(0, 24);
       if (!val) return;
@@ -1413,7 +1339,8 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     body.querySelectorAll('[data-place-item]').forEach((b) => {
       b.onclick = () => {
         const it = SHOP_CATALOG.find((x) => x.id === b.dataset.placeItem);
-        if (!it) return;
+        if (!it || normPlacement(state.plot.placements[selectedSlot]) ||
+          (!STARTER_BLUEPRINTS.includes(it.id) && !state.blueprints.includes(it.id))) return;
         const max = it.maxPlot || 3;
         if (countOnPlot(it.id) >= max) return;
         const bSi = it.buildSi || 8;
@@ -1421,7 +1348,9 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
         if (state.silicon < bSi || state.chips < bCh) return;
         state.silicon -= bSi;
         state.chips -= bCh;
+        if (it.id === 'chip-rig' && countOnPlot(it.id) === 0) state.plot.lastHarvestAt = Date.now();
         state.plot.placements[selectedSlot] = { id: it.id, lv: 1 };
+        if (!state.questsDone.includes('first_shift_build')) state.questsDone.push('first_shift_build');
         const xpGain = addXp(25);
         bumpDaily('plot_act', 1);
         saveState(true);
@@ -1491,7 +1420,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
         items.push({
           tag: 'STOCKS 24/7',
           title: `${tk} moved $${Math.round(Number(info.usd24 || 0)).toLocaleString('en-US')} on Base in 24h`,
-          body: `${Number(info.n24 || 0).toLocaleString('en-US')} real onchain transfers recorded on Blocky Street.`,
+          body: `${Number(info.n24 || 0).toLocaleString('en-US')} real onchain transfers recorded on Stock Street.`,
           action: 'trade',
           arg: tk,
           cta: `Trade ${tk}`,
@@ -1502,7 +1431,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
         items.push({
           tag: 'OPEN TASK',
           title: t.title,
-          body: `Reward: ${t.rewardAmount || t.rewardUsdc || 0} ${t.rewardToken || 'USDC'} on Base · Open for Citizens & Blocky Agents.`,
+          body: `Reward: ${t.rewardAmount || t.rewardUsdc || 0} ${t.rewardToken || 'USDC'} on Base · Open for citizens & AI agents.`,
           action: 'tasks',
           arg: 'board',
           cta: 'Open Task Board',
@@ -1512,7 +1441,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
         items.push({
           tag: 'FLYWHEEL LIVE',
           title: `BaseCityFlywheel synced to Base block #${Number(fw.latestBlock || 0).toLocaleString('en-US')}`,
-          body: `Current Epoch: ${fw.summary?.latestEpoch || 0} · Fee Split 45% BCB Holders / 35% Buyback & Burn / 20% Treasury.`,
+          body: `Current Epoch: ${fw.summary?.latestEpoch || 0} · Fee Split 45% Holders / 35% Buyback & Burn / 20% Treasury.`,
           action: 'blocky',
           arg: '',
           cta: 'Open Stock Exchange',
@@ -1676,26 +1605,14 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
         toast?.('QUARRY COOLING', `Ready in ${(cd / 1000).toFixed(1)}s`, 'Mining drills recharging');
         return;
       }
-      const aybFree = currentMemeId() === 'ayb' && state.aybChargeReady;
-      const baesDiscount = currentMemeId() === 'baes' ? 2 : 0;
-      const cost = aybFree ? 0 : Math.max(4, (state.tools.pickaxeLv >= 3 ? 8 : 10) - baesDiscount);
-      if (state.energy < cost) {
-        toast?.('LOW ENERGY', 'Drink gm Espresso (4) or Solar Grid', `Need ${cost} Energy (${state.energy}/${state.maxEnergy})`);
-        return;
-      }
-      const baseYield = state.tools.pickaxeLv === 3 ? 14 : state.tools.pickaxeLv === 2 ? 9 : 5;
-      const toshiMult = currentMemeId() === 'toshi' ? 1.2 : 1;
-      const aybMult = aybFree ? 2 : 1;
-      const mult = buffs.chipMult * (1 + plotBuffs.yieldBonus + plotBuffs.siliconBonus) * toshiMult * aybMult;
-      const gain = Math.max(1, Math.round(baseYield * mult));
-      state.energy -= cost;
+      const gain = state.tools.pickaxeLv === 3 ? 14 : state.tools.pickaxeLv === 2 ? 9 : 5;
       state.silicon += gain;
       state.lastMineAt = Date.now();
-      if (aybFree) state.aybChargeReady = false;
       const xpGain = addXp(6);
       bumpDaily('mine', 1);
+      if (!state.questsDone.includes('first_shift_mine')) state.questsDone.push('first_shift_mine');
       saveState();
-      toast?.('SILICON MINED', `+${gain} Silicon · +${xpGain} XP`, `Total: ${state.silicon} Si · Energy ${state.energy}/${state.maxEnergy}${aybFree ? ' · AYB 2x!' : ''}`);
+      toast?.('SILICON MINED', `+${gain} Silicon · +${xpGain} XP`, `Total: ${state.silicon} Silicon`);
       return;
     }
     if (node.kind === 'mine-energy') {
@@ -1732,6 +1649,10 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     }
     if (node.kind === 'newsstand') {
       openNews();
+      return;
+    }
+    if (node.kind === 'skate-plaza') {
+      onOpenAction?.('skate-run');
     }
   }
 
@@ -1860,6 +1781,11 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
       return { ...m, cur, claimed, ready: !claimed && cur >= m.target };
     });
     return {
+      firstShift: {
+        mined: Boolean(state.lastMineAt) || state.questsDone.includes('first_shift_mine'),
+        crafted: state.questsDone.includes('first_shift_craft'),
+        built: Object.keys(state.plot.placements).length > 0 || state.questsDone.includes('first_shift_build'),
+      },
       level: lv.level,
       xp: state.xp,
       xpInLevel: lv.xpInLevel,
@@ -1899,8 +1825,17 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
 
   loadState('');
 
+  function recordSkateRun({ score = 0 } = {}) {
+    const baseXp = Math.min(60, Math.max(15, Math.round(15 + (Number(score) || 0) / 160)));
+    const xpGain = addXp(baseXp);
+    bumpDaily('skate_run', 1);
+    saveState();
+    return xpGain;
+  }
+
   return {
     refreshPortfolio,
+    recordSkateRun,
     openUser,
     openShop,
     openPlotStudio,

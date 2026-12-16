@@ -1,3 +1,4 @@
+import { createPlayableCity } from './playable-city.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CONFIG, holdText } from './config.js';
@@ -28,6 +29,7 @@ import { now } from './time.js';
 import { addNames, who, whoHtml, esc } from './names.js';
 import { createCinematic } from './cinematic.js';
 import { createPlayMode } from './play.js';
+import { askGameAccess } from './game-access.js';
 import { watchLive } from './live.js';
 import { openBlocky10, closeBlocky10 } from './tradedock.js';
 import { createWorkHQ } from './workhq.js';
@@ -83,10 +85,10 @@ $('leaders-title').textContent = `Top ${plural}`;
   if (typeof ResizeObserver === 'function') new ResizeObserver(place).observe(progress);
   addEventListener('resize', place);
 }
-if (CONFIG.buyUrl || CONFIG.tokenAddress) { $('buy').hidden = false; $('buy').href = '#trade-blocky'; $('buy').removeAttribute('target'); $('buy').textContent = `Buy ${CONFIG.ticker}`; $('buy').onclick = (e) => { e.preventDefault(); openBlocky10('blocky'); }; }
-if (CONFIG.chartUrl) { $('chart').hidden = false; $('chart').href = CONFIG.chartUrl; }
+if (CONFIG.showToken && (CONFIG.buyUrl || CONFIG.tokenAddress)) { $('buy').hidden = false; $('buy').href = '#trade-blocky'; $('buy').removeAttribute('target'); $('buy').textContent = `Buy ${CONFIG.ticker}`; $('buy').onclick = (e) => { e.preventDefault(); openBlocky10('blocky'); }; }
+if (CONFIG.showToken && CONFIG.chartUrl) { $('chart').hidden = false; $('chart').href = CONFIG.chartUrl; }
 {
-  const bc = CONFIG.flywheel?.basecityToken || CONFIG.tokenAddress;
+  const bc = CONFIG.flywheel?.basecityToken || (CONFIG.showToken && CONFIG.tokenAddress);
   if (bc) {
     const ca = $('ca');
     const sym = CONFIG.flywheel?.basecityToken ? '$BASECITY' : CONFIG.ticker;
@@ -98,12 +100,14 @@ if (CONFIG.chartUrl) { $('chart').hidden = false; $('chart').href = CONFIG.chart
       setTimeout(() => (ca.textContent = label), 1500);
     };
   }
+  $('powered-blocky').hidden = !CONFIG.showToken;
+  $('fees').parentElement.hidden = !CONFIG.showToken;
   const pb = $('powered-blocky-btn');
-  if (pb) pb.onclick = () => openBlocky10('blocky');
+  if (pb) { if (CONFIG.showToken) pb.textContent = CONFIG.ticker; pb.onclick = () => openBlocky10('blocky'); }
 }
 
 const CAPTIONS = [
-  () => `Every <em>${money(price)}</em> of ${CONFIG.ticker} you buy brings <em>1 ${CONFIG.citizen}</em>`,
+  ...(CONFIG.showToken ? [() => `Every <em>${money(price)}</em> of ${CONFIG.ticker} you buy brings <em>1 ${CONFIG.citizen}</em>`] : []),
   `At most <em>${fmt(CONFIG.supply)}</em> ${plural} live in the city`,
   `<em>1%</em> of ${plural} are Legendary: Diamond Skin or a Crown`,
   `Real Base builders build here as <em>Base Builders</em>`,
@@ -150,6 +154,8 @@ let goHome = true;
 // Auto-rotate is a preference (button or R key) and always stops in photo mode, so screenshots
 // and screen recordings hold still. ?still starts without rotation, ?photo starts in photo mode.
 const qs = new URLSearchParams(location.search);
+const archive = import.meta.env.DEV && qs.has('archive');
+document.body.classList.toggle('player-city', !archive);
 // The camera holds still by default; ⟳ Rotate (or R, or ?spin) turns a slow orbit on and is remembered.
 let rotatePref = qs.has('spin') && !qs.has('still');
 try { const saved = localStorage.getItem('basecity:spin'); if (saved !== null && !qs.has('still') && !qs.has('spin')) rotatePref = saved === '1'; } catch { /* ignore */ }
@@ -338,7 +344,7 @@ $('baselive-btn').onclick = () => { directory.close(); builderList.close(); stre
 if (qs.has('baselive') && !qs.has('play')) setTimeout(() => { goToBaseLive(); baseLive.setDash(true); }, 2500); // ?baselive: straight into the Dashboard view
 // Blocky Street: Coinbase's stocks on Base, a tower each, built by their transfers (src/stocks.js)
 const street = createBlockyStreet(city, { baseLive, open: () => !!sim?.stOpen && city.land >= 6, log: (html) => log(html), goTo: (c) => { following = false; goHome = false; controls.autoRotate = false; focus = { x: c.x, y: 3, z: c.z, zoom: wideZoom() * 4.2, t: 0 }; } });
-const workHQ = createWorkHQ(city, { log: (html) => log(html), from: () => street.center, crew: () => crew, onOpenTasks: (tab) => play.openTasks(tab) });
+const workHQ = archive ? createWorkHQ(city, { log: (html) => log(html), from: () => street.center, crew: () => crew, onOpenTasks: (tab) => play.openTasks(tab) }) : { open() {}, close() {}, update() {} };
 const launchpadUI = createLaunchpadUI({
   onLaunched: ({ name, symbol, quote }) => {
     const tower = city.addLaunchedTower({ name, symbol });
@@ -386,8 +392,7 @@ async function loadAgents() {
     if (selected) renderCard();
   } catch { /* no agents today */ }
 }
-loadAgents();
-setInterval(loadAgents, 5 * 60000);
+if (archive) { loadAgents(); setInterval(loadAgents, 5 * 60000); }
 
 // IPO Day (src/ipoday.js): the stocks Coinbase just listed, and the crane Blocky Street put up for each
 const ipo = createIpoDay({ feed: '/api', log: (html) => log(html) });
@@ -586,13 +591,11 @@ const fabDecor = createFabDecor(city); // the Chip Fab's dredge, pipe and silico
 // the NFT market for the news ticker: OpenSea's floor and best offer (api/claim.js), every 5 minutes
 let nftMarket = null;
 const loadMarket = () => fetch('/api/claim', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j?.market) nftMarket = j.market; }).catch(() => {});
-loadMarket();
-setInterval(loadMarket, 5 * 60e3);
+if (archive) { loadMarket(); setInterval(loadMarket, 5 * 60e3); }
 // the citizens' vote for the news ticker (api/vote.js), every 5 minutes
 let cityVote = null;
 const loadVote = () => fetch('/api/vote', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j?.round) cityVote = j; }).catch(() => {});
-loadVote();
-setInterval(loadVote, 5 * 60e3);
+if (archive) { loadVote(); setInterval(loadVote, 5 * 60e3); }
 const sky = createSky(city, camera);
 const weather = createWeather(city);
 {
@@ -798,8 +801,8 @@ function applyState(s, first) {
     if (leaving.length) {
       changed = true;
       const nums = leaving.length > 1 ? `${leaving.length} ${plural}` : leaving[0].name;
-      log(`${nums} left the city: ${leaving.length > 1 ? 'their wallets' : 'its wallet'} sold ${CONFIG.ticker}`, now(), leaving[0].id);
-      news.unshift(`<b>MOVING OUT:</b> ${nums} left ${CONFIG.cityName} after ${leaving.length > 1 ? 'their wallets' : 'its wallet'} sold ${CONFIG.ticker}. Their places go to the next buyers`);
+      log(`${nums} left the city: ${leaving.length > 1 ? 'their wallets' : 'its wallet'} sold${CONFIG.showToken ? ` ${CONFIG.ticker}` : ''}`, now(), leaving[0].id);
+      news.unshift(`<b>MOVING OUT:</b> ${nums} left ${CONFIG.cityName} after ${leaving.length > 1 ? 'their wallets' : 'its wallet'} sold${CONFIG.showToken ? ` ${CONFIG.ticker}` : ''}. Their places go to the next buyers`);
     }
     if (changed) { minted = countMinted(); sim.setCrew(crew, whales); syncViews(); }
   }
@@ -940,7 +943,7 @@ function renderHud() {
   $('clock').textContent = `Day ${day} · ${city.env.daylight < 0.5 ? 'Night shift' : 'Day shift'}`;
   const w = WEATHER[weather.kind], wEl = $('weather');
   wEl.hidden = false;
-  wEl.textContent = `${w.icon} ${w.label}${market ? ` · ${CONFIG.ticker} ${market.change24h >= 0 ? '+' : ''}${market.change24h.toFixed(1)}% 24h` : ''}`;
+  wEl.textContent = `${w.icon} ${w.label}${CONFIG.showToken && market ? ` · ${CONFIG.ticker} ${market.change24h >= 0 ? '+' : ''}${market.change24h.toFixed(1)}% 24h` : ''}`;
   for (const el of document.querySelectorAll('#feed [data-at]')) el.textContent = ago(+el.dataset.at);
 }
 
@@ -1080,10 +1083,15 @@ const play = createPlayMode({
     if (p.brand?.id === 'usdc' || p.brand?.id === 'morpho') { defiUI.open(p.brand.id); return; }
     if (p.type === 'stocks-district') { openBlocky10('trade'); return; }
     if (p.brand?.url) { open(p.brand.url, '_blank', 'noopener'); return; }
-    toast(p.kind === 'landmark' ? 'LANDMARK' : 'BUILDING', p.name || p.type, p.whale?.name ? `Whale: ${p.whale.name}` : 'Built 24/7 by Blockies');
+    toast(p.kind === 'landmark' ? 'LANDMARK' : 'BUILDING', p.name || p.type, p.whale?.name ? `Whale: ${p.whale.name}` : 'Part of BaseCity');
   },
   onExit: () => { renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); resize(); },
 });
+// Game Mode opens with an email (src/game-access.js), asked once per device, whichever way in is used
+{
+  const enter = play.enter;
+  play.enter = async (...args) => { if (!play.active && await askGameAccess({ canClose: archive })) enter(...args); };
+}
 function enterGame(blocky = null) {
   baseLive.setDash(false);
   play.enter(blocky);
@@ -1110,7 +1118,7 @@ function filmCast(list) {
 function startStream() {
   document.body.classList.add('stream');
   $('stream-hud').hidden = false;
-  if (CONFIG.tokenAddress) $('sh-ca').textContent = `CA ${CONFIG.tokenAddress}`;
+  if (CONFIG.showToken && CONFIG.tokenAddress) $('sh-ca').textContent = `CA ${CONFIG.tokenAddress}`;
   $('sh-site').textContent = (CONFIG.siteUrl || location.origin).replace(/^https?:\/\//, '');
   cine.enter(null, { stream: true });
   music.set(true).then(syncMusic); // OBS plays sound right away; a browser waits for a click (the gesture hook)
@@ -1120,6 +1128,8 @@ function startStream() {
 function renderStream() {
   if (!STREAM || !sim) return;
   const day = Math.floor((now() - cityStart) / 86400000) + 1, w = WEATHER[weather.kind];
+  $('sh-price').closest('dl > div').hidden = !CONFIG.showToken;
+  if (CONFIG.showToken) $('sh-ticker').textContent = CONFIG.ticker;
   $('sh-price').textContent = market?.priceUsd ? `$${+market.priceUsd.toPrecision(3)}` : '–';
   const ch = $('sh-change');
   const pct = typeof market?.change24h === 'number' ? market.change24h : null;
@@ -1134,8 +1144,8 @@ function renderStream() {
 
 $('share').onclick = () => {
   const url = CONFIG.siteUrl || location.origin;
-  const text = `${CONFIG.cityName}: ${fmt(builtCount(sim))} buildings built on ${size(sim.land)} land, built 24/7 by ${fmt(minted)} of ${fmt(supply)} ${plural} and ${CONFIG.legends?.length || 0} Base builders. Every ${money(price)} of ${CONFIG.ticker} you buy brings a ${CONFIG.citizen}, an NFT you claim.`
-    + (CONFIG.tokenAddress ? `\n\nCA: ${CONFIG.tokenAddress}` : '')
+  const text = `${CONFIG.cityName}: ${fmt(builtCount(sim))} buildings built on ${size(sim.land)} land, built 24/7 by ${fmt(minted)} of ${fmt(supply)} ${plural} and ${CONFIG.legends?.length || 0} Base builders.${CONFIG.showToken ? ` Every ${money(price)} of ${CONFIG.ticker} you buy brings a ${CONFIG.citizen}, an NFT you claim.` : ''}`
+    + (CONFIG.showToken && CONFIG.tokenAddress ? `\n\nCA: ${CONFIG.tokenAddress}` : '')
     + `\n\n${url}${CONFIG.xHandle ? ` · @${CONFIG.xHandle}` : ''}`; // not X's "via": it shows in the reader's language
   open(`https://x.com/intent/tweet?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
 };
@@ -1295,20 +1305,20 @@ function headlines() {
   const q = GRID.quote; // the GPU District's grid runs on NVDAc (src/city.js)
   if (q) out.push(`<b>THE GRID:</b> ${CONFIG.cityName} runs on ${q.symbol} ($${q.priceUsd >= 1 ? q.priceUsd.toFixed(2) : q.priceUsd.toPrecision(3)}${typeof q.change24h === 'number' ? `, ${q.change24h >= 0 ? 'up' : 'down'} ${Math.abs(q.change24h).toFixed(1)}% today` : ''}): the GPU District runs at ${Math.round(GRID.power * 100)}% power`);
   if (gpu.here) out.push(`<b>GPU DISTRICT:</b> Jensen spotted at the Power Plant again, leather jacket on, holding up a GPU. "The more you buy, the more you build"`);
-  if (market) out.push(`<b>WEATHER:</b> ${w.label} over ${CONFIG.cityName} as ${CONFIG.ticker} ${market.change24h >= 0 ? 'climbs' : 'slips'} ${Math.abs(market.change24h).toFixed(1)}% in 24h`);
+  if (CONFIG.showToken && market) out.push(`<b>WEATHER:</b> ${w.label} over ${CONFIG.cityName} as ${CONFIG.ticker} ${market.change24h >= 0 ? 'climbs' : 'slips'} ${Math.abs(market.change24h).toFixed(1)}% in 24h`);
   if (sim.blocked) out.push(`<b>CITY HALL:</b> the land is full. ${sim.blocked.need - sim.blocked.have} more ${plural} needed to expand`);
   const ruins = sim.ruinCount;
   if (ruins) out.push(`<b>CITY HALL:</b> ${ruins} abandoned building${ruins > 1 ? 's' : ''} after big exits. Crews rebuild ${ruins > 1 ? 'them' : 'it'} before anything else`);
   const next = nextGoal();
   if (next) out.push(`<b>COMING SOON:</b> ${next.label} breaks ground at ${next.at} ${plural}`);
   if (market) {
-    const quotes = [[CONFIG.ticker, market.priceUsd, market.change24h], ...(market.stocks || []).map((st) => [st.symbol, st.priceUsd, st.change24h])];
+    const quotes = [...(CONFIG.showToken ? [[CONFIG.ticker, market.priceUsd, market.change24h]] : []), ...(market.stocks || []).map((st) => [st.symbol, st.priceUsd, st.change24h])];
     const fmtP = (v) => (v >= 1 ? v.toFixed(2) : v.toPrecision(4));
-    out.push(`<b>MARKETS:</b> ${quotes.map(([sym, p, c]) => `${sym} $${fmtP(p)}${typeof c === 'number' ? ` <span class="${c >= 0 ? 'up' : 'down'}">${c >= 0 ? '▲' : '▼'}${Math.abs(c).toFixed(1)}%</span>` : ''}`).join(' · ')}`);
+    if (quotes.length) out.push(`<b>MARKETS:</b> ${quotes.map(([sym, p, c]) => `${sym} $${fmtP(p)}${typeof c === 'number' ? ` <span class="${c >= 0 ? 'up' : 'down'}">${c >= 0 ? '▲' : '▼'}${Math.abs(c).toFixed(1)}%</span>` : ''}`).join(' · ')}`);
   }
   if (nftMarket) {
     const m = nftMarket, usd = (v) => (m.ethUsd ? ` (~$${Math.round(v * m.ethUsd)})` : '');
-    out.push(`<b>BLOCKIES NFT:</b> ${m.floor ? `floor ${+m.floor.toPrecision(2)} ETH${usd(m.floor)} on OpenSea` : 'no floor yet on OpenSea: the first listings set the price'}${m.topOffer ? `, best offer ${+m.topOffer.toPrecision(2)} ETH${usd(m.topOffer)}` : ''}. Earn one with ${money(price)} of ${CONFIG.ticker} held ${dayText()}`);
+    out.push(`<b>BLOCKIES NFT:</b> ${m.floor ? `floor ${+m.floor.toPrecision(2)} ETH${usd(m.floor)} on OpenSea` : 'no floor yet on OpenSea: the first listings set the price'}${m.topOffer ? `, best offer ${+m.topOffer.toPrecision(2)} ETH${usd(m.topOffer)}` : ''}${CONFIG.showToken ? `. Earn one with ${money(price)} of ${CONFIG.ticker} held ${dayText()}` : ''}`);
   }
   if (cityVote?.round) {
     const v = cityVote, lead = v.round.choices.find((c) => c.id === v.leader);
@@ -1342,7 +1352,7 @@ function headlines() {
   const sponsors = CONFIG.sponsors || [];
   if (sponsors.length) { const sp = sponsors[Math.floor(Math.random() * sponsors.length)]; out.push(`<b>${sp.sponsored ? 'SPONSORED' : 'BUILT ON BASE'}:</b> ${sp.name}${sp.tagline ? `, ${sp.tagline}` : ''}`); }
   if (Math.random() < 0.5 || !sponsors.length) out.push(`<b>ADVERTISE:</b> put your Base project on ${CONFIG.cityName} billboards${CONFIG.adContact || CONFIG.xHandle ? `. ${CONFIG.adContact || `DM @${CONFIG.xHandle}`}` : ''}`);
-  out.push(`<b>${CONFIG.ticker}:</b> every ${money(price)} you buy brings a ${CONFIG.citizen}, an NFT once held ${dayText()}; at most ${fmt(supply)} in the city. One big buy builds a ${whaleTiersText()} with your name`);
+  if (CONFIG.showToken) out.push(`<b>${CONFIG.ticker}:</b> every ${money(price)} you buy brings a ${CONFIG.citizen}, an NFT once held ${dayText()}; at most ${fmt(supply)} in the city. One big buy builds a ${whaleTiersText()} with your name`);
   const dark = [...sim.standing.values()].filter((p) => p.whale && p.build !== 'fountain' && p.whale.lostAt <= now()).length;
   if (dark) out.push(`<b>FOR SALE:</b> ${dark} whale tower${dark > 1 ? 's' : ''} went dark when ${dark > 1 ? 'their whales' : 'its whale'} sold. The next big buy takes ${dark > 1 ? 'one' : 'it'} over`);
   return out;
@@ -1417,7 +1427,7 @@ function frame() {
   street.update(t, dt);
   workHQ.update(t, dt);
   metro.update(t, dt);
-  agents.update(t, dt);
+  if (archive) agents.update(t, dt);
   cats.update(t, dt);
   gpu.update(t, dt);
   fabDecor.update(t, dt, chips);
@@ -1426,10 +1436,13 @@ function frame() {
   for (const v of views.values()) v.update(t, dt);
   updateAirship(dt);
 
-  simAcc += dt;
-  if (simAcc > 0.5) { simAcc = 0; stepCity(true); }
-  slowAcc += dt;
-  if (slowAcc > 1) { slowAcc = 0; renderLeaders(); updateChips(); renderCard(); renderHud(); renderStream(); nextUnlockText(); traffic.setBusy(baseLive.busy); music.setMood(city.env.daylight, city.env.gloom || 0); }
+  if (archive) {
+    simAcc += dt;
+    if (simAcc > 0.5) { simAcc = 0; stepCity(true); }
+    slowAcc += dt;
+    if (slowAcc > 1) { slowAcc = 0; renderLeaders(); updateChips(); renderCard(); renderHud(); renderStream(); nextUnlockText(); traffic.setBusy(baseLive.busy); music.setMood(city.env.daylight, city.env.gloom || 0); }
+
+  }
 
   if (window.__film) { requestAnimationFrame(frame); window.__film(t, dt); return; } // ?film: a scripted short film drives the camera
   if (play.active) {
@@ -1476,6 +1489,14 @@ const stats = document.querySelector('.stats');
 new ResizeObserver(() => document.documentElement.style.setProperty('--side-top', `${Math.ceil(stats.getBoundingClientRect().bottom) + 10}px`)).observe(stats);
 
 (async () => {
+  if (!archive) {
+    sim = createPlayableCity();
+    city.sync(sim, false);
+    resize();
+    enterGame();
+    requestAnimationFrame(frame);
+    return;
+  }
   const s = await fetchColony();
   applyState(s, true);
   stepCity(false);

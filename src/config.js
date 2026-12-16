@@ -2,8 +2,11 @@
 export const CONFIG = {
   name: 'BLOCKY',
   ticker: '$BLOCKY',
+  // false: the site never names or sells the token (no buy buttons, price, chart, contract address or
+  // swap tab). Claims, the ledger and every contract keep working as before.
+  showToken: false,
   cityName: 'BaseCity', // shown as the game title; e.g. 'BaseLand'
-  tagline: 'A city built 24/7 by Blockies, the builders of Base',
+  tagline: 'A city built by its players',
   citizen: 'Blocky', // one inhabitant (a builder on Base)
   citizenPlural: 'Blockies',
   // Every `usdPerBlocky` of $BLOCKY a wallet buys (added up over all its buys) earns one Blocky: #1, #2,
@@ -123,7 +126,7 @@ export const CONFIG = {
   // Links for the CTA buttons. Leave empty to hide.
   buyUrl: 'https://app.uniswap.org/swap?chain=base&outputCurrency=0xE72A0C42b584a3E7A4503a82D1337dEB52adE885',
   chartUrl: 'https://dexscreener.com/base/0xE72A0C42b584a3E7A4503a82D1337dEB52adE885',
-  xHandle: 'blockyonbase', // without @
+  xHandle: '', // without @; empty: no X account is named anywhere
 
   // Billboards around the city (Town Square + rooftops) rotate through this list plus one "YOUR PROJECT
   // HERE" slot that sells the space. Clicking a billboard opens its url.

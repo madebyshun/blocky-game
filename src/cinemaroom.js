@@ -82,7 +82,7 @@ export function createCinemaRoom() {
     const d = new Date();
     g.fillText(`${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · SEAT ${seat}`, 110, 410);
     const total = EMOJI.reduce((a, e) => a + (counts[e] || 0), 0);
-    g.font = '600 24px Inter, sans-serif'; g.fillText(total ? `${fmtN(total)} reactions from the crowd` : 'a city on Base, built by Blockies', 110, 455);
+    g.font = '600 24px Inter, sans-serif'; g.fillText(total ? `${fmtN(total)} reactions from the crowd` : 'a city on Base, built by builders', 110, 455);
     g.font = '800 26px Inter, sans-serif'; g.fillText((CONFIG.siteUrl || location.origin).replace(/^https?:\/\//, ''), 110, 520);
     // a Blocky with popcorn on the stub (BaseCity's own voxel citizen)
     const bx = 920, by = 170, u = 22, px = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(bx + x * u, by + y * u, w * u, h * u); };
@@ -96,14 +96,14 @@ export function createCinemaRoom() {
     const it = reel[i];
     drawTicket(it); $('cr-ticket').hidden = false;
   }
-  const shareText = () => `Just watched ${reel[i]?.title || 'a premiere'} at the BaseCity Cinema \n\nA city on Base, built 24/7 by Blockies. Grab a seat:`;
+  const shareText = () => `Just watched ${reel[i]?.title || 'a premiere'} at the BaseCity Cinema \n\nA city on Base, built 24/7 by builders. Grab a seat:`;
 
   function play(n) {
     clearTimeout(timer);
     i = reel.length ? (n + reel.length) % reel.length : 0;
     const it = reel[i], scr = $('cr-screen');
     film = it?.id || null; pending = {}; loadCounts();
-    if (!it) { scr.innerHTML = '<div class="cr-empty"><b>YOUR FILM HERE</b><span>DM @blockyonbase</span></div>'; $('cr-now').textContent = ''; return; }
+    if (!it) { scr.innerHTML = '<div class="cr-empty"><b>YOUR FILM HERE</b><span>Advertise on BaseCity</span></div>'; $('cr-now').textContent = ''; return; }
     scr.innerHTML = it.video
       ? `<video src="${esc(it.video)}" autoplay playsinline controls></video>`
       : `<img src="${esc(it.img)}" alt="${esc(it.caption || '')}">`;

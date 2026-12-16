@@ -10,14 +10,16 @@ const $ = (id) => document.getElementById(id);
 
 for (const id of ['buy', 'buy2']) {
   const el = $(id);
-  if (el) { el.href = '/?b10=blocky'; el.removeAttribute('target'); }
+  if (el && !CONFIG.showToken) el.remove();
+  else if (el) { el.href = '/?b10=blocky'; el.removeAttribute('target'); }
 }
 const dm = `https://x.com/${CONFIG.xHandle}`;
 $('dm-hq').href = dm; $('dm-partner').href = dm;
 
 const ca = CONFIG.tokenAddress;
 const caLbl = `$BLOCKY CA: ${ca}`;
-$('ca').textContent = caLbl;
+$('ca').hidden = !CONFIG.showToken;
+if (CONFIG.showToken) $('ca').textContent = caLbl;
 $('ca').onclick = async () => {
   try { await navigator.clipboard.writeText(ca); $('ca').textContent = 'Copied $BLOCKY CA'; } catch {}
   setTimeout(() => { $('ca').textContent = caLbl; }, 1800);
@@ -38,6 +40,7 @@ if (bcCa && $('ca')?.parentNode) {
 }
 
 $('projects').innerHTML = PROJECTS.map((p) => `<a href="${esc(p.url || '#')}" target="_blank" rel="noopener" style="--c:${esc(p.color || '#0052ff')}">${esc(p.name)}</a>`).join('');
+if (!CONFIG.showToken) $('s-bought').parentElement.remove();
 $('s-projects').textContent = fmt(PROJECTS.length);
 
 async function live() {
@@ -45,7 +48,7 @@ async function live() {
   if (!s) return;
   $('s-blockies').textContent = fmt(s.minted);
   $('s-issued').textContent = fmt(s.issued);
-  $('s-bought').textContent = s.boughtUsd ? `$${fmt(s.boughtUsd)}` : '–';
+  if (CONFIG.showToken) $('s-bought').textContent = s.boughtUsd ? `$${fmt(s.boughtUsd)}` : '–';
 }
 live();
 setInterval(live, 60000);

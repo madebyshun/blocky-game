@@ -592,7 +592,7 @@ export function createBaseLive(city, { camera, renderer, scene, controls, open =
     const hE = lg(w.eth, 100), hU = lg(w.usdc, 1), hB = lg(w.blocky, 0.01);
     box(mine, 1.5, hE, 1.5, 0x627eea, -2, hE / 2 + 0.14, -0.5); // ETH
     box(mine, 1.5, hU, 1.5, USDC_BLUE, 0, hU / 2 + 0.14, -0.5); // USDC
-    box(mine, 1.5, hB, 1.5, BLUE, 2, hB / 2 + 0.14, -0.5); // $BLOCKY
+    if (CONFIG.showToken) box(mine, 1.5, hB, 1.5, BLUE, 2, hB / 2 + 0.14, -0.5); // $BLOCKY
     const stack = w.txs === null ? 0 : Math.min(24, Math.ceil(Math.log2(w.txs + 1) * 2)); // transactions: a stack of little blocks
     for (let i = 0; i < stack; i++) box(mine, 0.5, 0.5, 0.5, i % 2 ? 0xffffff : 0xdde6ff, -2.6 + (i % 6) * 0.55, 0.4 + Math.floor(i / 6) * 0.52, 1.5);
     for (let i = 0; i < Math.min(8, w.blockies); i++) { // their Blockies, standing in front
@@ -603,7 +603,7 @@ export function createBaseLive(city, { camera, renderer, scene, controls, open =
     if (!mineCard) mineCard = card('mine', W(0, 8.5, 11), '◆', 'My Base', '#0052ff');
     mineCard.el.querySelector('.bl-head b').textContent = label;
     mineCard.rows.innerHTML = rowsHtml([
-      ['ETH', eth(w.eth)], ['USDC', usd(w.usdc)], [CONFIG.ticker || '$BLOCKY', compact(w.blocky)],
+      ['ETH', eth(w.eth)], ['USDC', usd(w.usdc)], ...(CONFIG.showToken ? [[CONFIG.ticker || '$BLOCKY', compact(w.blocky)]] : []),
       w.smart ? ['Wallet', 'Smart wallet'] : ['Transactions', int(w.txs)], ...(w.blockies ? [['Blockies', int(w.blockies)]] : []),
     ]);
     mineCard.el.classList.add('pin');

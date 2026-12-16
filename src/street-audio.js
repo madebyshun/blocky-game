@@ -56,10 +56,81 @@ export function createStreetAudio() {
     source.stop(t + 0.11);
   }
 
-  return { unlock, drive, step, get enabled() { return enabled; }, toggle() {
-    enabled = !enabled;
-    try { localStorage.setItem('basecity:street-audio', enabled ? 'on' : 'off'); } catch { /* optional persistence */ }
-    if (enabled) unlock();
-    else drive(0, false);
-  } };
+  let grindOsc, grindGain;
+
+  function ensureGrind() {
+    if (!context || grindOsc) return;
+    grindOsc = context.createOscillator();
+    grindOsc.type = 'triangle';
+    grindOsc.frequency.value = 185;
+    const bp = context.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 1400;
+    bp.Q.value = 2.4;
+    grindGain = context.createGain();
+    grindGain.gain.value = 0;
+    grindOsc.connect(bp).connect(grindGain).connect(master);
+    grindOsc.start();
+  }
+
+  function toneBurst(freqStart, freqEnd, dur, type = 'triangle', vol = 0.16) {
+    if (!enabled || context?.state !== 'running') return;
+    const t = context.currentTime;
+    const osc = context.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freqStart, t);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), t + dur);
+    const g = context.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.connect(g).connect(master);
+    osc.onended = () => { osc.disconnect(); g.disconnect(); };
+    osc.start(t);
+    osc.stop(t + dur + 0.01);
+  }
+
+  function skateOllie() {
+    step('pavement', true);
+    toneBurst(190, 420, 0.09, 'triangle', 0.14);
+  }
+
+  function skateTrick(kind) {
+    if (kind === 'spin') toneBurst(440, 880, 0.14, 'sine', 0.15);
+    else toneBurst(340, 680, 0.11, 'triangle', 0.14);
+  }
+
+  function skateCoin() {
+    toneBurst(660, 1180, 0.11, 'sine', 0.15);
+  }
+
+  function skateBank(big = false) {
+    toneBurst(520, big ? 1040 : 780, big ? 0.22 : 0.14, 'triangle', big ? 0.2 : 0.15);
+  }
+
+  function skateGrind(on) {
+    if (!context || context.state !== 'running') return;
+    ensureGrind();
+    if (!grindGain) return;
+    const t = context.currentTime;
+    grindGain.gain.setTargetAtTime(enabled && on ? 0.075 : 0, t, 0.03);
+    if (on) grindOsc.frequency.setTargetAtTime(175 + Math.random() * 45, t, 0.04);
+  }
+
+  return {
+    unlock,
+    drive,
+    step,
+    skateOllie,
+    skateTrick,
+    skateCoin,
+    skateBank,
+    skateGrind,
+    get enabled() { return enabled; },
+    toggle() {
+      enabled = !enabled;
+      try { localStorage.setItem('basecity:street-audio', enabled ? 'on' : 'off'); } catch { /* optional persistence */ }
+      if (enabled) unlock();
+      else { drive(0, false); skateGrind(false); }
+    },
+  };
 }

@@ -55,6 +55,7 @@ export const ITEM_ART = {
   'poi-plot': '<rect x="3" y="9" width="10" height="5" fill="#78350f"/><rect x="2" y="6" width="12" height="4" fill="#22c55e"/><rect x="4" y="4" width="8" height="3" fill="#4ade80"/><rect x="6" y="5" width="4" height="2" fill="#ffc83d"/>',
   'poi-shop': '<rect x="2" y="3" width="12" height="3" fill="#ef4444"/><rect x="4" y="3" width="2" height="3" fill="#ffffff"/><rect x="8" y="3" width="2" height="3" fill="#ffffff"/><rect x="12" y="3" width="2" height="3" fill="#ffffff"/><rect x="3" y="6" width="10" height="8" fill="#1e293b"/><rect x="5" y="8" width="6" height="4" fill="#ffc83d"/>',
   'poi-news': '<rect x="3" y="2" width="10" height="12" fill="#e2e8f0"/><rect x="4" y="3" width="8" height="2" fill="#0052ff"/><rect x="4" y="6" width="4" height="4" fill="#38bdf8"/><rect x="9" y="6" width="3" height="1" fill="#475569"/><rect x="9" y="8" width="3" height="1" fill="#475569"/><rect x="4" y="11" width="8" height="1" fill="#64748b"/>',
+  'poi-skate': '<rect x="1" y="6" width="2" height="2" fill="#0052ff"/><rect x="13" y="6" width="2" height="2" fill="#0052ff"/><rect x="2" y="7" width="12" height="3" fill="#0052ff"/><rect x="3" y="7" width="10" height="1" fill="#14161b"/><rect x="6" y="8" width="4" height="2" fill="#ffc83d"/><rect x="4" y="10" width="2" height="1" fill="#94a3b8"/><rect x="10" y="10" width="2" height="1" fill="#94a3b8"/><rect x="4" y="11" width="2" height="2" fill="#2ee87a"/><rect x="10" y="11" width="2" height="2" fill="#2ee87a"/>',
 
   // ---- Wave 1: User Profile Coins, Buffs, Passport Stamps, Quests ----
   'coin-eth': '<rect x="7" y="1" width="2" height="2" fill="#cbd5e1"/><rect x="6" y="3" width="4" height="2" fill="#94a3b8"/><rect x="4" y="5" width="8" height="3" fill="#e2e8f0"/><rect x="5" y="8" width="6" height="2" fill="#64748b"/><rect x="6" y="10" width="4" height="2" fill="#94a3b8"/><rect x="7" y="12" width="2" height="3" fill="#cbd5e1"/>',
@@ -133,6 +134,7 @@ export function poiSpriteId(id) {
     plot: 'poi-plot',
     shop: 'poi-shop',
     news: 'poi-news',
+    skate: 'poi-skate',
   };
   return map[id] || 'compass-gold';
 }

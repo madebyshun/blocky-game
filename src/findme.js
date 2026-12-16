@@ -113,7 +113,7 @@ export async function buildFlexCard({ blocky, ownerLabel, buildingName, blocksPl
   g.fillStyle = '#ffc83d';
   g.font = '800 18px Inter, system-ui, sans-serif';
   g.textAlign = 'right';
-  g.fillText(`${CONFIG.ticker} · Built 24/7 on Base`, 1142, 616);
+  g.fillText(`${CONFIG.showToken ? `${CONFIG.ticker} · ` : ''}Built 24/7 on Base`, 1142, 616);
 
   return cv.toDataURL('image/png');
 }
@@ -127,7 +127,7 @@ export function createFindMe({ onPick, onFlyBuilding, getWhaleBuilding, getBlock
     <div id="fm-bldg" class="fm-bldg" hidden></div>
     <div class="dir-list" id="fm-list"><p class="dir-empty">Paste your wallet or Basename to find your Blockies, your building, and export a Golden Hour X Flex Card.</p></div>
     <div id="fm-card-box" class="fm-card-box" hidden></div>
-    <p class="fm-note">Your Blockies are the ones your $BLOCKY buys brought. Click one to follow it or generate a shareable Golden Hour X card.</p>`;
+    <p class="fm-note">Your Blockies are the ones your wallet brought. Click one to follow it or generate a shareable Golden Hour X card.</p>`;
   document.body.appendChild(el);
   const $ = (id) => el.querySelector(`#${id}`);
   let items = [];
@@ -154,7 +154,7 @@ export function createFindMe({ onPick, onFlyBuilding, getWhaleBuilding, getBlock
 
     $('fm-list').innerHTML = blockies.length
       ? `<ul>${blockies.map((b) => `<li class="fm-item"><button type="button" class="fm-pick" data-id="${b.id}"><b>${esc(b.name)}</b><span>${esc(b.role)}${b.rarity && b.rarity !== 'Common' ? ` · ${esc(b.rarity)}` : ''}</span></button><button type="button" class="fm-flex-btn" data-flex="${b.id}" title="Generate Golden Hour X Card"></button></li>`).join('')}</ul>`
-      : `<p class="dir-empty">No Blocky of ${esc(who)} is in the city${last.startsWith('0x') ? '' : ' (Basename not found?)'}. Every $10 of $BLOCKY the wallet buys brings one.</p>`;
+      : `<p class="dir-empty">No Blocky of ${esc(who)} is in the city${last.startsWith('0x') ? '' : ' (Basename not found?)'}.</p>`;
   }
 
   async function generateFlex(b) {

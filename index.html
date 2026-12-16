@@ -1,35 +1,29 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <script>
-      // first visit to the bare domain: show the landing page first (home.html marks it seen);
-      // deep links (?film=, #…) and returning visitors go straight to the city
-      try { if (!location.search && !location.hash && !localStorage.getItem('basecity:seen')) location.replace('/home.html'); } catch {}
-    </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>BaseCity · a city built 24/7 by Blockies, the builders of Base</title>
-    <meta name="description" content="A voxel city on Base, built 24/7 by Blockies. Every $%PRICE% of $BLOCKY bought brings a Blocky, an NFT its wallet claims once trading opens at $%UNLOCK% bought. 10,000 max." />
+    <title>Basecity · Build your place in the city</title>
+    <meta name="description" content="Meet the founder, mine silicon, craft chips and build your own plot in Basecity." />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="BaseCity" />
     <meta property="og:url" content="%SITE%/" />
     <meta property="og:title" content="BaseCity" />
-    <meta property="og:description" content="A city built 24/7 by Blockies, the builders of Base. Every $%PRICE% of $BLOCKY brings a Blocky: it builds the city, and it's an NFT you claim once trading opens." />
+    <meta property="og:description" content="Explore Basecity, meet its founder and build your own plot." />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:site" content="@%X%" />
     <meta name="twitter:title" content="BaseCity" />
-    <meta name="twitter:description" content="A city built 24/7 by Blockies, the builders of Base. Every $%PRICE% of $BLOCKY brings a Blocky: it builds the city, and it's an NFT you claim once trading opens." />
+    <meta name="twitter:description" content="Explore Basecity, meet its founder and build your own plot." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Inter:wght@500;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/src/style.css" />
-    <meta property="og:image" content="https://basecity.space/og-white/index.jpg" />
+    <meta property="og:image" content="https://basecity.space/og-white/play.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="BaseCity A city built 24/7 by Blockies" />
-    <meta name="twitter:image" content="https://basecity.space/og-white/index.jpg" />
-    <meta name="twitter:image:alt" content="BaseCity A city built 24/7 by Blockies" />
+    <meta property="og:image:alt" content="Basecity · Build your place in the city" />
+    <meta name="twitter:image" content="https://basecity.space/og-white/play.jpg" />
+    <meta name="twitter:image:alt" content="Basecity · Build your place in the city" />
   </head>
   <body>
     <canvas id="scene"></canvas>
@@ -37,12 +31,12 @@
 
     <header class="brand">
       <h1 id="title">BaseCity</h1>
-      <p id="tagline">A city built 24/7 by Blockies, the builders of Base</p>
+      <p id="tagline">A city built by its players</p>
       <div class="chips"><div class="clock" id="clock">Day 1</div><div class="clock" id="weather" hidden></div></div>
       <div class="dir-btns">
         <button id="dir-btn" class="btn small-pill dir-btn" title="Every building in the city: pick one to fly there (B)"><span>Buildings</span></button>
         <button id="bld-btn" class="btn small-pill dir-btn bld-btn" title="The Base Builders: pick one to find and follow them"><span>Builders</span></button>
-        <button id="find-btn" class="btn small-pill dir-btn" title="Find yourself: paste your wallet or Basename and the camera finds your Blockies"><span>Find me</span></button>
+        <button id="find-btn" class="btn small-pill dir-btn" title="Find yourself: paste your wallet or Basename and the camera finds your Builders"><span>Find me</span></button>
       </div>
     </header>
 
@@ -53,7 +47,7 @@
       </div>
       <span class="cn-sep" aria-hidden="true"></span>
       <button class="cn-item on" data-go="city" title="Core City: Town Square, Base Avenue & Cinema"><span>Core City</span></button>
-      <button class="cn-item" data-go="stocks" title="Blocky Street: Coinbase Tokenized Stocks 24/7"><span>Blocky Street</span></button>
+      <button class="cn-item" data-go="stocks" title="Stock Street: Coinbase Tokenized Stocks 24/7"><span>Stock Street</span></button>
       <button class="cn-item" data-go="live" title="Base Live: Real-time Base Mainnet blocks"><span>Base Live</span></button>
       <span class="cn-sep" aria-hidden="true"></span>
       <button class="cn-item cn-wallet" id="city-wallet-btn" type="button" title="Connect your Base wallet to enter BaseCity"><span>Connect Wallet</span></button>
@@ -68,7 +62,7 @@
       <div class="sub eta" id="site-eta"></div>
       <div class="row gap">
         <span class="label">Next landmark</span>
-        <span class="value"><b id="goal-name" class="goal">Statue of Blockerty</b> <span id="goal-count">1/2</span></span>
+        <span class="value"><b id="goal-name" class="goal">City landmark</b> <span id="goal-count">1/2</span></span>
       </div>
       <div class="bar"><div class="fill" id="bar-fill"></div></div>
       <div class="sub" id="next-unlock"></div>
@@ -76,7 +70,7 @@
 
     <section class="stats panel">
       <div class="live" id="live-row" hidden><span class="label"><i class="dot"></i>Live</span><b><span id="live">1</span><small id="visits"> watching</small></b></div>
-      <div><span class="label" id="pop-label">Blockies</span><b id="pop">1</b></div>
+      <div><span class="label" id="pop-label">Builders</span><b id="pop">1</b></div>
       <div><span class="label">Buildings built</span><b id="buildings">0</b></div>
       <div><span class="label">Blocks placed</span><b id="blocks">0</b></div>
       <div id="chips-row" hidden title="The Chip Fab's chips: in stock · made so far. Tech buildings need them to switch on"><span class="label">Chips</span><b id="chips">–</b></div>
@@ -87,10 +81,7 @@
         <button id="share" class="btn">Share</button>
       </div>
       <button id="ca" class="ca" hidden title="Copy $BASECITY contract address"></button>
-      <div class="powered-by" id="powered-blocky">City powered by <button type="button" id="powered-blocky-btn">$BLOCKY</button></div>
-      <nav class="site-links" aria-label="BaseCity pages">
-        <a href="/home.html">Home</a><a href="/claim.html" class="hot">Claim</a><a href="/agents">Agents</a><a href="/docs">Docs</a><a href="/flywheel">Flywheel</a><a href="/metrics">Metrics</a><a href="/collection.html">Blockies</a><a href="/builders.html">Builders</a><a href="/about.html">About</a>
-      </nav>
+      <div class="powered-by" id="powered-blocky" hidden>City powered by <button type="button" id="powered-blocky-btn"></button></div>
     </section>
 
     <aside id="card" class="card panel" hidden>
@@ -98,7 +89,7 @@
       <div class="card-head">
         <img id="card-pfp" class="card-pfp" alt="" width="72" height="72" />
         <div>
-          <div class="eyebrow" id="card-eyebrow">BLOCKY #1</div>
+          <div class="eyebrow" id="card-eyebrow">BUILDER #1</div>
           <h2 id="card-name">Pixel #1</h2>
           <div class="role" id="card-role">Founder</div>
         </div>
@@ -114,17 +105,17 @@
       </dl>
       <div class="card-actions">
         <button class="btn small" id="card-follow">Follow</button>
-        <button class="btn small" id="card-pfp-dl" title="Download this Blocky as a 1024×1024 PFP">Save PFP</button>
-        <button class="btn small" id="card-film" title="Film this Blocky in cinematic mode">Film</button>
-        <a class="btn small" id="card-nft" href="/collection.html" hidden title="This Blocky's NFT page">NFT ↗</a>
+        <button class="btn small" id="card-pfp-dl" title="Download this builder as a 1024×1024 PFP">Save PFP</button>
+        <button class="btn small" id="card-film" title="Film this builder in cinematic mode">Film</button>
+        <a class="btn small" id="card-nft" href="#" hidden title="Builder page">Open ↗</a>
       </div>
     </aside>
 
     <aside class="side">
       <section class="panel board">
-        <h3 id="leaders-title">Top Blockies</h3>
+        <h3 id="leaders-title">Top Builders</h3>
         <ol id="leaders"></ol>
-        <div class="board-foot"><button type="button" id="leaders-more" class="link">Show more</button><a href="/collection.html?sort=blocks">Full leaderboard →</a></div>
+        <div class="board-foot"><button type="button" id="leaders-more" class="link">Show more</button></div>
       </section>
       <section class="panel feed">
         <h3>City log <span class="dot"></span></h3>
@@ -147,7 +138,7 @@
       <button id="rotate-btn" class="btn small-pill" title="Auto-rotate (R)"><span>Rotate: off</span></button>
       <button id="photo-btn" class="btn small-pill" title="Photo mode: hide panels, hold still (P)"><span> Photo</span></button>
       <button id="baselive-btn" class="btn small-pill bl-btn" hidden title="Base Live: Base, block by block, in the city"><span> Base Live</span></button>
-      <button id="street-btn" class="btn small-pill bl-btn" hidden title="Blocky Street: Coinbase's stocks on Base, built block by block"><span> Blocky Street</span></button>
+      <button id="street-btn" class="btn small-pill bl-btn" hidden title="Stock Street: Coinbase's stocks on Base, built block by block"><span> Stock Street</span></button>
       <button id="ipo-btn" class="btn small-pill bl-btn" title="IPO Day: the stocks Coinbase just listed on Base, built live" hidden><span> IPO Day</span></button>
       <button id="cine-btn" class="btn small-pill" title="Cinematic mode: film the city, save photos and clips (F)"><span> Cinema</span></button>
       <button id="season-btn" class="btn small-pill" title="Cycle seasons (Auto / Spring / Summer / Autumn / Winter)"><span> Season: Auto</span></button>
@@ -160,8 +151,8 @@
     <div id="play-hud" class="play-hud" hidden>
       <div class="play-top">
         <div class="play-top-left">
-          <span class="play-badge">GAME MODE</span>
-          <button id="play-char-btn" type="button" class="btn small-pill gm-char-btn" title="Choose your Blocky or Default Builder (C)">Default Builder (C)</button>
+          <span class="play-badge">BASECITY</span><span id="play-presence" class="play-badge">Connecting…</span>
+          <button id="play-char-btn" type="button" class="btn small-pill gm-char-btn" title="Customize your builder (C)">Builder (C)</button>
           <div class="play-vmodes">
             <button type="button" class="btn small-pill on" data-vmode="walk">Walk</button>
             <button type="button" class="btn small-pill" data-vmode="car">Drive</button>
@@ -169,16 +160,15 @@
           <button id="play-guide-btn" type="button" class="btn small-pill" title="Game Mode Welcome Guide & Controls">Guide</button>
         </div>
         <div class="play-top-right">
-          <button id="play-user-pill" type="button" class="play-user-pill" title="Open Citizen Profile, Portfolio & Base Passport (U)"><b>$0.00 USDC</b><span>20 Si · 8 Chips · 100 EN</span></button>
+          <button id="play-user-pill" type="button" class="play-user-pill" title="Find the Chip Fab (U)"><span>20 Silicon · 8 Chips</span></button>
           <button id="play-exit" class="btn small-pill" type="button">Exit (Esc)</button>
         </div>
       </div>
       <div class="play-dock" id="play-dock">
-        <button id="play-user-btn" type="button" title="Profile, Portfolio, Base Passport & Eco Quests (U)">User (U)</button>
+        <button id="play-user-btn" type="button" title="Find the Chip Fab (U)">Craft (U)</button>
         <button id="play-map-btn" type="button" title="Fullscreen Onchain City Atlas (M)">Map (M)</button>
-        <button id="play-quest" type="button" title="BaseCity Task Board & Analyst (T)">Tasks (T)</button>
+        <button id="play-quest" type="button" title="Basecity city contracts (T)">Tasks (T)</button>
         <button id="play-news-btn" type="button" title="Base Daily Newsstand (N)">News (N)</button>
-        <button id="play-shop-btn" type="button" title="BaseCity Supply Shop (B)">Shop (B)</button>
         <button id="play-rank-btn" type="button" title="Hall of Fame (L)">Ranks (L)</button>
       </div>
       <div class="gm-emotes" id="play-emotes">
@@ -211,19 +201,19 @@
     <div id="stream-hud" class="stream-hud" hidden>
       <div class="sh-brand">
         <span class="sh-live"><i></i>LIVE</span>
-        <div><b>BaseCity</b><span>a city built 24/7 by real $BLOCKY buys on Base</span></div>
+        <div><b>BaseCity</b><span>a city on Base, built 24/7 by Builders</span></div>
       </div>
       <dl class="sh-stats">
-        <div><dt>$BLOCKY</dt><dd><span id="sh-price">–</span> <small id="sh-change"></small></dd></div>
-        <div><dt>Blockies building</dt><dd id="sh-blockies">–</dd></div>
+        <div hidden><dt id="sh-ticker"></dt><dd><span id="sh-price">–</span> <small id="sh-change"></small></dd></div>
+        <div><dt>Builders building</dt><dd id="sh-blockies">–</dd></div>
         <div><dt>Built</dt><dd id="sh-buildings">–</dd></div>
-        <div><dt>NFT floor</dt><dd id="sh-floor">–</dd></div>
+        <div><dt>Floor</dt><dd id="sh-floor">–</dd></div>
         <div class="wide"><dt id="sh-day">–</dt><dd id="sh-site-name">–</dd></div>
       </dl>
       <div class="sh-now"><b id="sh-now-title"></b><span id="sh-now-sub"></span></div>
       <div class="sh-sound" id="sh-sound" hidden>Click anywhere for sound</div>
       <div class="sh-cta">
-        <div class="sh-steps">Buy $BLOCKY <i>→</i> your Blocky flies in and builds <i>→</i> claim it as an NFT</div>
+        <div class="sh-steps">Mine <i>→</i> craft <i>→</i> build your plot</div>
         <div><b id="sh-site">basecity.space</b> <span id="sh-ca"></span></div>
       </div>
     </div>

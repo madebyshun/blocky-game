@@ -19,7 +19,7 @@ const EPOCH_DIST_TOPIC = keccak256(toBytes('EpochDistributed(uint256,address,uin
 const BUYBACK_BURN_TOPIC = keccak256(toBytes('BuybackBurned(uint256,address,uint256)'));
 
 const TOKEN_LABELS = {
-  [(CONFIG.tokenAddress || '').toLowerCase()]: '$BLOCKY',
+  ...(CONFIG.showToken ? { [(CONFIG.tokenAddress || '').toLowerCase()]: '$BLOCKY' } : {}),
   [(CONFIG.flywheel?.basecityToken || '').toLowerCase()]: '$BASECITY',
   '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913': 'USDC',
 };
@@ -64,7 +64,7 @@ function renderFlywheelDiagram({ bcToken, fwContract, split }) {
           <div class="fw-node">
             <small>LAUNCHPAD</small>
             <b>Launchpad Tower Pairs</b>
-            <span>$BLOCKY-paired token launches</span>
+            <span>${CONFIG.showToken ? '$BLOCKY-paired token launches' : 'Token launches from the city'}</span>
           </div>
           <div class="fw-node">
             <small>PHASE 2</small>
@@ -102,7 +102,7 @@ function renderFlywheelDiagram({ bcToken, fwContract, split }) {
           </div>
           <div class="fw-out gold">
             <div class="fw-out-top"><b>${split.buyback}% BUYBACK &amp; BURN</b><span>DEFLATION</span></div>
-            <p>Market buy $BASECITY + $BLOCKY</p>
+            <p>${CONFIG.showToken ? 'Market buy $BASECITY + $BLOCKY' : 'Market buybacks of city tokens'}</p>
             <small>Burned permanently to 0x000…dEaD</small>
           </div>
           <div class="fw-out blue">
@@ -113,7 +113,7 @@ function renderFlywheelDiagram({ bcToken, fwContract, split }) {
         </div>
       </div>
 
-      <div class="fw-loop-bar">VALUE LOOP: HIGHER NFT YIELD + LOWER SUPPLY &rarr; MORE $BLOCKY &amp; $BASECITY VOLUME</div>
+      <div class="fw-loop-bar">VALUE LOOP: HIGHER NFT YIELD + LOWER SUPPLY &rarr; MORE ${CONFIG.showToken ? '$BLOCKY &amp; ' : ''}$BASECITY VOLUME</div>
     </div>`;
 }
 
@@ -130,7 +130,7 @@ export async function loadFlywheel() {
     linksEl.className = 'fw-links-bar';
     linksEl.innerHTML = [
       `<a class="fw-link-pill" href="${basescan(`token/${bcToken}`)}" target="_blank" rel="noopener">$BASECITY on Basescan</a>`,
-      `<a class="fw-link-pill" href="/?b10=blocky">Trade $BLOCKY in BaseCity</a>`,
+      CONFIG.showToken ? `<a class="fw-link-pill" href="/?b10=blocky">Trade $BLOCKY in BaseCity</a>` : '',
       fwContract ? `<a class="fw-link-pill" href="${basescan(`address/${fwContract}`)}" target="_blank" rel="noopener">Flywheel Contract</a>` : '<span class="fw-link-pill">Flywheel contract: ready to deploy</span>',
     ].join('');
   }
@@ -148,7 +148,9 @@ export async function loadFlywheel() {
     apiData = await fetch('/api/flywheel').then((r) => (r.ok ? r.json() : null)).catch(() => null);
   } catch { /* skip */ }
 
-  const events = Array.isArray(apiData?.events) ? [...apiData.events] : [];
+  // with the token hidden, its rows stay in the log under its address instead of its name
+  const symOf = (sym) => (!CONFIG.showToken && sym === CONFIG.ticker ? `${CONFIG.tokenAddress.slice(0, 6)}…${CONFIG.tokenAddress.slice(-4)}` : sym);
+  const events = Array.isArray(apiData?.events) ? apiData.events.map((e) => ({ ...e, sym: symOf(e.sym) })) : [];
   if (!apiData && fwContract) {
     try {
       const latest = await client.getBlockNumber();
@@ -177,7 +179,7 @@ export async function loadFlywheel() {
   const burns = events.filter((e) => e.kind === 'Buyback & Burn');
   const latestEpoch = apiData?.summary?.latestEpoch ?? events.reduce((m, e) => Math.max(m, e.epoch || 0), 0);
   const latestBlock = apiData?.latestBlock || 0;
-  const vaultItems = (apiData?.vault || []).filter((v) => Number(v.free || 0) > 0);
+  const vaultItems = (apiData?.vault || []).filter((v) => Number(v.free || 0) > 0 && (CONFIG.showToken || v.symbol !== CONFIG.ticker));
   const vaultSummary = vaultItems.length
     ? vaultItems.map((v) => `${compact(v.free)} ${v.symbol}`).join(' · ')
     : '0 ready in vault';

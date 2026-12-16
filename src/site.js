@@ -2,26 +2,13 @@
 import { CONFIG } from './config.js';
 import { initBaseCitySelects } from './select-ui.js';
 
+// The pages still shown. vercel.json sends the hidden ones (the Blockies, their NFTs, the simulation's
+// recaps) to the game; /claim and /agents open only by their own address.
 const PAGES = [
-  ['home', '/home.html', 'Home'],
-  ['city', '/', 'City'],
-  ['blockies', '/collection.html', 'Blockies'],
-  ['flywheel', '/flywheel', 'Flywheel'],
-  ['metrics', '/metrics', 'Metrics'],
-  ['docs', '/docs', 'Docs'],
-  ['about', '/about.html', 'About'],
-  ['claim', '/claim.html', 'Claim'],
-  ['builders', '/builders.html', 'Builders'],
-  ['agents', '/agents', 'Agents'],
-  ['base', '/base.html', 'Base Live'],
-  ['dash', '/dash.html', 'Dashboards'],
-  ['viewer', '/blocky.html', 'Viewer'],
-  ['vote', '/vote.html', 'Vote'],
-  ['recap', '/recap.html', 'Recap'],
-  ['weekly', '/weekly.html', 'Weekly'],
-  ['llms', '/llms.txt', 'llms.txt (Agents)'],
+  ['city', '/', 'Game'],
+  ['base', '/base', 'Base Live'],
+  ['dash', '/dash', 'Dashboards'],
 ];
-const PRIMARY_NAV = ['home', 'city', 'blockies', 'flywheel', 'metrics', 'docs', 'about'];
 export const short = (a) => (a ? `${a.slice(0, 6)}…${a.slice(-4)}` : '');
 export const fmt = (n) => Math.floor(n).toLocaleString('en-US');
 export const day = (ms) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -41,9 +28,8 @@ export function mountSite(active) {
   nav.className = 'nav-wrap';
   nav.innerHTML = `<nav class="nav" aria-label="${CONFIG.cityName}">
     <a class="logo" href="/"><span class="mark"></span>${CONFIG.cityName}</a>
-    <div class="links">${PAGES.filter(([id]) => PRIMARY_NAV.includes(id)).map(([id, href, label]) => `<a href="${href}"${id === active ? ' class="on" aria-current="page"' : ''}>${label}</a>`).join('')}</div>
-    <details class="nav-more"><summary>More</summary><div>${PAGES.filter(([id]) => !PRIMARY_NAV.includes(id)).map(([id,href,label]) => `<a href="${href}"${id===active?' aria-current="page"':''}>${label}</a>`).join('')}</div></details>
-    <a class="btn primary buy" href="/?b10=blocky">Buy ${CONFIG.ticker}</a>
+    <div class="links">${PAGES.map(([id, href, label]) => `<a href="${href}"${id === active ? ' class="on" aria-current="page"' : ''}>${label}</a>`).join('')}</div>
+    ${CONFIG.showToken ? `<a class="btn primary buy" href="/?b10=blocky">Buy ${CONFIG.ticker}</a>` : '<a class="btn primary buy" href="/?play">Play</a>'}
   </nav>`;
   document.body.prepend(nav);
   const skip = document.createElement('a'); skip.className = 'skip-link'; skip.href = '#page-content'; skip.textContent = 'Skip to content';
@@ -51,17 +37,17 @@ export function mountSite(active) {
 
   const foot = document.createElement('footer');
   foot.className = 'foot';
-  const ca = CONFIG.tokenAddress;
+  const ca = CONFIG.showToken && CONFIG.tokenAddress;
   const bcCa = CONFIG.flywheel?.basecityToken;
   foot.innerHTML = `<div class="links">
-      <span>${CONFIG.cityName} · ${CONFIG.ticker} on Base</span>
+      <span>${CONFIG.cityName}${CONFIG.showToken ? ` · ${CONFIG.ticker}` : ''} on Base</span>
       ${ca ? `<button type="button" class="ca" data-ca="${esc(ca)}" data-lbl="$BLOCKY ${short(ca)}" title="Copy the ${CONFIG.ticker} contract address">$BLOCKY ${short(ca)}</button>` : ''}
       ${bcCa ? `<button type="button" class="ca" data-ca="${esc(bcCa)}" data-lbl="$BASECITY ${short(bcCa)}" title="Copy the $BASECITY contract address">$BASECITY ${short(bcCa)}</button>` : ''}
-      ${CONFIG.chartUrl ? `<a href="${CONFIG.chartUrl}" target="_blank" rel="noopener">Chart</a>` : ''}
+      ${CONFIG.showToken && CONFIG.chartUrl ? `<a href="${CONFIG.chartUrl}" target="_blank" rel="noopener">Chart</a>` : ''}
       ${CONFIG.xHandle ? `<a href="https://x.com/${CONFIG.xHandle}" target="_blank" rel="noopener">@${CONFIG.xHandle}</a>` : ''}
       ${PAGES.map(([, href, label]) => `<a href="${href}">${label}</a>`).join('')}
     </div>
-    <div>A game and a collectible on Base. Nothing here is financial advice; tokens and NFTs can lose value.</div>`;
+    <div>A game on Base. Nothing here is financial advice; tokens can lose value.</div>`;
   document.body.append(foot);
   foot.querySelectorAll('.ca').forEach((btn) => {
     btn.onclick = async () => {

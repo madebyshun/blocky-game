@@ -4,7 +4,8 @@ import { browserWallets, smartWallet, connect } from './wallet.js';
 import { CONFIG } from './config.js';
 
 const SITE = (CONFIG.siteUrl || 'https://basecity.space').replace(/\/$/, '');
-const X = CONFIG.xHandle || 'blockyonbase';
+const X = CONFIG.xHandle;
+const BY = X ? `@${X}` : 'BaseCity';
 
 export function createBaseLivePanel({ baseLive, goTo, dashboard }) {
   const el = document.createElement('div');
@@ -22,7 +23,7 @@ export function createBaseLivePanel({ baseLive, goTo, dashboard }) {
     <form class="bl-form" data-k="me"><input placeholder="0x… or name.base.eth" spellcheck="false" autocomplete="off"><button class="btn">Show</button></form>
     <button class="btn bl-wallet">Connect Wallet</button>
     <div class="bl-out" hidden></div>
-    <p class="bl-sub bl-cta">Want your Base app's live numbers in the city? <a href="https://x.com/${X}" target="_blank" rel="noopener">DM @${X}</a></p>`;
+    ${X ? `<p class="bl-sub bl-cta">Want your Base app's live numbers in the city? <a href="https://x.com/${X}" target="_blank" rel="noopener">DM @${X}</a></p>` : ''}`;
   document.body.appendChild(el);
   const out = el.querySelector('.bl-out');
   const say = (html) => { out.hidden = false; out.innerHTML = html; };
@@ -64,7 +65,7 @@ export function createBaseLivePanel({ baseLive, goTo, dashboard }) {
     say(`<p><b>Your tx is driving in</b> from the highway to the Base Tower.</p><p class="bl-mono">${esc(j.what)} · ${esc(j.fromName)} → ${esc(j.toName)}<br>Block #${j.block ?? '—'} · ${status}${fee ? ` · ${fee}` : ''}</p><p class="muted">Making your card…</p>`);
     await new Promise((r) => setTimeout(r, 4500)); // let the car get into the picture
     const img = await baseLive.shareImage({ kicker: 'MY TX IN BASECITY', title: `${j.what} drove through BaseCity`, lines: [`From ${j.fromName}`, `To ${j.toName}`, `Block #${j.block ?? '—'} · ${status}`, fee].filter(Boolean) });
-    say(`<p class="bl-mono">${esc(j.what)} · ${esc(j.fromName)} → ${esc(j.toName)}<br>Block #${j.block ?? '—'} · ${status}${fee ? ` · ${fee}` : ''} · <a href="https://basescan.org/tx/${esc(j.hash)}" target="_blank" rel="noopener">Basescan ↗</a></p>${shareRow(img, `My Base tx just drove through BaseCity ${j.what}, block #${j.block}\n\nBase, block by block, live in a voxel city by @${X}\n${SITE}`)}`);
+    say(`<p class="bl-mono">${esc(j.what)} · ${esc(j.fromName)} → ${esc(j.toName)}<br>Block #${j.block ?? '—'} · ${status}${fee ? ` · ${fee}` : ''} · <a href="https://basescan.org/tx/${esc(j.hash)}" target="_blank" rel="noopener">Basescan ↗</a></p>${shareRow(img, `My Base tx just drove through BaseCity ${j.what}, block #${j.block}\n\nBase, block by block, live in a voxel city by ${BY}\n${SITE}`)}`);
   }
   async function showMe(who) {
     const w = await baseLive.myBase(who);
@@ -73,9 +74,9 @@ export function createBaseLivePanel({ baseLive, goTo, dashboard }) {
     say(`<p><b>${esc(label)}</b> has a plot in Base Live now (MY BASE, south of the plaza).</p><p class="muted">Making your card…</p>`);
     await new Promise((r) => setTimeout(r, 1800));
     const fmt = (v) => (v >= 1000 ? Math.round(v).toLocaleString('en-US') : v >= 1 ? v.toFixed(2) : v.toFixed(4));
-    const lines = [`${fmt(w.eth)} ETH`, `${fmt(w.usdc)} USDC`, `${fmt(w.blocky)} ${CONFIG.ticker || '$BLOCKY'}`, w.smart ? 'a smart wallet' : `${w.txs.toLocaleString('en-US')} transactions`, ...(w.blockies ? [`${w.blockies} Blockies in BaseCity`] : [])];
+    const lines = [`${fmt(w.eth)} ETH`, `${fmt(w.usdc)} USDC`, ...(CONFIG.showToken ? [`${fmt(w.blocky)} ${CONFIG.ticker || '$BLOCKY'}`] : []), w.smart ? 'a smart wallet' : `${w.txs.toLocaleString('en-US')} transactions`, ...(w.blockies ? [`${w.blockies} Blockies in BaseCity`] : [])];
     const img = await baseLive.shareImage({ kicker: 'MY BASE IN BASECITY', title: `${label} on Base`, lines });
-    say(`<p><b>${esc(label)}</b> · ${lines.map(esc).join(' · ')}</p>${shareRow(img, `${label} on Base, as a little plot in BaseCity ${w.smart ? '' : ` ${w.txs.toLocaleString('en-US')} transactions and counting`}\n\nFind yours in Base Live by @${X}\n${SITE}`)}`);
+    say(`<p><b>${esc(label)}</b> · ${lines.map(esc).join(' · ')}</p>${shareRow(img, `${label} on Base, as a little plot in BaseCity ${w.smart ? '' : ` ${w.txs.toLocaleString('en-US')} transactions and counting`}\n\nFind yours in Base Live by ${BY}\n${SITE}`)}`);
   }
 
   return {

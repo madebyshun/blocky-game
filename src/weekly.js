@@ -27,7 +27,7 @@ function render(s, weeks) {
         ${stat(fmt(s.left.length), 'Left the city', 'sold before they stayed')}
         ${stat(fmt(s.everBuilt), 'Buildings built', buildingNote(s))}
         ${stat(fmt(s.blocks), 'Blocks placed this week', `${fmt(s.totalBlocks)} in all`)}
-        ${stat(usd(s.bought), 'Bought so far', `since launch · $${CONFIG.usdPerBlocky} = 1 Blocky`)}
+        ${CONFIG.showToken ? stat(usd(s.bought), 'Bought so far', `since launch · $${CONFIG.usdPerBlocky} = 1 Blocky`) : ''}
       </div>
       <div class="rc-row">
         <div class="rc-list">

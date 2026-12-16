@@ -26,7 +26,7 @@ if (reserve?.count > 0 && reserve.wallet) {
   line.innerHTML = `<b>Team reserve: ${CONFIG.citizenPlural} #1 to #${fmt(reserve.count)}</b> belong to the team wallet ${link(basescan(`address/${reserve.wallet}`), `${reserve.wallet.slice(0, 6)}…${reserve.wallet.slice(-4)}`)} from day one, for giveaways and partners. They were not bought, they count toward the ${fmt(CONFIG.supply)}, they never leave the city, they can be claimed as NFTs, and their metadata says "Team reserve".`;
 }
 function contracts(nft) {
-  const rows = [[`${CONFIG.ticker} token`, link(basescan(`token/${CONFIG.tokenAddress}`), CONFIG.tokenAddress)]];
+  const rows = CONFIG.showToken ? [[`${CONFIG.ticker} token`, link(basescan(`token/${CONFIG.tokenAddress}`), CONFIG.tokenAddress)]] : [];
   if (CONFIG.flywheel?.basecityToken) rows.push(['$BASECITY token', link(basescan(`token/${CONFIG.flywheel.basecityToken}`), CONFIG.flywheel.basecityToken)]);
   if (CONFIG.flywheel?.contract) rows.push(['BaseCityFlywheel vault', link(basescan(`address/${CONFIG.flywheel.contract}`), CONFIG.flywheel.contract)]);
   rows.push([`${CONFIG.nft.name} (${CONFIG.nft.symbol})`, nft ? `${link(basescan(`address/${nft}`), nft)} · ${link(opensea(nft), 'OpenSea')}` : '<small>deploying soon</small>']);

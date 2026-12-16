@@ -27,6 +27,7 @@ const when = (ms) => new Date(ms).toLocaleString('en-US', { month: 'short', day:
 const until = (ms) => { const h = (ms - Date.now()) / 3600e3; return h > 48 ? `${Math.ceil(h / 24)}d` : h >= 1 ? `${Math.ceil(h)}h` : `${Math.max(1, Math.ceil(h * 60))}m`; };
 const dollars = (v) => `$${Math.round(v).toLocaleString('en-US')}`;
 const held = () => holdText(info.citizenDays);
+const tokenText = () => (CONFIG.showToken ? CONFIG.ticker : 'the tokens that brought them');
 let provider = null; // the connected wallet
 let account = null; // its address
 let viewing = null; // the address on screen (connected or looked up)
@@ -44,7 +45,7 @@ function deal() {
   if (el.hidden) return;
   const usd = (v) => (m?.ethUsd ? `~$${Math.round(v * m.ethUsd)}` : '');
   el.innerHTML = [
-    `<div class="d"><span class="k">Earn a Blocky</span><b>$${m?.perUsd ?? CONFIG.usdPerBlocky} of ${CONFIG.ticker}</b><small>hold it ${held()}, claim for a few cents of gas. You keep the tokens.</small></div>`,
+    !CONFIG.showToken ? '' : `<div class="d"><span class="k">Earn a Blocky</span><b>$${m?.perUsd ?? CONFIG.usdPerBlocky} of ${CONFIG.ticker}</b><small>hold it ${held()}, claim for a few cents of gas. You keep the tokens.</small></div>`,
     m?.floor ? `<div class="d"><span class="k">Floor on OpenSea</span><b>${eth(m.floor)}</b><small>${usd(m.floor)} for the cheapest Blocky listed</small></div>`
       : `<div class="d"><span class="k">Floor on OpenSea</span><b>No floor yet</b><small>the first listings set the price</small></div>`,
     m?.topOffer ? `<div class="d"><span class="k">Sell instantly</span><b>${eth(m.topOffer)}</b><small>${usd(m.topOffer)}, the best offer for any Blocky</small></div>` : '',
@@ -63,11 +64,11 @@ function status() {
     s.innerHTML = info.openedAt
       ? `${count()}<b>Claims are open.</b> Every Blocky held ${held()} is a citizen: claim it here as an NFT, free to trade at once. You pay the gas, a few cents on Base. ${sea}`
       : info.bought != null && info.bought < info.unlockUsd
-        ? `<b>Trading opens at ${dollars(info.unlockUsd)} of ${CONFIG.ticker} bought: ${dollars(info.bought)} so far.</b> Then every Blocky held ${held()} becomes an NFT you claim here, free to trade at once. Until then, hold: sellers' Blockies leave the city.`
+        ? `<b>Trading opens at ${dollars(info.unlockUsd)}${CONFIG.showToken ? ` of ${CONFIG.ticker}` : ''} bought: ${dollars(info.bought)} so far.</b> Then every Blocky held ${held()} becomes an NFT you claim here, free to trade at once. Until then, hold: sellers' Blockies leave the city.`
         : `<b>Claims open in a minute or so</b>, at the ledger's next update. Every Blocky held ${held()} becomes an NFT you claim here, free to trade at once.`;
   } else {
     s.className = 'note';
-    s.textContent = `Claims open soon. Every Blocky your wallet brings is saved in the ledger: keep holding ${CONFIG.ticker} while they're newcomers, and claim your citizens here when the contract goes live.`;
+    s.textContent = `Claims open soon. Every Blocky your wallet brings is saved in the ledger: keep holding ${tokenText()} while they're newcomers, and claim your citizens here when the contract goes live.`;
   }
 }
 
@@ -245,7 +246,7 @@ function render(j) {
     ['To claim', fmt(claimable)],
     ...(j.waiting ? [['Waiting for a place', fmt(j.waiting)]] : []),
     ...(left.length ? [['Left the city', fmt(left.length)]] : []),
-    ['Bought', `$${usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <small class="line">next ${CONFIG.citizen} in $${toNext.toFixed(2)}</small>`],
+    ...(!CONFIG.showToken ? [] : [['Bought', `$${usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <small class="line">next ${CONFIG.citizen} in $${toNext.toFixed(2)}</small>`]]),
   ].map(([k, v]) => `<div class="stat"><span class="k">${k}</span><span class="v">${v}</span></div>`).join('');
 
   const tiles = $('tiles'), gone = $('gone');
@@ -254,7 +255,7 @@ function render(j) {
   for (const x of list) tiles.appendChild(tile(x, false));
   for (const x of left) gone.appendChild(tile(x, true));
   $('gone-title').hidden = !left.length;
-  if (j && !list.length) tiles.innerHTML = `<p class="empty-mine">No ${CONFIG.citizenPlural} for this wallet yet. Every $${price} of ${CONFIG.ticker} it buys brings one${CONFIG.buyUrl ? `: <a href="${CONFIG.buyUrl}" target="_blank" rel="noopener">buy ${CONFIG.ticker}</a>` : ''}.</p>`;
+  if (j && !list.length) tiles.innerHTML = `<p class="empty-mine">No ${CONFIG.citizenPlural} for this wallet yet.${CONFIG.showToken ? ` Every $${price} of ${CONFIG.ticker} it buys brings one${CONFIG.buyUrl ? `: <a href="${CONFIG.buyUrl}" target="_blank" rel="noopener">buy ${CONFIG.ticker}</a>` : ''}.` : ''}</p>`;
 
   const toList = list.filter((x) => x.claimed && x.listed == null && x.suggested != null);
   const all = $('list-all');
@@ -270,8 +271,8 @@ function render(j) {
   if (!j) return;
   if (!info.open) say('Claims open soon: these Blockies stay saved for this wallet while it holds.');
   else if (!n && newcomers.length) say(Number.isFinite(nextCitizen)
-    ? `${claimed ? 'Every citizen claimed ' : ''}Next citizen ${when(nextCitizen)}: keep holding ${CONFIG.ticker} until then, or newcomers leave the city.`
-    : `Your Blockies become NFTs when claims open, in a minute or so. Keep holding ${CONFIG.ticker}: sellers' Blockies leave the city.`);
+    ? `${claimed ? 'Every citizen claimed ' : ''}Next citizen ${when(nextCitizen)}: keep holding ${tokenText()} until then, or newcomers leave the city.`
+    : `Your Blockies become NFTs when claims open, in a minute or so. Keep holding ${tokenText()}: sellers' Blockies leave the city.`);
   else if (!n && lowListed) say(`${fmt(lowListed)} of your listings ${lowListed > 1 ? 'are' : 'is'} well under what ${lowListed > 1 ? 'they are' : 'it is'} worth at today's floor. Raise the price on OpenSea before someone buys cheap.`, 'bad');
   else if (!n) say(list.length ? `All claimed Suggested prices follow the OpenSea floor and each Blocky's rarity. List for ${market?.days ?? 7} days: an old price expires instead of getting sniped. ${info.contract ? `<a href="${opensea(info.contract)}" target="_blank" rel="noopener">See the collection ↗</a>` : ''}` : '', list.length ? 'ok' : '');
   else if (!isMine) say('Connect this wallet to claim. Only the wallet that brought a Blocky can claim it.');

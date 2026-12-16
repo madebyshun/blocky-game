@@ -64,7 +64,7 @@ function show(key) {
     const max = fmt(all.length);
     $('over').innerHTML = name
       ? `<div class="empty"><b>?</b><p>No Base Builder called “${esc(name)}”. Try a number from #1 to #${max}, or a name: ${team.slice(0, 4).map((x) => esc(x.name)).join(', ')}…</p></div>`
-      : `<div class="empty"><b>#${n ? fmt(n) : '?'}</b><p>${n > all.length ? `Not here yet: ${max} Blockies have arrived so far. Every $${CONFIG.usdPerBlocky} of ${CONFIG.ticker} brings the next one.` : `Pick a Blocky from #1 to #${max}, or a Base Builder by name.`}</p>${CONFIG.buyUrl && n > all.length ? `<a class="btn primary" href="${CONFIG.buyUrl}" target="_blank" rel="noopener">Bring the next one</a>` : ''}</div>`;
+      : `<div class="empty"><b>#${n ? fmt(n) : '?'}</b><p>${n > all.length ? `Not here yet: ${max} Blockies have arrived so far.${CONFIG.showToken ? ` Every $${CONFIG.usdPerBlocky} of ${CONFIG.ticker} brings the next one.` : ''}` : `Pick a Blocky from #1 to #${max}, or a Base Builder by name.`}</p>${CONFIG.showToken && CONFIG.buyUrl && n > all.length ? `<a class="btn primary" href="${CONFIG.buyUrl}" target="_blank" rel="noopener">Bring the next one</a>` : ''}</div>`;
     $('stage').classList.add('none');
     $('facts').innerHTML = '';
     $('acts').hidden = true;

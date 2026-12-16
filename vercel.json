@@ -4,7 +4,173 @@
       "includeFiles": "api/_fonts/**"
     }
   },
+  "redirects": [
+    {
+      "source": "/home",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/home.html",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/collection",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/collection.html",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/blockies",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/viewer",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/blocky",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/blocky.html",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/builders",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/builders.html",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/gallery",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/gallery.html",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/about",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/about.html",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/docs",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/docs.html",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/flywheel",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/flywheel.html",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/metrics",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/metrics.html",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/vote",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/vote.html",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/recap",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/recap.html",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/weekly",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/weekly.html",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/deploy",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/deploy.html",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/b",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/b/:n",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/r/:day",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/live",
+      "destination": "/",
+      "permanent": false
+    }
+  ],
   "rewrites": [
+    {
+      "source": "/approve",
+      "destination": "/approve.html"
+    },
     {
       "source": "/claim",
       "destination": "/claim.html"
@@ -14,76 +180,12 @@
       "destination": "/agents.html"
     },
     {
-      "source": "/docs",
-      "destination": "/docs.html"
-    },
-    {
-      "source": "/flywheel",
-      "destination": "/flywheel.html"
-    },
-    {
-      "source": "/metrics",
-      "destination": "/metrics.html"
-    },
-    {
-      "source": "/vote",
-      "destination": "/vote.html"
-    },
-    {
-      "source": "/collection",
-      "destination": "/collection.html"
-    },
-    {
-      "source": "/blockies",
-      "destination": "/collection.html"
-    },
-    {
-      "source": "/builders",
-      "destination": "/builders.html"
-    },
-    {
-      "source": "/recap",
-      "destination": "/recap.html"
-    },
-    {
-      "source": "/weekly",
-      "destination": "/weekly.html"
-    },
-    {
       "source": "/dash",
       "destination": "/dash.html"
     },
     {
       "source": "/base",
       "destination": "/base.html"
-    },
-    {
-      "source": "/about",
-      "destination": "/about.html"
-    },
-    {
-      "source": "/gallery",
-      "destination": "/gallery.html"
-    },
-    {
-      "source": "/viewer",
-      "destination": "/blocky.html"
-    },
-    {
-      "source": "/r/:day",
-      "destination": "/api/recap?day=:day"
-    },
-    {
-      "source": "/live",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/b",
-      "destination": "/blocky.html"
-    },
-    {
-      "source": "/b/:n",
-      "destination": "/blocky.html"
     },
     {
       "source": "/api/os/:path*",

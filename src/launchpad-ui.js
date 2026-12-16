@@ -186,7 +186,7 @@ export function createLaunchpadUI({ onLaunched, onFlyTo } = {}) {
             <span class="lp-lbl">Quote Pair</span>
             <div class="lp-seg" id="lp-q-tabs">
               <button type="button" class="lp-seg-btn on" data-qtab="eth">ETH</button>
-              <button type="button" class="lp-seg-btn" data-qtab="blocky">$BLOCKY</button>
+              ${CONFIG.showToken ? '<button type="button" class="lp-seg-btn" data-qtab="blocky">$BLOCKY</button>' : ''}
               <button type="button" class="lp-seg-btn" data-qtab="stocks">Stocks</button>
               <button type="button" class="lp-seg-btn" data-qtab="crypto">Base</button>
             </div>
@@ -299,7 +299,7 @@ export function createLaunchpadUI({ onLaunched, onFlyTo } = {}) {
 
   let quotesList = [
     ETH_QUOTE,
-    BLOCKY_QUOTE,
+    ...(CONFIG.showToken ? [BLOCKY_QUOTE] : []),
     ...BASE_CRYPTO_QUOTES,
   ];
   let selectedAddr = zeroAddress;
@@ -430,7 +430,7 @@ export function createLaunchpadUI({ onLaunched, onFlyTo } = {}) {
   async function renderStatus() {
     if (!selectedAddr && (activeTab === 'stocks' || activeTab === 'crypto')) {
       statusEl.className = 'lp-status muted';
-      statusEl.innerHTML = '<span>No active pairs in this category yet. Switch to ETH or $BLOCKY.</span>';
+      statusEl.innerHTML = '<span>No active pairs in this category yet. Switch to ETH.</span>';
       return false;
     }
     const q = currentQuote();

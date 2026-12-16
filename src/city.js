@@ -475,7 +475,7 @@ const CINEMA = (() => {
   const ready = (s) => s && (s.tagName === 'VIDEO' ? s.readyState >= 2 : s.complete && s.naturalWidth);
   function draw(it, t) {
     g.fillStyle = '#05070b'; g.fillRect(0, 0, 640, 360);
-    if (!it) { g.fillStyle = '#ffc83d'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '800 44px "Lilita One", Inter, sans-serif'; g.fillText('YOUR FILM HERE', 320, 160); g.font = '600 24px Inter, sans-serif'; g.fillStyle = '#fff'; g.fillText('DM @blockyonbase', 320, 215); return; }
+    if (!it) { g.fillStyle = '#ffc83d'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '800 44px "Lilita One", Inter, sans-serif'; g.fillText('YOUR FILM HERE', 320, 160); g.font = '600 24px Inter, sans-serif'; g.fillStyle = '#fff'; g.fillText('Advertise on BaseCity', 320, 215); return; }
     const s = it.src;
     if (ready(s)) {
       const w = s.videoWidth || s.naturalWidth, h = s.videoHeight || s.naturalHeight, f = Math.min(640 / w, 360 / h) * (it.video ? 1 : 1 + 0.04 * Math.sin(t * 0.3));
@@ -577,10 +577,10 @@ const pct = (c) => `${c >= 0 ? '▲' : '▼'} ${Math.abs(c).toFixed(1)}%`;
 export function updateBoards({ market = null, population = 0 } = {}) {
   MOOD.up = !market || market.change24h >= 0;
   const items = [];
-  if (market) items.push([`${CONFIG.ticker} $${price(market.priceUsd)}`, market.change24h]);
+  if (CONFIG.showToken && market) items.push([`${CONFIG.ticker} $${price(market.priceUsd)}`, market.change24h]);
   for (const st of market?.stocks || []) items.push([`${st.symbol} $${price(st.priceUsd)}`, st.change24h]);
-  if (market?.volume24h) items.push([`VOL 24H $${compact(market.volume24h)}`]);
-  if (population) items.push([`${population} BLOCKIES BUILDING`]);
+  if (CONFIG.showToken && market?.volume24h) items.push([`VOL 24H $${compact(market.volume24h)}`]);
+  if (population) items.push([`${population} BUILDERS AT WORK`]);
   items.push([`${CONFIG.cityName.toUpperCase()} STOCK EXCHANGE`]);
   const g = tickerCanvas.getContext('2d');
   g.fillStyle = '#05070b'; g.fillRect(0, 0, 2048, 64);
@@ -598,8 +598,10 @@ export function updateBoards({ market = null, population = 0 } = {}) {
   b.fillStyle = '#05070b'; b.fillRect(0, 0, 512, 256);
   b.strokeStyle = '#1f2937'; b.lineWidth = 8; b.strokeRect(4, 4, 504, 248);
   b.textAlign = 'center'; b.textBaseline = 'middle';
-  b.fillStyle = '#ffc83d'; b.font = '800 54px Inter, system-ui, sans-serif'; b.fillText(CONFIG.ticker, 256, 62);
-  if (market) {
+  b.fillStyle = '#ffc83d'; b.font = '800 54px Inter, system-ui, sans-serif'; b.fillText(CONFIG.showToken ? CONFIG.ticker : CONFIG.cityName.toUpperCase(), 256, 62);
+  if (!CONFIG.showToken) {
+    b.fillStyle = '#9aa6b8'; b.font = '700 40px Inter, system-ui, sans-serif'; b.fillText('STOCK EXCHANGE', 256, 150);
+  } else if (market) {
     b.fillStyle = MOOD.up ? '#2ee87a' : '#ff5c5c'; b.font = '800 84px Inter, system-ui, sans-serif'; b.fillText(pct(market.change24h), 256, 146);
     b.fillStyle = '#9aa6b8'; b.font = '700 30px "Courier New", monospace'; b.fillText(`$${price(market.priceUsd)} · 24H`, 256, 214);
   } else {
@@ -1223,7 +1225,7 @@ function whaleSign(p) {
     const who = w.name || (w.from ? `${w.from.slice(0, 6)}…${w.from.slice(-4)}` : 'a whale');
     fit(tier, 800, 28, display, 40, '#f4c542');
     fit(who, 800, 60, display, 100, '#ffffff');
-    fit(`$${Math.round(w.usd || 0).toLocaleString('en-US')} of ${CONFIG.ticker} · still holding`, 700, 24, body, 156, '#9fd0ff');
+    fit(`$${Math.round(w.usd || 0).toLocaleString('en-US')}${CONFIG.showToken ? ` of ${CONFIG.ticker}` : ''} · still holding`, 700, 24, body, 156, '#9fd0ff');
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -2776,7 +2778,7 @@ export function createCity(scene) {
     }
     // Base Live's block (src/baselive.js draws it as one): its lots stay clear of woods and buildings
     if (sim.blOpen) for (const key of BASELIVE_LOTS) if (lots.get(key)?.kind !== 'baselive') setLot(key, key.split(',').map(Number), 'baselive', -1, new THREE.Group());
-    if (sim.stOpen) for (const key of STOCKS_LOTS) if (lots.get(key)?.kind !== 'stocks') setLot(key, key.split(',').map(Number), 'stocks', -1, new THREE.Group()); // Blocky Street (src/stocks.js)
+    if (sim.stOpen) for (const key of STOCKS_LOTS) if (lots.get(key)?.kind !== 'stocks') setLot(key, key.split(',').map(Number), 'stocks', -1, new THREE.Group()); // Stock Street (src/stocks.js)
     for (const key of busy) dev.add(key);
     developed = dev;
     counts = {};
@@ -2920,7 +2922,7 @@ export function createCity(scene) {
     const [x, z] = lotPos(p.lot), a = hash(seed, 1) * Math.PI * 2;
     return [x + (x > 0 ? -1 : 1) * (PITCH / 2) + Math.cos(a) * 0.9, z + (z > 0 ? -1 : 1) * (PITCH / 2) + Math.sin(a) * 0.9];
   }
-  function chillSpot(seed) { // somewhere in town for Blockies off the site crew, or waiting for more Blockies
+  function chillSpot(seed) { // somewhere in town for builders off the site crew, or waiting for more builders
     const built = [...lots.entries()].filter(([, v]) => v.kind === 'built' || v.kind === 'reserve');
     if (!built.length) return home(seed);
     const [key] = built[Math.floor(hash(seed, 7) * built.length)];

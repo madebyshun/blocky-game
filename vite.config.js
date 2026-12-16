@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig, loadEnv } from 'vite';
 import { CONFIG, holdText } from './src/config.js';
 
@@ -38,13 +39,6 @@ export default defineConfig(({ mode }) => {
       configure: stripOrigin,
       rewrite: (path) => path.replace(/^\/odos/, '/sor'),
     },
-    '/blue-jobs': {
-      target: 'https://blueagent.dev',
-      changeOrigin: true,
-      secure: true,
-      configure: stripOrigin,
-      rewrite: () => '/api/jobs',
-    },
   };
   const apiProxy = (target) => (target ? {
     '/api': {
@@ -56,32 +50,15 @@ export default defineConfig(({ mode }) => {
       bypass: (req) => (req.url && (/\/api\/_/.test(req.url) || /\.js(\?|$)/.test(req.url)) ? req.url : undefined),
     },
   } : {});
-  const cleanRouteMiddleware = (req, _res, next) => {
-    const cleanRoutes = {
-      '/claim': '/claim.html',
-      '/agents': '/agents.html',
-      '/docs': '/docs.html',
-      '/flywheel': '/flywheel.html',
-      '/metrics': '/metrics.html',
-      '/vote': '/vote.html',
-      '/collection': '/collection.html',
-      '/blockies': '/collection.html',
-      '/builders': '/builders.html',
-      '/recap': '/recap.html',
-      '/weekly': '/weekly.html',
-      '/dash': '/dash.html',
-      '/base': '/base.html',
-      '/about': '/about.html',
-      '/gallery': '/gallery.html',
-      '/viewer': '/blocky.html',
-      '/home': '/home.html',
-      '/deploy': '/deploy.html',
-      '/live': '/index.html',
-    };
+  // clean URLs and hidden pages, read from vercel.json so a local run behaves like production
+  const { redirects, rewrites } = JSON.parse(readFileSync(new URL('./vercel.json', import.meta.url), 'utf8'));
+  const matches = (source, path) => new RegExp(`^${source.replace(/\./g, '\\.').replace(/:\w+/g, '[^/]+')}/?$`).test(path);
+  const cleanRouteMiddleware = (req, res, next) => {
     const [path, qs = ''] = (req.url || '/').split('?');
-    const norm = path.length > 1 ? path.replace(/\/+$/, '') : path;
-    if (/^\/b(\/[^/]*)?$/.test(norm)) req.url = `/blocky.html${qs ? `?${qs}` : ''}`;
-    else if (cleanRoutes[norm]) req.url = `${cleanRoutes[norm]}${qs ? `?${qs}` : ''}`;
+    const hidden = redirects.find((r) => matches(r.source, path));
+    if (hidden) { res.statusCode = 307; res.setHeader('location', hidden.destination); res.end(); return; }
+    const page = rewrites.find((r) => r.destination.endsWith('.html') && matches(r.source, path));
+    if (page) req.url = `${page.destination}${qs ? `?${qs}` : ''}`;
     next();
   };
   return {
@@ -92,7 +69,7 @@ export default defineConfig(({ mode }) => {
     build: {
       chunkSizeWarningLimit: 800,
       // every page (gallery.html: every building design, linked from the launch thread)
-      rollupOptions: { input: { main: 'index.html', builders: 'builders.html', collection: 'collection.html', claim: 'claim.html', agents: 'agents.html', docs: 'docs.html', flywheel: 'flywheel.html', metrics: 'metrics.html', about: 'about.html', gallery: 'gallery.html', recap: 'recap.html', weekly: 'weekly.html', blocky: 'blocky.html', vote: 'vote.html', deploy: 'deploy.html', home: 'home.html', base: 'base.html', dash: 'dash.html' } },
+      rollupOptions: { input: { main: 'index.html', approve: 'approve.html', builders: 'builders.html', collection: 'collection.html', claim: 'claim.html', agents: 'agents.html', docs: 'docs.html', flywheel: 'flywheel.html', metrics: 'metrics.html', about: 'about.html', gallery: 'gallery.html', recap: 'recap.html', weekly: 'weekly.html', blocky: 'blocky.html', vote: 'vote.html', deploy: 'deploy.html', home: 'home.html', base: 'base.html', dash: 'dash.html' } },
     },
     plugins: [
       {
@@ -125,7 +102,7 @@ export default defineConfig(({ mode }) => {
             : `buys, $${Number(e.USD_PER_BLOCKY) || CONFIG.usdPerBlocky} per Blocky; ledger ${e.KV_REST_API_URL || e.UPSTASH_REDIS_REST_URL ? 'in KV' : 'in memory (starts empty)'}; NFT claims ${(e.NFT_CONTRACT || CONFIG.nft.contract) && e.CLAIM_SIGNER_KEY ? 'open' : 'not open yet (no NFT_CONTRACT / CLAIM_SIGNER_KEY)'}`;
           console.log(`\n  [local-api] ${src}`);
           // the API routes, as Vercel runs them: /api/colony, /api/claim, /api/live, /api/nft/[id]
-          const routes = [[/^\/api\/rpg-state(?:[/?]|$)/, '/api/rpg-state.js'], [/^\/api\/stock-intel(?:[/?]|$)/, '/api/stock-intel.js'], [/^\/api\/city-tasks(?:[/?]|$)/, '/api/city-tasks.js'], [/^\/api\/swap(?:[/?]|$)/, '/api/swap.js'], [/^\/api\/worker-event(?:[/?]|$)/, '/api/worker-event.js'], [/^\/api\/worker-revoke(?:[/?]|$)/, '/api/worker-revoke.js'], [/^\/api\/worker(?:[/?]|$)/, '/api/worker.js'], [/^\/api\/work(?:[/?]|$)/, '/api/work.js'], [/^\/api\/colony(?:[/?]|$)/, '/api/colony.js'], [/^\/api\/claim(?:[/?]|$)/, '/api/claim.js'], [/^\/api\/live(?:[/?]|$)/, '/api/live.js'], [/^\/api\/recap(?:[/?]|$)/, '/api/recap.js'], [/^\/api\/cinema(?:[/?]|$)/, '/api/cinema.js'], [/^\/api\/baselive(?:[/?]|$)/, '/api/baselive.js'], [/^\/api\/dash(?:[/?]|$)/, '/api/dash.js'], [/^\/api\/basestats(?:[/?]|$)/, '/api/basestats.js'], [/^\/api\/stocks(?:[/?]|$)/, '/api/stocks.js'], [/^\/api\/ipoday(?:[/?]|$)/, '/api/ipoday.js'], [/^\/api\/agent(?:[/?]|$)/, '/api/agent.js'], [/^\/api\/basetx(?:[/?]|$)/, '/api/basetx.js'], [/^\/api\/baseme(?:[/?]|$)/, '/api/baseme.js'], [/^\/api\/nft\/([^/?]+)/, '/api/nft/[id].js', 'id']];
+          const routes = [[/^\/api\/game-access(?:[/?]|$)/, '/api/game-access.js'], [/^\/api\/city-presence(?:[/?]|$)/, '/api/city-presence.js'], [/^\/api\/rpg-state(?:[/?]|$)/, '/api/rpg-state.js'], [/^\/api\/stock-intel(?:[/?]|$)/, '/api/stock-intel.js'], [/^\/api\/city-tasks(?:[/?]|$)/, '/api/city-tasks.js'], [/^\/api\/swap(?:[/?]|$)/, '/api/swap.js'], [/^\/api\/worker-event(?:[/?]|$)/, '/api/worker-event.js'], [/^\/api\/worker-revoke(?:[/?]|$)/, '/api/worker-revoke.js'], [/^\/api\/worker(?:[/?]|$)/, '/api/worker.js'], [/^\/api\/work(?:[/?]|$)/, '/api/work.js'], [/^\/api\/colony(?:[/?]|$)/, '/api/colony.js'], [/^\/api\/claim(?:[/?]|$)/, '/api/claim.js'], [/^\/api\/live(?:[/?]|$)/, '/api/live.js'], [/^\/api\/recap(?:[/?]|$)/, '/api/recap.js'], [/^\/api\/cinema(?:[/?]|$)/, '/api/cinema.js'], [/^\/api\/baselive(?:[/?]|$)/, '/api/baselive.js'], [/^\/api\/dash(?:[/?]|$)/, '/api/dash.js'], [/^\/api\/basestats(?:[/?]|$)/, '/api/basestats.js'], [/^\/api\/stocks(?:[/?]|$)/, '/api/stocks.js'], [/^\/api\/ipoday(?:[/?]|$)/, '/api/ipoday.js'], [/^\/api\/agent(?:[/?]|$)/, '/api/agent.js'], [/^\/api\/basetx(?:[/?]|$)/, '/api/basetx.js'], [/^\/api\/baseme(?:[/?]|$)/, '/api/baseme.js'], [/^\/api\/nft\/([^/?]+)/, '/api/nft/[id].js', 'id']];
           server.middlewares.use(async (req, res, next) => {
             const route = routes.find(([re]) => re.test(req.url));
             if (!route) return next();
