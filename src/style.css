@@ -1540,28 +1540,46 @@ body.skate-park .gm-inspect { display: none !important; }
   border-radius: 5px; padding: 8px; margin: 4px 0; display: block; width: 100%;
 }
 
-/* Game Mode's door: sign in with X (src/game-access.js) */
-.game-access .ga-x { display: flex; align-items: center; justify-content: center; gap: 10px; }
+/* Game Mode's door (src/game-access.js): a city pass over the live city. The pass is the one loud thing here. */
+body > dialog.game-access { visibility: visible !important; position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom)); box-sizing: border-box; border: 0; background: none; color: #fff; font-family: Inter, system-ui, sans-serif; overflow-y: auto; }
+body > dialog.game-access[open] { display: grid; }
+.game-access::backdrop { background: radial-gradient(ellipse 60% 62% at 50% 50%, rgba(3, 14, 48, 0.93), rgba(3, 14, 48, 0.66) 62%, rgba(3, 14, 48, 0.34)); }
+.game-access form, .game-access .ga-wait { width: min(400px, 100%); margin: auto; display: flex; flex-direction: column; align-items: stretch; text-align: center; outline: none; }
+.game-access p { margin: 0; }
+.game-access .ga-brand { font: 400 15px 'Silkscreen', Inter, sans-serif; color: #8fb4ff; }
+.game-access h2 { margin: 10px 0 0; font: 400 clamp(25px, 7vw, 32px)/1.15 'Silkscreen', Inter, sans-serif; letter-spacing: -0.02em; text-wrap: balance; }
+.game-access .ga-line { margin-top: 12px; font-size: 15px; line-height: 1.55; color: #cbd8f5; text-wrap: pretty; }
+/* the pass: Base blue, with a tear line between who you are and where you stand */
+.ga-pass { --bg: #0052ff; margin: 28px 0 24px; text-align: left; filter: drop-shadow(0 24px 40px rgba(0, 20, 90, 0.6)); }
+.ga-top, .ga-id { background: var(--bg); }
+.ga-top { display: flex; justify-content: space-between; padding: 16px 20px 0; border-radius: 12px 12px 0 0; font: 400 13px 'Silkscreen', Inter, sans-serif; color: #c8dbff; }
+.ga-id { display: flex; align-items: center; gap: 16px; padding: 16px 20px 22px; -webkit-mask: radial-gradient(circle 9px at 0 100%, #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 9px at 100% 100%, #0000 98%, #000) right / 51% 100% no-repeat; mask: radial-gradient(circle 9px at 0 100%, #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 9px at 100% 100%, #0000 98%, #000) right / 51% 100% no-repeat; }
+.ga-face { flex: none; width: 84px; height: 84px; border: 4px solid #fff; border-radius: 6px; overflow: hidden; background: #12317a; }
+.ga-face > * { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ga-name { min-width: 0; }
+.ga-name b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 22px; font-weight: 800; line-height: 1.2; letter-spacing: -0.015em; overflow-wrap: anywhere; }
+.ga-name span { display: block; margin-top: 4px; font-size: 15px; font-weight: 500; color: #d3e2ff; overflow-wrap: anywhere; }
+.ga-stamp { display: flex; align-items: center; gap: 10px; padding: 17px 20px; border-radius: 0 0 12px 12px; background: #ffc83d linear-gradient(90deg, rgba(60, 35, 0, 0.35) 55%, #0000 0) 12px 0 / 12px 2px repeat-x; color: #2b1a00; font: 700 15px Inter, system-ui, sans-serif; -webkit-mask: radial-gradient(circle 9px at 0 0, #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 9px at 100% 0, #0000 98%, #000) right / 51% 100% no-repeat; mask: radial-gradient(circle 9px at 0 0, #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 9px at 100% 0, #0000 98%, #000) right / 51% 100% no-repeat; }
+.ga-stamp i { flex: none; width: 10px; height: 10px; background: currentColor; }
+.ga-pass.busy .ga-stamp i { animation: ga-pulse 1.4s steps(2, jump-none) infinite; }
+.ga-pass.blank .ga-stamp { background-color: #dbe6ff; color: #0b2a70; }
+.ga-pass.no { --bg: #33415f; }
+.ga-pass.no .ga-stamp { background-color: #cdd5e5; color: #1d2740; }
+@keyframes ga-pulse { to { opacity: 0.2; } }
+.game-access .ga-msg { margin: -4px 0 14px; font-size: 14px; font-weight: 600; line-height: 1.45; color: #ffb3b3; }
 .game-access .ga-msg:empty { display: none; }
-.game-access .ga-who { font-weight: 700; color: #f5f7fb; }
-body > dialog.game-access { visibility: visible !important; width: min(380px, calc(100vw - 32px)); padding: 24px; border: 1px solid #262b36; border-radius: 14px; background: #12151c; color: #f5f7fb; font-family: Inter, system-ui, sans-serif; }
-.game-access::backdrop { background: rgba(5, 7, 11, 0.62); }
-.game-access form, .game-access .ga-wait { display: flex; flex-direction: column; gap: 10px; }
-.game-access h2 { margin: 0; font-size: 22px; line-height: 1.2; }
-.game-access p { margin: 0; font-size: 14px; line-height: 1.5; color: #b4bccb; }
-.game-access label { margin-top: 6px; font-size: 13px; font-weight: 700; }
-.game-access input { height: 46px; padding: 0 12px; border: 1px solid #3a4150; border-radius: 9px; background: #0a0c11; color: #f8fafc; font: 500 16px Inter, system-ui, sans-serif; }
-.game-access input:focus-visible { outline: 2px solid #4d8bff; outline-offset: 1px; }
-.game-access input[aria-invalid] { border-color: #ff6b6b; }
-.game-access .ga-msg { min-height: 20px; font-size: 13px; color: #ff8a8a; }
-.game-access .btn { min-height: 46px; justify-content: center; text-align: center; }
-.game-access .btn:disabled { opacity: 0.6; cursor: default; }
-.game-access small { font-size: 12px; line-height: 1.45; color: #8f98a9; }
-.game-access .ga-wait { outline: none; }
-.game-access .ga-dots { display: flex; align-items: center; gap: 9px; margin: 4px 0; font-weight: 700; color: #f5f7fb; }
-.game-access .ga-dots i { width: 9px; height: 9px; border-radius: 50%; background: #ffc83d; animation: ga-pulse 1.6s ease-in-out infinite; }
-@keyframes ga-pulse { 50% { opacity: 0.3; } }
-@media (prefers-reduced-motion: reduce) { .game-access .ga-dots i { animation: none; } }
+.game-access .ga-x { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 54px; border: 0; border-radius: 10px; background: #fff; color: #0a0f1c; font: 700 16px Inter, system-ui, sans-serif; cursor: pointer; }
+.game-access .ga-x:hover { background: #e3ecff; }
+.game-access .ga-x:disabled { opacity: 0.7; cursor: default; }
+.game-access .ga-tip { font-size: 14px; line-height: 1.5; color: #b9c8ea; text-wrap: balance; }
+.game-access .ga-again { align-self: center; min-height: 44px; margin-top: 8px; padding: 0 12px; border: 0; background: none; color: #fff; font: 600 14px Inter, system-ui, sans-serif; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.45); text-underline-offset: 4px; cursor: pointer; }
+.game-access .ga-again:hover { text-decoration-color: #fff; }
+.game-access .ga-again:disabled { opacity: 0.5; }
+.game-access .ga-close { min-height: 46px; margin-top: 10px; justify-content: center; }
+.game-access small { margin-top: 16px; font-size: 12.5px; line-height: 1.5; color: #a9b9dd; text-wrap: balance; }
+.game-access button:focus-visible { outline: 3px solid #8fb4ff; outline-offset: 3px; }
+@media (max-height: 680px) { .game-access .ga-line { margin-top: 8px; font-size: 14px; } .ga-pass { margin: 18px 0 16px; } .ga-face { width: 64px; height: 64px; } }
+@media (prefers-reduced-motion: reduce) { .ga-pass.busy .ga-stamp i { animation: none; } }
 
 /* The task board in the game's Tasks window (src/task-board.js) */
 #gm-tasks-tabs { margin: 12px 0; }

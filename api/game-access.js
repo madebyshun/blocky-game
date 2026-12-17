@@ -51,6 +51,9 @@ export function xProfile(user) {
   };
 }
 
+// what a visitor sees on their own pass
+const who = (r) => (r.x ? { handle: r.x.handle, name: r.x.name, avatar: r.x.avatar } : {});
+
 // ---------- storage: Upstash answers an error without a result, which must never read as "fine" ----------
 async function read(id) {
   if (!useKv()) return local.requests.get(id) || null;
@@ -110,7 +113,7 @@ export default async function handler(req, res) {
     if (pass !== undefined) {
       let request = typeof pass === 'string' && pass.length <= 100 ? await read(sha(pass)) : null;
       if (request?.ref) request = await read(request.ref);
-      return request ? res.status(200).json({ status: request.status }) : res.status(404).json({ error: 'No such request.' });
+      return request ? res.status(200).json({ status: request.status, ...who(request) }) : res.status(404).json({ error: 'No such request.' });
     }
     if (typeof req.body?.token !== 'string') return res.status(400).json({ error: 'Sign in with X to ask for access.' });
     if (!(await allowed(req))) return res.status(429).json({ error: 'Too many tries from this network. Try again in an hour.' });
@@ -124,6 +127,6 @@ export default async function handler(req, res) {
     await write(id, request);
     const secret = randomBytes(32).toString('base64url');
     await write(sha(secret), { ref: id });
-    return res.status(200).json({ status: request.status, pass: secret, handle: profile.x.handle });
+    return res.status(200).json({ status: request.status, pass: secret, ...who(request) });
   } catch { return res.status(503).json({ error: 'Something went wrong on our side. Try again in a minute.' }); }
 }

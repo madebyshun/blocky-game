@@ -49,6 +49,7 @@ assert.ok(![...hash].flat().join().includes(ann.pass), 'the pass itself is never
 assert.equal(asked[0]['privy-app-id'], 'app1');
 const status = async (pass) => (await call({ pass })).body.status;
 assert.equal(await status(ann.pass), 'pending', 'asking does not open the game');
+assert.deepEqual((await call({ pass: ann.pass })).body, { status: 'pending', handle: 'user_1', name: 'User 1', avatar: 'https://pbs.twimg.com/profile_images/1/a_normal.jpg' }, 'their own pass, nothing more');
 
 // nobody gets on the list by claiming to be somebody
 const size = hash.size;

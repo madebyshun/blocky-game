@@ -21,8 +21,8 @@ async function check() {
     const res = await post({ pass: mine.pass });
     if (res.status === 404) { save(null); return 'none'; }
     if (!res.ok) return 'offline';
-    const { status } = await res.json();
-    save({ ...mine, ok: status === 'approved' });
+    const { status, handle, name, avatar } = await res.json();
+    save({ ...mine, ok: status === 'approved', ...(handle !== undefined && { handle, name, avatar }) });
     return status;
   } catch { return 'offline'; }
 }
@@ -51,17 +51,42 @@ function ask(canClose, status) {
     const later = canClose ? '<button type="button" class="btn ga-close">Not now</button>' : '';
 
     const X = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M18.2 2.3h3.4l-7.4 8.4L23 21.8h-6.8l-5.3-7-6.1 7H1.4l7.9-9L1 2.3h7l4.8 6.4zm-1.2 17.5h1.9L7.1 4.2h-2z"/></svg>';
+    // Every state is the same thing: a pass to the city, blank, being checked, or with your name on it.
+    const FACE = '<svg viewBox="8 8 48 48" aria-hidden="true"><rect x="8" y="8" width="48" height="48" fill="#12317a"/><path fill="#2a56c4" d="M18 24h28v22H18zM14 46h36v10H14z"/><path fill="#12317a" d="M24 31h5v7h-5zM35 31h5v7h-5z"/></svg>';
+    function pass({ stamp, tone = '' }) {
+      return `
+        <div class="ga-pass ${tone}">
+          <div class="ga-top"><span>City pass</span><span>Base</span></div>
+          <div class="ga-id">
+            <div class="ga-face">${FACE}</div>
+            <div class="ga-name"><b></b><span></span></div>
+          </div>
+          <div class="ga-stamp"><i></i><span>${stamp}</span></div>
+        </div>`;
+    }
+    function fill(who) { // names and photos are strangers' words: text and checked addresses only
+      const name = dlg.querySelector('.ga-name');
+      name.querySelector('b').textContent = who?.name || who?.handle || 'Your name here';
+      name.querySelector('span').textContent = who?.handle ? `@${who.handle}` : 'Sign in to claim it';
+      if (!/^https:\/\/pbs\.twimg\.com\//.test(who?.avatar || '')) return;
+      const img = new Image();
+      img.alt = ''; img.referrerPolicy = 'no-referrer';
+      img.onload = () => dlg.querySelector('.ga-face')?.replaceChildren(img);
+      img.src = who.avatar.replace('_normal.', '_200x200.'); // X's small photo is 48 px
+    }
+    const head = (title, line) => `<p class="ga-brand">BaseCity</p><h2 id="ga-title">${title}</h2><p class="ga-line">${line}</p>`;
     function form(problem = '') {
       clearTimeout(timer);
       dlg.innerHTML = `
         <form novalidate>
-          <h2 id="ga-title">Request access</h2>
-          <p>BaseCity is opening to a small group first. Sign in with X and we'll review your request. No wallet needed.</p>
+          ${head('Get your city pass', 'Mine, build your plot, and fight off the Glitches. We\'re letting people in a few at a time.')}
+          ${pass({ stamp: 'Not claimed yet', tone: 'blank' })}
           <p id="ga-msg" class="ga-msg" role="alert"></p>
           <button type="submit" class="btn primary ga-x">${X}<span>Continue with X</span></button>
           ${later}
-          <small>We get your public X profile (name, handle, photo) to manage access, and a Base wallet is made for you. We can't post for you.</small>
+          <small>We get your public X profile (name, handle, photo), and a Base wallet is made for you. We can't post for you.</small>
         </form>`;
+      fill(null);
       const go = dlg.querySelector('[type=submit]'), label = go.querySelector('span');
       dlg.querySelector('.ga-msg').textContent = problem;
       dlg.querySelector('form').addEventListener('submit', async (e) => {
@@ -86,12 +111,14 @@ function ask(canClose, status) {
       const res = await post({ token });
       const j = await res.json().catch(() => ({}));
       if (!res.ok || !j.pass) throw Object.assign(new Error(j.error || 'Could not send your request. Try again.'), { ours: true });
-      save({ pass: j.pass, ok: j.status === 'approved', handle: j.handle });
+      save({ pass: j.pass, ok: j.status === 'approved', handle: j.handle, name: j.name, avatar: j.avatar });
       if (!finished) show(j.status);
     }
     // back from x.com
     async function finish() {
-      dlg.innerHTML = '<div class="ga-wait" tabindex="-1" role="status"><h2 id="ga-title">Signing you in</h2><p class="ga-dots"><i></i>Checking your X account</p></div>';
+      dlg.innerHTML = `<div class="ga-wait" tabindex="-1" role="status">${head('Signing you in', 'This takes a few seconds.')}${pass({ stamp: 'Checking your X account', tone: 'blank busy' })}</div>`;
+      fill({ name: 'One moment' });
+      dlg.querySelector('.ga-name span').textContent = 'Printing your pass';
       try {
         const token = await finishXSignIn();
         if (token) await send(token); else form('X sign-in wasn\'t finished. Try again.');
@@ -102,17 +129,17 @@ function ask(canClose, status) {
       clearTimeout(timer);
       if (state === 'approved') return done(true);
       if (state === 'none') return form();
-      const no = state === 'rejected', handle = load()?.handle;
+      const no = state === 'rejected', mine = load();
       dlg.innerHTML = `
         <div class="ga-wait" tabindex="-1" role="status">
-          <h2 id="ga-title">${no ? 'Not this time' : 'Request sent'}</h2>
-          ${handle ? '<p class="ga-who"></p>' : ''}
-          <p>${no ? 'This request wasn\'t accepted.' : 'We review each request by hand. The game opens here as soon as yours is accepted. You can close this page and come back later: sign in with the same X account on any device.'}</p>
-          ${no ? '' : '<p class="ga-dots"><i></i>Waiting for approval</p>'}
-          <button type="button" class="btn ga-again">Use another X account</button>
+          ${no ? head('Not this time', 'This request wasn\'t accepted.') : head('You\'re in line', 'We check every request by hand. Keep this page open and the game starts the moment you\'re accepted.')}
+          ${pass({ stamp: no ? 'Not accepted' : 'Waiting for approval', tone: no ? 'no' : 'busy' })}
+          ${no ? '' : '<p class="ga-tip">Closing the page is fine. Sign in with the same X account later, on any device.</p>'}
+          <button type="button" class="ga-again">Use another X account</button>
           ${later}
         </div>`;
-      if (handle) dlg.querySelector('.ga-who').textContent = `Signed in as @${handle}`;
+      fill(mine?.handle ? mine : { name: 'Your request' });
+      if (!mine?.handle) dlg.querySelector('.ga-name span').textContent = 'Sent from this browser';
       dlg.querySelector('.ga-again').addEventListener('click', async (e) => { // the old request stays valid until a new one is sent
         e.target.disabled = true; clearTimeout(timer);
         await forgetXSignIn().catch(() => {});
