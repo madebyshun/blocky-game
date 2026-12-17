@@ -140,7 +140,7 @@ function mergeReceipts(prev = [], next = []) {
   return [...byKey.values()].slice(0, 100);
 }
 
-function sanitizeState(raw, prev = null, receiptsIn = null) {
+export function sanitizeState(raw, prev = null, receiptsIn = null) {
   const s = raw && typeof raw === 'object' ? raw : {};
   const receipts = receiptsIn ?? mergeReceipts(prev?.usdcReceipts, s.usdcReceipts);
   const bpSet = new Set([
@@ -191,17 +191,43 @@ function sanitizeState(raw, prev = null, receiptsIn = null) {
     'gm-espresso': Math.max(0, Math.min(99, Math.floor(Number(s.consumables?.['gm-espresso'] ?? 0)))),
     'overclock-core': Math.max(0, Math.min(99, Math.floor(Number(s.consumables?.['overclock-core'] ?? 0)))),
     'warp-beacon': Math.max(0, Math.min(99, Math.floor(Number(s.consumables?.['warp-beacon'] ?? 0)))),
+    'patch-kit': Math.max(0, Math.min(99, Math.floor(Number(s.consumables?.['patch-kit'] ?? 0)))),
   };
 
+  // Progress can only grow so fast. The game runs in the browser, so a save that claims more than anyone could earn
+  // since the last save is cut down to what's possible (rates are well above real play; first saves get a head start).
+  const since = prev?.updatedAt ? Math.max(0, Date.now() - Number(prev.updatedAt)) / 60000 : null;
+  const capGain = (key, perMin, burst, firstCap) => {
+    const want = Math.max(0, Math.floor(Number(key === 'xp' ? s.xp : s[key]) || 0));
+    if (since == null) return Math.min(want, firstCap);
+    const had = Math.max(0, Number(prev[key]) || 0);
+    return want <= had ? want : Math.min(want, had + Math.floor(burst + perMin * since));
+  };
+  const lv = (n, max) => Math.min(max, Math.max(0, Math.floor(Number(n) || 0)));
+  const damaged = {};
+  for (const [slot, v] of Object.entries(s.plot?.damaged && typeof s.plot.damaged === 'object' ? s.plot.damaged : {})) {
+    const i = Number(slot);
+    if (v && Number.isInteger(i) && i >= 0 && i <= 8 && placements[i]) damaged[i] = true;
+  }
+  const st = s.stats && typeof s.stats === 'object' ? s.stats : {};
+  const ps = prev?.stats || {};
+  const stat = (k, max) => Math.min(max, Math.max(Number(ps[k]) || 0, Math.floor(Number(st[k]) || 0)));
+
   return {
-    silicon: Math.max(0, Math.min(999999, Math.floor(Number(s.silicon ?? 20)))),
-    chips: Math.max(0, Math.min(999999, Math.floor(Number(s.chips ?? 8)))),
+    silicon: Math.min(999999, capGain('silicon', 60, 400, 5000)),
+    chips: Math.min(999999, capGain('chips', 40, 300, 3000)),
+    cores: Math.min(9999, capGain('cores', 3, 12, 40)),
+    weapons: { pickaxe: Math.max(1, lv(s.weapons?.pickaxe, 3), lv(prev?.weapons?.pickaxe, 3)), blaster: Math.max(lv(s.weapons?.blaster, 3), lv(prev?.weapons?.blaster, 3)), arc: Math.max(lv(s.weapons?.arc, 3), lv(prev?.weapons?.arc, 3)) },
+    armorLv: Math.max(lv(s.armorLv, 3), lv(prev?.armorLv, 3)),
+    weapon: ['pickaxe', 'blaster', 'arc'].includes(s.weapon) ? s.weapon : 'pickaxe',
+    stats: { kills: stat('kills', 1e7), bossKills: stat('bossKills', 1e5), nightShifts: stat('nightShifts', 1e5), riftBest: stat('riftBest', 1e5), deaths: stat('deaths', 1e7) },
+    overdriveUntil: Number(s.overdriveUntil || 0),
     energy: Math.max(0, Math.min(500, Math.floor(Number(s.energy ?? 100)))),
     maxEnergy: Math.max(100, Math.min(500, Math.floor(Number(s.maxEnergy ?? 100)))),
     lastEnergyAt: Number(s.lastEnergyAt || Date.now()),
     lastMineAt: Number(s.lastMineAt || 0),
     lastSolarAt: Number(s.lastSolarAt || 0),
-    xp: Math.max(Number(prev?.xp || 0), Math.floor(Number(s.xp || 0))),
+    xp: Math.max(Number(prev?.xp || 0), capGain('xp', 150, 2000, 60000)),
     tools,
     blueprints: [...bpSet],
     consumables,
@@ -213,6 +239,7 @@ function sanitizeState(raw, prev = null, receiptsIn = null) {
       bio: clean(s.plot?.bio || prev?.plot?.bio || 'Building & stacking stocks on Base', 100),
       lastHarvestAt: Number(s.plot?.lastHarvestAt || Date.now()),
       placements,
+      damaged,
     },
     passport,
     questsDone,

@@ -44,6 +44,8 @@ export const GAME_NODES = [
   { id: 'quarry', cat: 'build', kind: 'mine-silicon', label: 'SILICON', full: 'River Silicon Quarry', desc: 'Mine raw silicon along the river to make chips', action: 'node:quarry', actionLbl: 'Mine Silicon', lot: [2, 0], enter: [14, 0], color: '#38bdf8' },
   { id: 'fab', cat: 'build', kind: 'refine-chips', label: 'CHIP FAB', full: 'BaseCity Chip Fab', desc: 'Refine Silicon + Energy into AI Chips for tools, Plot Buildings & Upgrades', action: 'node:fab', actionLbl: 'Refine Chips', lot: [4, 3], enter: [28, 24], color: '#2ee87a' },
   { id: 'myplot', cat: 'build', kind: 'personal-plot', label: 'MY PLOT', full: 'Personal Land Plot', desc: 'Claim land, place buffed 3D buildings & upgrade Lv.1-Lv.3 structures', action: 'node:myplot', actionLbl: 'Build Plot', lot: [3, 1], enter: [24, 12], color: '#ffc83d' },
+  { id: 'beacon', cat: 'fight', kind: 'night-shift', label: 'NIGHT SHIFT', full: 'Defense Beacon', desc: 'Start a Night Shift: hold your plot against 5 waves of Glitches', action: 'node:beacon', actionLbl: 'Start Night Shift', lot: [3, 1], enter: [24, 4], color: '#ef4444' },
+  { id: 'rift', cat: 'fight', kind: 'rift', label: 'RIFT', full: 'The Rift', desc: 'A tear in the city. 6 waves, then The Rugger. Season points', action: 'node:rift', actionLbl: 'Enter the Rift', lot: [-3, -2], enter: [-24, -12], color: '#c026d3' },
 ];
 
 export const SHOP_CATALOG = [
@@ -57,10 +59,25 @@ export const SHOP_CATALOG = [
   { id: 'neon-lamp', cat: 'decor', name: 'Base Blue Neon Lamp', desc: '+10 / +18 / +28 Max Energy per lamp (Max 3)', effect: '+10/18/28 Max EN', maxPlot: 3, buildSi: 6, buildChips: 2, costSilicon: 10, costChips: 4, usdcPrice: 0.5, color: 0x38bdf8, height: 1.9 },
   { id: 'voxel-tree', cat: 'decor', name: 'Voxel Tree Grove', desc: '+1 / +2 / +3 Energy/min passive regen per grove (Max 3)', effect: '+1/2/3 EN/min', maxPlot: 3, buildSi: 5, buildChips: 1, costSilicon: 8, costChips: 2, usdcPrice: 0, color: 0x22c55e, height: 1.8 },
   { id: 'gold-statue', cat: 'decor', name: 'Golden Builder Statue', desc: '+15/25/40% Silicon & +25/40/60% Citizen XP monument (Max 1)', effect: '+15-40% Si & XP', maxPlot: 1, buildSi: 30, buildChips: 14, costSilicon: 60, costChips: 30, usdcPrice: 5, color: 0xffc83d, height: 3.1 },
-  { id: 'gm-espresso', cat: 'consumables', name: 'gm Espresso', desc: 'Drink for +50 Energy & +25% move speed buff for 5m (Key 4)', costSilicon: 6, costChips: 2, usdcPrice: 0, consumable: true },
-  { id: 'overclock-core', cat: 'consumables', name: 'Overclock Core', desc: 'Primes Chip Fab for 2x AI Chips yield on next craft (Key 5)', costSilicon: 12, costChips: 4, usdcPrice: 0.5, consumable: true },
-  { id: 'warp-beacon', cat: 'consumables', name: 'Base Warp Beacon', desc: 'Instantly teleports you straight to Personal Plot (Key 6)', costSilicon: 10, costChips: 3, usdcPrice: 0.5, consumable: true },
+  { id: 'turret', cat: 'buildings', name: 'Chip Turret', desc: 'Shoots Glitches that come for your plot. Lv.2 and Lv.3 hit harder and faster (Max 3)', effect: 'Defends your plot', maxPlot: 3, buildSi: 14, buildChips: 6, costSilicon: 0, costChips: 0, usdcPrice: 0, color: 0xef4444, height: 1.8 },
+  { id: 'wall', cat: 'buildings', name: 'Block Wall', desc: 'Glitches stop to break it first. Buys your turrets time (Max 3)', effect: 'Holds the line', maxPlot: 3, buildSi: 10, buildChips: 2, costSilicon: 0, costChips: 0, usdcPrice: 0, color: 0x78716c, height: 1.4 },
+  { id: 'gm-espresso', cat: 'consumables', name: 'gm Espresso', desc: '+50 Energy and +25% speed for 5 minutes (Key 4)', costSilicon: 6, costChips: 2, usdcPrice: 0, consumable: true },
+  { id: 'overclock-core', cat: 'consumables', name: 'Overclock Core', desc: 'Double damage for 20 seconds, or 2x chips on your next craft (Key 5)', costSilicon: 12, costChips: 4, usdcPrice: 0, consumable: true },
+  { id: 'warp-beacon', cat: 'consumables', name: 'Base Warp Beacon', desc: 'Takes you home to your plot (Key 6)', costSilicon: 10, costChips: 3, usdcPrice: 0.5, consumable: true },
+  { id: 'patch-kit', cat: 'consumables', name: 'Patch Kit', desc: 'Heals 50 HP, in a fight or out of it (Key H)', costSilicon: 8, costChips: 2, usdcPrice: 0, consumable: true },
 ];
+
+// Made at the Chip Fab. Weapons and armor go up a level at a time; everything here is bought with what you
+// mine, craft and loot, never with money: nothing that wins fights is for sale.
+export const FAB_RECIPES = [
+  { id: 'chips', name: 'AI Chips ×4', desc: 'Refine raw silicon.', si: 10, chips: 0, cores: 0, sprite: 'chips' },
+  { id: 'patch-kit', name: 'Patch Kit', desc: 'Heals 50 HP (H).', si: 8, chips: 2, cores: 0, sprite: 'patch-kit' },
+  { id: 'pickaxe', name: 'Pickaxe Edge', desc: 'Sharpen your pickaxe for fighting. Mining speed comes from the pickaxe tier.', levels: [null, { si: 30, chips: 12, cores: 1 }, { si: 90, chips: 45, cores: 5 }], sprite: 'pickaxe-2' },
+  { id: 'blaster', name: 'Chip Blaster', desc: 'Shoots from range. Each shot burns 1 silicon.', levels: [{ si: 30, chips: 12, cores: 0 }, { si: 60, chips: 30, cores: 2 }, { si: 120, chips: 60, cores: 6 }], sprite: 'blaster' },
+  { id: 'arc', name: 'Arc Staff', desc: 'Lightning that jumps between Glitches. Costs Energy.', levels: [{ si: 40, chips: 30, cores: 3 }, { si: 80, chips: 60, cores: 6 }, { si: 160, chips: 110, cores: 12 }], sprite: 'arc-staff' },
+  { id: 'armor', name: 'Plate Armor', desc: '+25 max HP each level.', levels: [{ si: 25, chips: 10, cores: 0 }, { si: 60, chips: 25, cores: 3 }, { si: 120, chips: 50, cores: 8 }], sprite: 'armor' },
+];
+export const WEAPON_DMG = { pickaxe: [14, 20, 28], blaster: [10, 14, 19], arc: [24, 32, 44] };
 
 export { itemSprite, itemIcon };
 
@@ -72,12 +89,14 @@ const ECO_CHAPTERS = [
   { id: 'ch5_builder', num: '05', title: 'Own & Build Your Plot', desc: 'Claim your Personal Land Plot, open Plot Build Studio, and place your first structure.', rewardSilicon: 35, rewardChips: 18, rewardXp: 120, goto: 'myplot' },
 ];
 
-const STARTER_BLUEPRINTS = ['billboard', 'chip-rig', 'voxel-tree', 'neon-lamp'];
+const STARTER_BLUEPRINTS = ['billboard', 'chip-rig', 'voxel-tree', 'neon-lamp', 'turret', 'wall'];
 
 const CITY_CONTRACTS = [
-  { id: 'mine', title: 'River Quarry Shift', desc: 'Mine Silicon 3 times at River Quarry', target: 3, rewardSi: 18, rewardChips: 6, rewardXp: 55 },
-  { id: 'craft', title: 'Chip Fab Operator', desc: 'Refine AI Chips 2 times at Chip Fab', target: 2, rewardSi: 15, rewardChips: 8, rewardXp: 60 },
-  { id: 'plot_act', title: 'Plot Architect', desc: 'Build, Upgrade, or Harvest on Personal Plot', target: 1, rewardSi: 16, rewardChips: 8, rewardXp: 65 },
+  { id: 'mine', title: 'Quarry Shift', desc: 'Mine silicon 5 times at the River Quarry', target: 5, rewardSi: 18, rewardChips: 6, rewardXp: 55 },
+  { id: 'glitch', title: 'Glitch Sweep', desc: 'Clear 15 Glitches anywhere in the city', target: 15, rewardSi: 20, rewardChips: 10, rewardXp: 80, rewardCores: 1 },
+  { id: 'craft', title: 'Fab Operator', desc: 'Make anything at the Chip Fab twice', target: 2, rewardSi: 15, rewardChips: 8, rewardXp: 60 },
+  { id: 'night', title: 'Hold the Block', desc: 'Survive a Night Shift on your plot', target: 1, rewardSi: 25, rewardChips: 12, rewardXp: 100, rewardCores: 1 },
+  { id: 'rift', title: 'Rift Runner', desc: 'Clear 3 waves in the Rift', target: 3, rewardSi: 30, rewardChips: 15, rewardXp: 120, rewardCores: 2 },
 ];
 
 const BASE_ECO_BRIEFS = [
@@ -164,8 +183,14 @@ function defaultState() {
     lastSolarAt: 0,
     xp: 0,
     tools: { pickaxeLv: 1, batteryLv: 1 },
+    cores: 0,
+    weapons: { pickaxe: 1, blaster: 0, arc: 0 }, // 0: not made yet, then Lv.1 to Lv.3. Only the Chip Fab raises these: nothing that fights is sold
+    armorLv: 0,
+    weapon: 'pickaxe', // in hand
+    stats: { kills: 0, bossKills: 0, nightShifts: 0, riftBest: 0, deaths: 0 },
     blueprints: [...STARTER_BLUEPRINTS],
-    consumables: { 'gm-espresso': 2, 'overclock-core': 1, 'warp-beacon': 1 },
+    consumables: { 'gm-espresso': 2, 'overclock-core': 1, 'warp-beacon': 1, 'patch-kit': 2 },
+    overdriveUntil: 0,
     espressoUntil: 0,
     overclockReady: false,
     memeSkillUntil: 0,
@@ -177,6 +202,7 @@ function defaultState() {
       bio: 'My first build in Basecity',
       lastHarvestAt: Date.now(),
       placements: {},
+      damaged: {}, // slot -> true: broken in a Night Shift, gives nothing until repaired
     },
     passport: [],
     questsDone: [],
@@ -205,7 +231,7 @@ export function computeStockBuffs(walletStocks = []) {
   return { aiCount, speedCount, capCount, chipMult, speedMult, bonusEnergy, labels };
 }
 
-export function computePlotBuffs(placements = {}) {
+export function computePlotBuffs(placements = {}, damaged = {}) {
   let rigChipsHr = 0;
   let yieldBonus = 0;
   let siliconBonus = 0;
@@ -213,11 +239,13 @@ export function computePlotBuffs(placements = {}) {
   let maxEnergyBonus = 0;
   let energyRegenBonus = 0;
   let plotScore = 0;
+  let broken = 0;
 
-  for (const raw of Object.values(placements || {})) {
+  for (const [slot, raw] of Object.entries(placements || {})) {
     const p = normPlacement(raw);
     if (!p) continue;
     const lv = p.lv;
+    if (damaged?.[slot]) { broken++; continue; } // broken in a Night Shift: repair it to get its buff back
     plotScore += lv * 10;
     if (p.id === 'chip-rig') rigChipsHr += lv === 3 ? 11 : lv === 2 ? 7 : 4;
     if (p.id === 'stock-tower') yieldBonus += lv === 3 ? 0.28 : lv === 2 ? 0.18 : 0.10;
@@ -237,7 +265,8 @@ export function computePlotBuffs(placements = {}) {
   if (xpBonus > 0) labels.push(`Plot +${Math.round(xpBonus * 100)}% XP`);
   if (maxEnergyBonus > 0) labels.push(`Lamps +${maxEnergyBonus} Max EN`);
   if (energyRegenBonus > 0) labels.push(`Trees +${energyRegenBonus} EN/min`);
-  return { rigChipsHr, yieldBonus, siliconBonus, xpBonus, maxEnergyBonus, energyRegenBonus, plotScore, labels };
+  if (broken > 0) labels.push(`${broken} broken · repair in Plot Studio`);
+  return { rigChipsHr, yieldBonus, siliconBonus, xpBonus, maxEnergyBonus, energyRegenBonus, plotScore, broken, labels };
 }
 
 function makeBillboardLabel(text) {
@@ -259,7 +288,10 @@ function makeBillboardLabel(text) {
   return tex;
 }
 
-export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenTier, getMemeItem, getCustomAvatar, onEquipMemeItem, onOpenAction, onTravelTo, onTeleportTo, onOpenLocker, onStateChange }) {
+export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenTier, getMemeItem, getCustomAvatar, onEquipMemeItem, onOpenAction, onTravelTo, onTeleportTo, onOpenLocker, onStateChange, getCombatBlock, onMined, onHeal }) {
+  // the whole city cleared its daily Glitch goal: everyone's mining and loot is up for the rest of the day
+  let cityDefended = false;
+  const cityBonus = () => (cityDefended ? 1.25 : 1);
   let state = defaultState();
   let stateKey = 'basecity:rpg:visitor';
   let walletStocks = [];
@@ -360,10 +392,15 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
         ...saved,
         tools: { ...defaultState().tools, ...(saved.tools || {}) },
         consumables: { ...defaultState().consumables, ...(saved.consumables || {}) },
+        weapons: { ...defaultState().weapons, ...(saved.weapons || {}) },
+        stats: { ...defaultState().stats, ...(saved.stats || {}) },
+        cores: Math.max(0, Number(saved.cores) || 0),
+        armorLv: Math.min(3, Math.max(0, Number(saved.armorLv) || 0)),
         plot: {
           ...defaultState().plot,
           ...(saved.plot || {}),
           placements: normalizeAllPlacements(saved.plot?.placements || {}),
+          damaged: saved.plot?.damaged && typeof saved.plot.damaged === 'object' ? { ...saved.plot.damaged } : {},
         },
         blueprints: Array.isArray(saved.blueprints) ? saved.blueprints : defaultState().blueprints,
         passport: Array.isArray(saved.passport) ? saved.passport : [],
@@ -374,7 +411,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
       state = defaultState();
     }
     ensureDaily();
-    plotBuffs = computePlotBuffs(state.plot.placements);
+    plotBuffs = computePlotBuffs(state.plot.placements, state.plot.damaged);
     rechargeEnergy();
     rebuildPlot3D();
   }
@@ -423,7 +460,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
   }
 
   function saveState(immediateSync = false) {
-    plotBuffs = computePlotBuffs(state.plot.placements);
+    plotBuffs = computePlotBuffs(state.plot.placements, state.plot.damaged);
     try { localStorage.setItem(stateKey, JSON.stringify(state)); } catch { /* ignore */ }
     scheduleRemoteSync(immediateSync);
     onStateChange?.();
@@ -485,10 +522,47 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     state.daily.claimed.push(missionId);
     state.silicon += m.rewardSi;
     state.chips += m.rewardChips;
+    state.cores += m.rewardCores || 0;
     const xpGain = addXp(m.rewardXp);
     saveState(true);
-    toast?.('DAILY CLAIMED', m.title, `+${m.rewardSi} Si · +${m.rewardChips} Chips · +${xpGain} XP`);
+    toast?.('DAILY CLAIMED', m.title, `+${m.rewardSi} Si · +${m.rewardChips} Chips${m.rewardCores ? ` · +${m.rewardCores} Core` : ''} · +${xpGain} XP`);
     if (!userWrap.hidden) renderUserModal();
+    return true;
+  }
+
+  function craftFab(id) {
+    const r = FAB_RECIPES.find((x) => x.id === id);
+    if (!r) return false;
+    const lvNow = r.id === 'armor' ? state.armorLv : r.levels ? (state.weapons[r.id] || 0) : 0;
+    if (r.levels && lvNow >= r.levels.length) return false;
+    const cost = r.levels ? r.levels[lvNow] : r;
+    if (state.silicon < cost.si || state.chips < cost.chips || state.cores < (cost.cores || 0)) return false;
+    state.silicon -= cost.si;
+    state.chips -= cost.chips;
+    state.cores -= cost.cores || 0;
+    let msg = '';
+    if (r.id === 'chips') {
+      const made = state.overclockReady ? 8 : 4;
+      state.overclockReady = false;
+      state.chips += made;
+      msg = `+${made} AI Chips`;
+      if (!state.questsDone.includes('first_shift_craft')) state.questsDone.push('first_shift_craft');
+    } else if (r.id === 'patch-kit') {
+      state.consumables['patch-kit'] = Number(state.consumables['patch-kit'] || 0) + 1;
+      msg = 'Patch Kit ready (H)';
+    } else if (r.id === 'armor') {
+      state.armorLv = lvNow + 1;
+      msg = `Plate Armor Lv.${state.armorLv} · ${100 + state.armorLv * 25} max HP`;
+    } else {
+      state.weapons[r.id] = lvNow + 1;
+      if (lvNow === 0) state.weapon = r.id;
+      msg = `${r.name} Lv.${lvNow + 1} · R to switch weapons`;
+    }
+    bumpDaily('craft', 1);
+    const xpGain = addXp(r.levels ? 40 : 14);
+    saveState(true);
+    toast?.('CHIP FAB', msg, `+${xpGain} XP`);
+    onHeal?.(); // armor changes max HP
     return true;
   }
 
@@ -501,7 +575,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     const cap = maxEnergyCap();
     state.maxEnergy = cap;
     const kibbleRegen = currentMemeId() === 'kibble' ? 3 : 0;
-    const ratePerMin = 2 + plotBuffs.energyRegenBonus + kibbleRegen;
+    const ratePerMin = 6 + plotBuffs.energyRegenBonus + kibbleRegen; // a full bar back in about 15 minutes
     const elapsedMin = Math.max(0, (Date.now() - (state.lastEnergyAt || Date.now())) / 60000);
     if (elapsedMin >= 1 && state.energy < cap) {
       const gain = Math.floor(elapsedMin * ratePerMin);
@@ -591,8 +665,31 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
         addBox(g, 0.25, 0.65, 0.28, 0xd97706, 0.18, 0.35, 0);
         addBox(g, 0.78, 0.85 * lvScaleY, 0.48, 0xf59e0b, 0, 1.0, 0, 0x6b4f00);
         addBox(g, 0.66, 0.66, 0.66, 0xffc83d, 0, 1.0 + 0.85 * lvScaleY, 0, 0x785000);
+      } else if (itemId === 'turret') {
+        addBox(g, 1.2, 0.5, 1.2, 0x334155, 0, 0, 0);
+        addBox(g, 0.5, 0.6 * lvScaleY, 0.5, 0x1e293b, 0, 0.5, 0);
+        const head = new THREE.Group();
+        head.position.set(0, 1.1 * lvScaleY + 0.35, 0);
+        addBox(head, 0.8, 0.5, 0.8, 0xef4444, 0, -0.25, 0, 0x5c0a0a);
+        addBox(head, 0.18, 0.18, 0.9, 0x94a3b8, 0, -0.09, 0.6);
+        if (lv >= 2) addBox(head, 0.18, 0.18, 0.9, 0x94a3b8, 0.26, -0.09, 0.6);
+        g.add(head);
+        g.userData.head = head;
+      } else if (itemId === 'wall') {
+        addBox(g, 1.7, 1.0 * lvScaleY, 0.7, 0x78716c, 0, 0, 0);
+        addBox(g, 1.7, 0.16, 0.8, lv === 3 ? 0xffc83d : 0xa8a29e, 0, 1.0 * lvScaleY, 0);
       } else {
         addBox(g, 1.3, 2.0, 1.3, 0x0052ff, 0, 0, 0);
+      }
+      g.userData.slot = idx;
+      g.userData.itemId = itemId;
+      if (state.plot.damaged?.[idx]) { // broken: knocked over and dark, with a scorch under it
+        g.rotation.z = 0.32;
+        g.scale.y = 0.62;
+        g.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.material.color.multiplyScalar(0.35); } });
+        const scorch = new THREE.Mesh(new THREE.CircleGeometry(0.95, 12), new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.7 }));
+        scorch.rotation.x = -Math.PI / 2; scorch.position.y = 0.03;
+        g.add(scorch);
       }
       if (lv >= 2) {
         const ring = new THREE.Mesh(
@@ -904,29 +1001,30 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     }
 
     if (userTab === 'inventory') {
-      const siliconCost = 10;
-      const chipsMade = 4;
-      body.innerHTML = `
-        <div class="gmu-kpis">
-          <div class="gmu-kpi mc-kpi">${itemSprite('silicon', 34)}<div><span>Silicon</span><b>${state.silicon}</b></div></div>
-          <div class="gmu-kpi mc-kpi">${itemSprite('chips', 34)}<div><span>AI Chips</span><b>${state.chips}</b></div></div>
-        </div>
-        <div class="gmu-box">
-          <div class="gmu-box-h"><b>CHIP FAB</b><span>${siliconCost} Silicon → ${chipsMade} AI Chips</span></div>
-          <button type="button" class="btn primary" id="gmu-refine" ${state.silicon >= siliconCost ? '' : 'disabled'}>Craft +${chipsMade} AI Chips</button>
-          ${state.silicon < siliconCost ? '<p class="gmu-muted">Mine more silicon at the River Quarry.</p>' : ''}
+      const rows = FAB_RECIPES.map((r) => {
+        const lvNow = r.id === 'armor' ? state.armorLv : r.levels ? (state.weapons[r.id] || 0) : null;
+        const cost = r.levels ? r.levels[lvNow] : r;
+        const maxed = r.levels && lvNow >= r.levels.length;
+        const can = !maxed && state.silicon >= cost.si && state.chips >= cost.chips && state.cores >= (cost.cores || 0);
+        const label = r.levels ? (maxed ? 'MAX LEVEL' : lvNow ? `Upgrade to Lv.${lvNow + 1}` : 'Make it') : r.id === 'chips' ? (state.overclockReady ? 'Refine ×2 (Overclock)' : 'Refine') : 'Make one';
+        const have = r.id === 'patch-kit' ? ` · you have ${state.consumables['patch-kit'] || 0}` : r.levels && lvNow ? ` · Lv.${lvNow}` : '';
+        return `<div class="gm-poi-card fab-row">
+          <div class="gm-poi-top">${itemSprite(r.sprite, 38)}<div><b>${esc(r.name)}<small style="color:#ffc83d;margin-left:6px">${have}</small></b><small>${esc(r.desc)}</small></div></div>
+          <div class="gm-poi-acts">
+            ${maxed ? '' : `<span class="fab-cost">${cost.si} Si · ${cost.chips} Chips${cost.cores ? ` · ${cost.cores} Core` : ''}</span>`}
+            <button type="button" class="gm-poi-open" data-fab="${r.id}" ${can ? '' : 'disabled'}>${label}</button>
+          </div>
         </div>`;
-      body.querySelector('#gmu-refine').onclick = () => {
-        if (state.silicon < siliconCost) return;
-        state.silicon -= siliconCost;
-        state.chips += chipsMade;
-        bumpDaily('craft', 1);
-        const xpGain = addXp(14);
-        if (!state.questsDone.includes('first_shift_craft')) state.questsDone.push('first_shift_craft');
-        saveState();
-        toast?.('CHIPS REFINED', `+${chipsMade} AI Chips`, `+${xpGain} XP`);
-        renderUserModal();
-      };
+      }).join('');
+      body.innerHTML = `
+        <div class="mc-bal-bar" style="margin-bottom:10px">
+          <span class="mc-bal-chip">${itemSprite('silicon', 20)}<b>${state.silicon}</b> Si</span>
+          <span class="mc-bal-chip">${itemSprite('chips', 20)}<b>${state.chips}</b> Chips</span>
+          <span class="mc-bal-chip">${itemSprite('core', 20)}<b>${state.cores}</b> Cores</span>
+        </div>
+        <p class="gmu-muted" style="margin:0 0 8px">Cores only drop from Glitches: the quarry, Night Shifts and the Rift.</p>
+        <div class="gm-poi-list">${rows}</div>`;
+      body.querySelectorAll('[data-fab]').forEach((btn) => { btn.onclick = () => { if (craftFab(btn.dataset.fab)) renderUserModal(); }; });
       return;
     }
 
@@ -1207,7 +1305,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
   }
 
   function renderPlotStudio() {
-    plotBuffs = computePlotBuffs(state.plot.placements);
+    plotBuffs = computePlotBuffs(state.plot.placements, state.plot.damaged);
     const body = plotWrap.querySelector('#gmp-body');
     if (!state.plot.claimed) {
       body.innerHTML = `
@@ -1234,7 +1332,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
 
     const ready = pendingRigChips();
     const ownedItems = SHOP_CATALOG.filter((x) => x.cat === plotBuildCat && (STARTER_BLUEPRINTS.includes(x.id) || state.blueprints.includes(x.id))).map((x) => ({
-      ...x, desc: x.id === 'chip-rig' ? 'Produces chips over time. Collect them here.' : 'Customize your plot.',
+      ...x, desc: x.id === 'chip-rig' ? 'Produces chips over time. Collect them here.' : ['turret', 'wall'].includes(x.id) ? x.desc : 'Customize your plot.',
     }));
     const citizenLv = levelFromXp(state.xp).level;
     const curPlacement = normPlacement(state.plot.placements[selectedSlot]);
@@ -1242,6 +1340,12 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     const nextLv = curPlacement && curPlacement.lv < 3 ? curPlacement.lv + 1 : null;
     const upgCost = currentItem && nextLv ? upgradeCost(currentItem, nextLv, citizenLv) : null;
     const canUpgrade = Boolean(upgCost && state.silicon >= upgCost.si && state.chips >= upgCost.chips);
+    const broken = Object.keys(state.plot.damaged || {}).filter((k) => state.plot.placements[k]);
+    const fixCost = broken.reduce((acc, k) => {
+      const it = SHOP_CATALOG.find((x) => x.id === normPlacement(state.plot.placements[k])?.id);
+      return { si: acc.si + Math.ceil((it?.buildSi || 8) / 2), chips: acc.chips + Math.ceil((it?.buildChips || 2) / 2) };
+    }, { si: 0, chips: 0 });
+    const canFix = broken.length && state.silicon >= fixCost.si && state.chips >= fixCost.chips;
 
     body.innerHTML = `
       <div class="mc-bal-bar" style="margin-bottom:10px">
@@ -1250,14 +1354,16 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
         <span class="mc-bal-chip">${itemSprite('poi-plot', 20)}<b>Plot Score ${plotBuffs.plotScore}</b></span>
         ${plotBuffs.labels.slice(0, 3).map((l) => `<span class="gmu-buff-pill">${esc(l)}</span>`).join('')}
       </div>
+      ${broken.length ? `<div class="gmp-broken"><b>${broken.length} structure${broken.length > 1 ? 's' : ''} broken in the Night Shift.</b> Broken buildings give nothing until repaired.
+        <button type="button" class="gm-poi-open" id="gmp-repair" ${canFix ? '' : 'disabled'}>Repair all (${fixCost.si} Si · ${fixCost.chips} Chips)</button></div>` : ''}
       <div class="gmp-grid-layout">
         <div class="gmp-left">
           <div class="gmu-box-h"><b>3x3 LAND PARCEL (CLICK A TILE)</b><span>${Object.keys(state.plot.placements).length}/9 built</span></div>
           <div class="gmp-tiles">${PLOT_SLOTS.map((_, idx) => {
             const pl = normPlacement(state.plot.placements[idx]);
             const item = pl ? SHOP_CATALOG.find((x) => x.id === pl.id) : null;
-            return `<button type="button" class="gmp-tile${idx === selectedSlot ? ' on' : ''}${item ? ' filled' : ''}" data-pslot="${idx}">
-              <small>#${idx + 1}${pl ? ` · Lv.${pl.lv}` : ''}</small>
+            return `<button type="button" class="gmp-tile${idx === selectedSlot ? ' on' : ''}${item ? ' filled' : ''}${state.plot.damaged?.[idx] ? ' broken' : ''}" data-pslot="${idx}">
+              <small>#${idx + 1}${pl ? ` · Lv.${pl.lv}` : ''}${state.plot.damaged?.[idx] ? ' · BROKEN' : ''}</small>
               ${item ? itemSprite(item.id, 34) : '<span class="mc-empty-dot"></span>'}
               <b>${esc(item ? item.name.split(' ')[0] : 'Empty')}</b>
             </button>`;
@@ -1318,8 +1424,20 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
       rebuildPlot3D();
       toast?.('PLOT RENAMED', val, 'Updated on 3D Custom Neon Billboard');
     });
+    body.querySelector('#gmp-repair')?.addEventListener('click', () => {
+      if (!canFix) return;
+      state.silicon -= fixCost.si;
+      state.chips -= fixCost.chips;
+      state.plot.damaged = {};
+      addXp(20);
+      saveState(true);
+      rebuildPlot3D();
+      toast?.('PLOT REPAIRED', `${broken.length} structure${broken.length > 1 ? 's' : ''} back online`, 'Buffs and rigs are working again');
+      renderPlotStudio();
+    });
     body.querySelector('#gmp-clear-tile')?.addEventListener('click', () => {
       delete state.plot.placements[selectedSlot];
+      if (state.plot.damaged) delete state.plot.damaged[selectedSlot];
       saveState();
       rebuildPlot3D();
       renderPlotStudio();
@@ -1606,14 +1724,29 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
         toast?.('QUARRY COOLING', `Ready in ${(cd / 1000).toFixed(1)}s`, 'Mining drills recharging');
         return;
       }
-      const gain = state.tools.pickaxeLv === 3 ? 14 : state.tools.pickaxeLv === 2 ? 9 : 5;
+      const block = getCombatBlock?.();
+      if (block) { toast?.('GLITCHES IN THE QUARRY', block, 'Clear them first: F to attack, or tap Attack'); return; }
+      const cost = state.tools.pickaxeLv === 3 ? 2 : 3;
+      if (state.energy < cost) {
+        toast?.('OUT OF ENERGY', `${state.energy}/${state.maxEnergy} Energy`, 'Drink a gm Espresso (4), or rest: Energy comes back over time');
+        return;
+      }
+      state.energy -= cost;
+      if (state.energy < state.maxEnergy && !(state.lastEnergyAt > Date.now() - 60000)) state.lastEnergyAt = Date.now();
+      const base = state.tools.pickaxeLv === 3 ? 14 : state.tools.pickaxeLv === 2 ? 9 : 5;
+      const gain = Math.max(1, Math.round(base * (1 + plotBuffs.siliconBonus + plotBuffs.yieldBonus) * buffs.chipMult * cityBonus()));
       state.silicon += gain;
       state.lastMineAt = Date.now();
       const xpGain = addXp(6);
       bumpDaily('mine', 1);
       if (!state.questsDone.includes('first_shift_mine')) state.questsDone.push('first_shift_mine');
       saveState();
-      toast?.('SILICON MINED', `+${gain} Silicon · +${xpGain} XP`, `Total: ${state.silicon} Silicon`);
+      toast?.('SILICON MINED', `+${gain} Silicon · +${xpGain} XP`, `Total: ${state.silicon} Silicon · ${state.energy} Energy`);
+      onMined?.();
+      return;
+    }
+    if (node.kind === 'night-shift' || node.kind === 'rift') {
+      onOpenAction?.(node.kind);
       return;
     }
     if (node.kind === 'mine-energy') {
@@ -1700,15 +1833,23 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
       return true;
     }
     if (id === 'overclock-core') {
-      if (state.overclockReady) {
-        toast?.('OVERCLOCK READY', 'Already primed (2x)', 'Visit Chip Fab or Profile Craft to refine');
+      if ((state.overdriveUntil || 0) > Date.now()) {
+        toast?.('OVERCLOCK RUNNING', 'Double damage is already on', `${Math.ceil((state.overdriveUntil - Date.now()) / 1000)}s left`);
         return false;
       }
       state.consumables[id] = qty - 1;
       state.overclockReady = true;
-      bumpDaily('use_item', 1);
+      state.overdriveUntil = Date.now() + 20000;
       saveState();
-      toast?.('OVERCLOCK ARMED', '2x Next Chip Fab Craft', 'Refine in Profile (U) or Chip Fab');
+      toast?.('OVERCLOCK', 'Double damage for 20s', 'and 2x chips on your next refine');
+      return true;
+    }
+    if (id === 'patch-kit') {
+      const healed = onHeal?.(50);
+      if (healed === false) { toast?.('ALREADY HEALTHY', 'HP is full', 'Save the kit for a fight'); return false; }
+      state.consumables[id] = qty - 1;
+      saveState();
+      toast?.('PATCHED UP', '+50 HP', `${state.consumables[id]} Patch Kit${state.consumables[id] === 1 ? '' : 's'} left`);
       return true;
     }
     if (id === 'warp-beacon') {
@@ -1787,6 +1928,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     });
     return {
       firstShift: {
+        fought: (state.stats?.kills || 0) >= 3,
         mined: Boolean(state.lastMineAt) || state.questsDone.includes('first_shift_mine'),
         crafted: state.questsDone.includes('first_shift_craft'),
         built: Object.keys(state.plot.placements).length > 0 || state.questsDone.includes('first_shift_build'),
@@ -1815,6 +1957,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
       stocksCount: walletStocks.length,
       silicon: state.silicon,
       chips: state.chips,
+      cores: state.cores,
       energy: state.energy,
       maxEnergy: state.maxEnergy,
       speedMult: buffs.speedMult * (espressoOn ? 1.25 : 1) * (dogOn ? 1.35 : 1),
@@ -1830,6 +1973,77 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
 
   loadState('');
 
+  // ---------- combat (src/combat.js) ----------
+  function getCombatProfile() {
+    return {
+      weapon: state.weapons[state.weapon] || state.weapon === 'pickaxe' ? state.weapon : 'pickaxe',
+      weapons: { pickaxe: Math.min(3, Math.max(1, state.weapons.pickaxe || 1)), blaster: state.weapons.blaster || 0, arc: state.weapons.arc || 0 },
+      maxHp: 100 + (state.armorLv || 0) * 25,
+      kits: Number(state.consumables['patch-kit'] || 0),
+      silicon: state.silicon,
+      energy: state.energy,
+      maxEnergy: state.maxEnergy,
+      cores: state.cores,
+      overdrive: (state.overdriveUntil || 0) > Date.now(),
+      lootMult: cityBonus(),
+    };
+  }
+  function setWeapon(id) {
+    if (id !== 'pickaxe' && !(state.weapons[id] > 0)) return false;
+    state.weapon = id;
+    saveState();
+    return true;
+  }
+  function spendSilicon(n) { if (state.silicon < n) return false; state.silicon -= n; return true; }
+  function spendEnergy(n) {
+    rechargeEnergy();
+    if (state.energy < n) return false;
+    if (state.energy >= state.maxEnergy) state.lastEnergyAt = Date.now();
+    state.energy -= n;
+    return true;
+  }
+  function grantLoot({ silicon = 0, chips = 0, cores = 0, xp = 0 } = {}) {
+    state.silicon += Math.round(silicon);
+    state.chips += Math.round(chips);
+    state.cores += Math.round(cores);
+    if (xp) addXp(xp);
+    scheduleSave();
+  }
+  let saveSoon = null;
+  function scheduleSave() { clearTimeout(saveSoon); saveSoon = setTimeout(() => saveState(), 1200); }
+  function recordKills(n, { boss = false } = {}) {
+    state.stats.kills += n;
+    if (boss) state.stats.bossKills += 1;
+    bumpDaily('glitch', n);
+    scheduleSave();
+  }
+  function recordRun({ mode, waves = 0, won = false, points = 0 }) {
+    if (mode === 'night' && won) { state.stats.nightShifts += 1; bumpDaily('night', 1); }
+    if (mode === 'rift') { bumpDaily('rift', waves); state.stats.riftBest = Math.max(state.stats.riftBest || 0, points); }
+    saveState(true);
+  }
+  function recordDeath() { state.stats.deaths += 1; const lost = Math.floor(state.silicon * 0.1); state.silicon -= lost; saveState(); return lost; }
+  // where each structure on the plot stands in the world, for the Night Shift
+  function getPlotStructures() {
+    const out = [];
+    for (const g of plotGroup.children) {
+      if (g.userData.slot == null) continue;
+      const p = normPlacement(state.plot.placements[g.userData.slot]);
+      if (!p) continue;
+      out.push({ slot: g.userData.slot, id: p.id, lv: p.lv, broken: Boolean(state.plot.damaged?.[g.userData.slot]),
+        x: plotGroup.position.x + g.position.x, z: plotGroup.position.z + g.position.z, head: g.userData.head || null, group: g });
+    }
+    return out;
+  }
+  function breakStructures(slots) {
+    if (!state.plot.damaged) state.plot.damaged = {};
+    for (const s of slots) state.plot.damaged[s] = true;
+    plotBuffs = computePlotBuffs(state.plot.placements, state.plot.damaged);
+    saveState(true);
+    rebuildPlot3D();
+  }
+  function setCityDefended(on) { cityDefended = Boolean(on); }
+
   function recordSkateRun({ score = 0 } = {}) {
     const baseXp = Math.min(60, Math.max(15, Math.round(15 + (Number(score) || 0) / 160)));
     const xpGain = addXp(baseXp);
@@ -1839,6 +2053,22 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
   }
 
   return {
+    // a signed-in save session for the season board; ask for the signature only when the player asked for something that needs it
+    async getSessionToken(ask = false) {
+      const { account, provider } = getWallet();
+      if (!account) return null;
+      if (!ask) {
+        try { const c = JSON.parse(localStorage.getItem(`basecity:rpg-sess:${account.toLowerCase()}`) || 'null'); if (c?.token && c.exp > Date.now() + 60000) return c.token; } catch { /* none */ }
+        return null;
+      }
+      rpgDeclined = '';
+      return rpgToken(account, provider);
+    },
+    get account() { return getWallet().account || ''; },
+    getCombatProfile, setWeapon, spendSilicon, spendEnergy, grantLoot, recordKills, recordRun, recordDeath,
+    getPlotStructures, breakStructures, setCityDefended, craftFab,
+    get plotClaimed() { return state.plot.claimed; },
+    get stats() { return { ...state.stats }; },
     refreshPortfolio,
     recordSkateRun,
     openUser,

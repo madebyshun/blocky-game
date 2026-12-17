@@ -24,13 +24,21 @@ export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   const { id, x, z, yaw, shirt } = req.body || {};
+  // the whole city (10 rings of lots) and the Rift, which floats off the map
   if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/.test(id) ||
       ![x, z, yaw, shirt].every(Number.isFinite) ||
-      Math.abs(x) > 36 || Math.abs(z) > 36 || Math.abs(yaw) > 8 ||
+      Math.abs(x) > 140 || Math.abs(z) > 140 || Math.abs(yaw) > 8 ||
       !Number.isInteger(shirt) || shirt < 0 || shirt > 0xffffff) {
     return res.status(400).json({ error: 'Invalid player location' });
   }
-  const player = { id, x, z, yaw, shirt };
+  const b = req.body;
+  const player = {
+    id, x, z, yaw, shirt,
+    name: String(b.name || '').replace(/[<>"'`]/g, '').trim().slice(0, 18),
+    crew: String(b.crew || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5),
+    act: [0, 1, 2, 3].includes(b.act) ? b.act : 0, // 1 gm, 2 fighting, 3 in the Rift
+    actAt: Number.isFinite(b.actAt) ? Math.floor(b.actAt) % 1e9 : 0,
+  };
   const now = Date.now();
   try {
     if (useKv()) {

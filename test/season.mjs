@@ -1,0 +1,86 @@
+// Season scoring (src/season-rules.js), the season API in memory (api/season.js), and save limits (api/rpg-state.js).
+import assert from 'node:assert/strict';
+import { MODES, waveMix, maxKills, scoreRun, dayTotal, cleanTag, cleanName } from '../src/season-rules.js';
+import handler, { resetMemory } from '../api/season.js';
+import { openSession, sanitizeState } from '../api/rpg-state.js';
+
+// --- rules ---
+assert.equal(dayTotal([100, 900, 50, 700, 300]), 1900, 'only the best 3 of a day count');
+assert.equal(cleanTag('  base!'), 'BASE'); assert.equal(cleanTag('x'), ''); assert.equal(cleanTag('TOOLONG'), 'TOOLO');
+assert.equal(cleanName('<b>Neo</b>'), 'bNeo/b');
+for (const mode of Object.keys(MODES)) for (let w = 1; w <= MODES[mode].waves; w++) assert.ok(waveMix(mode, w).every((n) => n >= 0));
+const full = { mode: 'rift', kills: maxKills('rift', 6), waves: 6, boss: true, durationMs: 6 * 60e3 };
+const ok = scoreRun(full);
+assert.equal(ok.ok, true);
+assert.equal(ok.points, full.kills * 10 + 600 + 1000 + 250);
+assert.equal(scoreRun({ ...full, durationMs: 20e3 }).ok, false, 'six waves in 20 seconds is not possible');
+assert.equal(scoreRun({ ...full, kills: full.kills + 1 }).ok, false, 'more kills than the waves hold');
+assert.equal(scoreRun({ ...full, waves: 5 }).ok, false, 'the boss is only in the last wave');
+assert.equal(scoreRun({ mode: 'night', kills: 0, waves: 0, boss: false, durationMs: 5e3 }).ok, true, 'giving up early is a valid zero');
+assert.equal(scoreRun({ mode: 'pvp', kills: 1, waves: 1, durationMs: 60e3 }).ok, false);
+
+// --- API, in memory ---
+let clock = 1_800_000_000_000;
+const realNow = Date.now;
+Date.now = () => clock;
+const call = async (method, { body, query, token, ip = '1.1.1.1' } = {}) => {
+  let status = 200, out = null;
+  const res = { setHeader() {}, status(s) { status = s; return this; }, json(j) { out = j; return this; } };
+  await handler({ method, body, query: query || {}, headers: { 'x-real-ip': ip, ...(token ? { 'x-rpg-token': token } : {}) } }, res);
+  return { status, ...out };
+};
+resetMemory();
+const addr = '0x' + 'a'.repeat(40);
+const { token } = await openSession(addr);
+
+let r = await call('POST', { body: { action: 'crew', tag: 'BASE', name: 'Base Crew' } });
+assert.equal(r.status, 401, 'a crew needs a signed-in wallet');
+r = await call('POST', { body: { action: 'crew', tag: 'BASE', name: 'Base Crew' }, token });
+assert.equal(r.crew, 'BASE');
+
+r = await call('POST', { body: { action: 'start', mode: 'rift' }, token });
+assert.ok(r.runId);
+const runId = r.runId;
+assert.equal((await call('POST', { body: { action: 'start', mode: 'rift' }, token })).status, 429, 'one run at a time');
+clock += 10e3;
+r = await call('POST', { body: { action: 'finish', runId, kills: full.kills, waves: 6, boss: true }, token });
+assert.equal(r.status, 422, 'the server times the run itself');
+r = await call('POST', { body: { action: 'start', mode: 'rift' }, token });
+const run2 = r.runId;
+clock += 7 * 60e3;
+r = await call('POST', { body: { action: 'finish', runId: run2, kills: full.kills, waves: 6, boss: true, name: 'Neo' }, token });
+assert.equal(r.status, 200); assert.equal(r.counted, true); assert.equal(r.added, ok.points);
+assert.equal((await call('POST', { body: { action: 'finish', runId: run2, kills: 1, waves: 1 }, token })).status, 404, 'a run counts once');
+
+// a guest's run helps the city goal but is not on the board
+r = await call('POST', { body: { action: 'start', mode: 'night' }, ip: '2.2.2.2' });
+clock += 3 * 60e3;
+r = await call('POST', { body: { action: 'finish', runId: r.runId, kills: 10, waves: 3 }, ip: '2.2.2.2' });
+assert.equal(r.counted, false);
+assert.equal((await call('POST', { body: { action: 'finish', runId: run2, kills: 1, waves: 1 }, ip: '3.3.3.3' })).status, 404, 'nobody finishes another player\'s run');
+
+r = await call('POST', { body: { action: 'kills', n: 5 } });
+assert.equal(r.status, 200);
+assert.equal((await call('POST', { body: { action: 'kills', n: 5 } })).status, 429, 'quarry kills are rate limited');
+
+const v = await call('GET', { query: { address: addr } });
+assert.equal(v.players[0].name, 'Neo'); assert.equal(v.players[0].points, ok.points); assert.equal(v.players[0].you, true);
+assert.equal(v.crews[0].tag, 'BASE'); assert.equal(v.crews[0].points, ok.points);
+assert.equal(v.goal.cleared, full.kills + 10 + 5);
+assert.equal(v.feed[0].boss, true);
+assert.equal(v.me.todayCounted, ok.points);
+
+// --- saves can't grow faster than play ---
+const prev = sanitizeState({ silicon: 100, chips: 50, cores: 2, xp: 1000, weapons: { blaster: 2 }, armorLv: 1 });
+prev.updatedAt = clock;
+clock += 60e3;
+const next = sanitizeState({ silicon: 999999, chips: 60, cores: 500, xp: 1100, weapons: { blaster: 1, arc: 9 }, armorLv: 0, plot: { placements: { 0: { id: 'turret', lv: 1 } }, damaged: { 0: true, 5: true } } }, prev);
+assert.equal(next.silicon, 100 + 400 + 60, 'silicon capped to a minute of very fast play');
+assert.equal(next.chips, 60, 'normal gains pass');
+assert.equal(next.cores, 2 + 12 + 3);
+assert.equal(next.weapons.blaster, 2, 'weapon levels never drop'); assert.equal(next.weapons.arc, 3);
+assert.equal(next.armorLv, 1);
+assert.deepEqual(next.plot.damaged, { 0: true }, 'only built tiles can be broken');
+assert.equal(next.consumables['patch-kit'], 0);
+Date.now = realNow;
+console.log('season ok');

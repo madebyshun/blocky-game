@@ -116,7 +116,39 @@ export function createStreetAudio() {
     if (on) grindOsc.frequency.setTargetAtTime(175 + Math.random() * 45, t, 0.04);
   }
 
+  function noiseHit(freq, dur, vol) {
+    if (!enabled || context?.state !== 'running') return;
+    const t = context.currentTime;
+    const source = context.createBufferSource();
+    source.buffer = noise;
+    const filter = context.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = freq;
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(vol, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    source.connect(filter).connect(gain).connect(master);
+    source.onended = () => { source.disconnect(); filter.disconnect(); gain.disconnect(); };
+    source.start(t);
+    source.stop(t + dur + 0.01);
+  }
+
+  // combat (src/combat.js)
+  const fx = {
+    swing() { noiseHit(1800, 0.09, 0.18); toneBurst(320, 140, 0.08, 'triangle', 0.06); },
+    shot() { toneBurst(1400, 380, 0.09, 'square', 0.05); },
+    zap() { toneBurst(900, 2400, 0.16, 'sawtooth', 0.06); noiseHit(4200, 0.14, 0.1); },
+    hit(crit) { noiseHit(crit ? 900 : 650, 0.07, 0.22); toneBurst(crit ? 260 : 200, 90, 0.07, 'square', 0.07); },
+    hurt() { toneBurst(240, 70, 0.22, 'sawtooth', 0.12); noiseHit(380, 0.18, 0.2); },
+    kill(big) { toneBurst(big ? 300 : 520, big ? 60 : 1300, big ? 0.5 : 0.16, 'triangle', 0.12); noiseHit(big ? 300 : 2400, big ? 0.4 : 0.12, 0.16); },
+    loot() { toneBurst(880, 1320, 0.08, 'sine', 0.08); },
+    dash() { noiseHit(2600, 0.16, 0.14); },
+    wave() { toneBurst(220, 440, 0.35, 'triangle', 0.14); setTimeout(() => toneBurst(330, 660, 0.4, 'triangle', 0.12), 180); },
+    warn() { toneBurst(140, 120, 0.4, 'sawtooth', 0.08); },
+  };
+
   return {
+    fx,
     unlock,
     drive,
     step,

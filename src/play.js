@@ -1,6 +1,8 @@
 import { createPlayerPresence } from './player-presence.js';
 import { DEFAULT_BUILDER_APPEARANCE } from './default-builder.js';
 import { createStreetAudio } from './street-audio.js';
+import { createCombat } from './combat.js';
+import { createSeasonClient } from './season-client.js';
 // BaseCity Game Mode (GTA / Minecraft-inspired third-person voxel explorer):
 // - Over-the-shoulder smooth camera with dynamic sprint/drive FOV
 // - Walk & tuned Drive modes (Boat removed due to small river network)
@@ -159,6 +161,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
 
   const firstShiftStops = [
     { id: 'quarry', flag: 'mined', title: 'Mine silicon', hint: 'At River Silicon Quarry, <i class="key-hint">press E or </i>tap Mine Silicon.' },
+    { id: 'quarry', flag: 'fought', title: 'Clear 3 Glitches', hint: 'Glitches come for the quarry once you dig. <i class="key-hint">Press F or </i>tap Attack.' },
     { id: 'fab', flag: 'crafted', title: 'Craft AI chips', hint: 'At the Chip Fab, interact and press Craft AI Chips.' },
     { id: 'myplot', flag: 'built', title: 'Build your first structure', hint: 'Claim your plot, select a tile and place a structure.' },
   ];
@@ -171,7 +174,11 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     getCitizenTier: () => getCitizenTier(),
     getMemeItem: () => 'none',
     getCustomAvatar: () => customAvatar,
+    getCombatBlock: () => combat?.block() || null,
+    onHeal: (n) => (n ? combat?.heal(n) : combat?.refresh()),
     onOpenAction: (act, arg) => {
+      if (act === 'night-shift') { world.closeAll(); combat?.startNight(); return; }
+      if (act === 'rift') { world.closeAll(); combat?.enterRift(); return; }
       if (act === 'skate-run') {
         enterSkatePark();
         return;
@@ -590,7 +597,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   document.body.appendChild(lockerWrap);
 
   // Tasks (T): the paid task board, and the First Shift missions
-  let tasksTab = 'board';
+  let tasksTab = 'season';
   const taskBoard = createTaskBoard({ onConnect: onConnectWallet, getName: () => customAvatar.name, toast });
   const tasksWrap = document.createElement('div');
   tasksWrap.className = 'gm-modal-wrap';
@@ -603,8 +610,9 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         <button type="button" class="td-x" id="gm-tasks-close">Close</button>
       </div>
       <nav class="lp-seg" id="gm-tasks-tabs" aria-label="Tasks">
-        <button type="button" class="lp-seg-btn" data-ttab="board">Earn USDC</button>
+        <button type="button" class="lp-seg-btn" data-ttab="season">Season</button>
         <button type="button" class="lp-seg-btn" data-ttab="shift">City missions</button>
+        <button type="button" class="lp-seg-btn" data-ttab="board">Earn USDC</button>
       </nav>
       <div id="gm-tasks-body"></div>
     </div>`;
@@ -711,6 +719,46 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   founderAvatar.group.visible = false;
   city.root.add(founderAvatar.group);
 
+  const season = createSeasonClient({
+    getToken: (ask) => world.getSessionToken(ask),
+    getAccount: () => world.account,
+    getName: () => playerCharacter?.name || customAvatar.name || '',
+  });
+  let riftReturn = null;
+  let gmAt = 0;
+  const combat = createCombat({
+    city, scene, cam, hud, world, toast, audio: streetAudio, season,
+    getPlayer: () => ({ pos, avatar, mode }),
+    hooks: {
+      toWalk: () => setMode('walk'),
+      push: (x, z) => { if (combat.inRift || canMoveTo(pos.x, pos.z, pos.x + x, pos.z + z)) { pos.x += x; pos.z += z; } },
+      respawn: ([x, z]) => { pos.set(x, 0, z); vy = 0; grounded = true; },
+      onEnterRift: (arena, spawnAt) => {
+        riftReturn = { x: pos.x, z: pos.z };
+        setMode('walk');
+        navGoal = null; navPath = [];
+        city.root.visible = false;
+        fadeBuilding(null);
+        if (avatar?.group) scene.add(avatar.group);
+        pos.set(spawnAt.x, 0, spawnAt.z);
+        yaw = 0;
+        savedFog = scene.fog;
+        scene.fog = new THREE.Fog(0x14052e, 30, 120);
+      },
+      onExitRift: () => {
+        scene.fog = savedFog;
+        city.root.visible = true;
+        if (avatar?.group) city.root.add(avatar.group);
+        const back = riftReturn || { x: -24, z: -12 };
+        pos.set(back.x, 0, back.z + 1.5);
+        riftReturn = null;
+      },
+      onRunEnd: (sum) => { showRunCard(sum); syncUserPill(); renderQuestTracker(); },
+    },
+  });
+  let savedFog = null;
+  if (import.meta.env?.DEV) window.__bc = { combat, world, get pos() { return pos; }, teleport: (x, z) => { pos.set(x, 0, z); navGoal = null; navPath = []; } }; // local testing only
+
   const presence = createPlayerPresence({
     root: city.root,
     label: document.getElementById('play-presence'),
@@ -747,7 +795,10 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
 
   function renderTasksModal() {
     tasksWrap.querySelectorAll('[data-ttab]').forEach((b) => b.classList.toggle('on', b.dataset.ttab === tasksTab));
-    tasksWrap.querySelector('.td-title').innerHTML = tasksTab === 'board' ? '<b>TASK BOARD</b><span>Do a task, get paid in USDC on Base</span>' : '<b>CITY MISSIONS</b><span>First Shift and daily city contracts</span>';
+    tasksWrap.querySelector('.td-title').innerHTML = tasksTab === 'board' ? '<b>TASK BOARD</b><span>Do a task, get paid in USDC on Base</span>'
+      : tasksTab === 'season' ? '<b>SEASON 1 · GLITCH WINTER</b><span>Your best 3 runs each day count. Crews add up.</span>'
+      : '<b>CITY MISSIONS</b><span>First Shift and daily city contracts</span>';
+    if (tasksTab === 'season') { renderSeason(); return; }
     if (tasksTab === 'board') {
       tasksWrap.querySelector('#gm-tasks-body').replaceChildren(taskBoard.el);
       taskBoard.show();
@@ -769,8 +820,110 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       </section>`;
   }
 
-  function openTasks(tab = 'board') {
-    tasksTab = tab === 'shift' ? 'shift' : 'board';
+  // ---------- Season: the leaderboard, crews, today's city goal and the feed ----------
+  let myCrew = '';
+  try { myCrew = localStorage.getItem('basecity:crew') || ''; } catch { /* none */ }
+  function setCrew(tag) { myCrew = tag || ''; try { localStorage.setItem('basecity:crew', myCrew); } catch { /* none */ } }
+  const fmtLeft = (ms) => { const d = Math.floor(ms / 86400000), h = Math.floor((ms % 86400000) / 3600000); return d > 0 ? `${d}d ${h}h` : `${h}h`; };
+  async function renderSeason(force = false) {
+    const body = tasksWrap.querySelector('#gm-tasks-body');
+    if (!season.cached) body.innerHTML = '<p class="gmu-muted">Loading the season board…</p>';
+    let v;
+    try { v = await season.view(force); } catch (e) {
+      if (tasksTab === 'season') body.innerHTML = `<p class="gmu-muted">${esc(e.message)}</p>`;
+      return;
+    }
+    if (tasksTab !== 'season' || tasksWrap.hidden) return;
+    if (v.me && v.me.crew !== undefined && v.me.crew !== myCrew) setCrew(v.me.crew);
+    const pct = Math.min(100, Math.round((v.goal.cleared / v.goal.target) * 100));
+    world.setCityDefended(v.goal.cleared >= v.goal.target);
+    const left = v.season.endsAt - v.season.now;
+    const signed = Boolean(world.account);
+    body.innerHTML = `
+      <section class="ss-goal">
+        <div><b>CITY GOAL TODAY</b><span>${v.goal.cleared.toLocaleString()} / ${v.goal.target.toLocaleString()} Glitches cleared by everyone</span></div>
+        <div class="ss-meter"><i style="width:${pct}%"></i></div>
+        <small>${pct >= 100 ? 'Done. The city is defended: +25% silicon and loot for everyone today.' : 'Reach it together and everyone gets +25% silicon and loot for the rest of the day.'}</small>
+      </section>
+      <section class="ss-me">
+        ${v.me ? `<div><b>${esc(v.me.name)}</b>${v.me.crew ? ` <em>[${esc(v.me.crew)}]</em>` : ''}<span>Rank ${v.me.rank || '—'} · ${v.me.points.toLocaleString()} pts · today ${v.me.todayCounted.toLocaleString()} (best 3 of ${v.me.today.length})</span></div>`
+          : `<div><b>Not on the board yet</b><span>${signed ? 'Play a Rift or a Night Shift: it saves once your progress is synced.' : 'Connect a wallet to put your runs on the board. You can still play and help the city goal.'}</span></div>`}
+        <span class="ss-left">Ends in ${fmtLeft(Math.max(0, left))}</span>
+      </section>
+      <div class="ss-cols">
+        <section><h4>PLAYERS</h4>${v.players.length ? v.players.slice(0, 20).map((p) => `<div class="ss-row${p.you ? ' you' : ''}"><i>${p.rank}</i><b>${esc(p.name)}${p.crew ? ` <em>[${esc(p.crew)}]</em>` : ''}</b><span>${p.points.toLocaleString()}</span></div>`).join('') : '<p class="gmu-muted">Nobody yet. Be first: enter the Rift.</p>'}</section>
+        <section><h4>CREWS</h4>${v.crews.length ? v.crews.slice(0, 10).map((c) => `<div class="ss-row${c.tag === myCrew ? ' you' : ''}"><i>${c.rank}</i><b>[${esc(c.tag)}] ${esc(c.name)}</b><span>${c.points.toLocaleString()}</span></div>`).join('') : '<p class="gmu-muted">No crews yet. Start one below.</p>'}
+          <form class="ss-crew" id="ss-crew">
+            <input name="tag" maxlength="5" placeholder="TAG" value="${esc(myCrew)}" autocomplete="off" />
+            <input name="name" maxlength="18" placeholder="Crew name (new crews)" autocomplete="off" />
+            <button class="btn primary" type="submit">${myCrew ? 'Switch' : 'Join or start'}</button>
+            ${myCrew ? '<button class="btn" type="button" id="ss-leave">Leave</button>' : ''}
+          </form>
+          <small class="gmu-muted">Your points also count for your crew from the moment you join.</small>
+        </section>
+      </div>
+      <section><h4>LATELY IN THE CITY</h4>${v.feed.length ? v.feed.slice(0, 8).map((f) => `<div class="ss-feed">${esc(f.name)}${f.crew ? ` [${esc(f.crew)}]` : ''} ${f.boss ? 'took down The Rugger' : `cleared a ${f.mode === 'rift' ? 'Rift run' : 'Night Shift'}`} · ${f.points.toLocaleString()} pts</div>`).join('') : '<p class="gmu-muted">Big runs show up here.</p>'}</section>
+      <div class="ss-acts">
+        <button class="btn primary" type="button" data-go="rift">Go to the Rift</button>
+        <button class="btn" type="button" data-go="beacon">Go to my Night Shift beacon</button>
+        <button class="btn" type="button" id="ss-refresh">Refresh</button>
+      </div>`;
+    body.querySelector('#ss-refresh').onclick = () => renderSeason(true);
+    body.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => { const n = GAME_NODES.find((x) => x.id === b.dataset.go); tasksWrap.hidden = true; if (n) navigateTo(n.enter[0], n.enter[1], n.full); }; });
+    const msg = (t) => toast?.('CREW', t, '');
+    body.querySelector('#ss-crew').onsubmit = async (e) => {
+      e.preventDefault();
+      const f = new FormData(e.currentTarget);
+      if (!world.account) { onConnectWallet?.(); return; }
+      try { const r = await season.crew(String(f.get('tag') || '').toUpperCase(), String(f.get('name') || '')); setCrew(r.crew); msg(r.crew ? `You're in [${r.crew}]` : 'You left your crew'); renderSeason(true); }
+      catch (err) { msg(err.message); }
+    };
+    body.querySelector('#ss-leave')?.addEventListener('click', async () => {
+      try { await season.crew(''); setCrew(''); msg('You left your crew'); renderSeason(true); } catch (err) { msg(err.message); }
+    });
+  }
+
+  // after a Rift or Night Shift: the result, and a card to share
+  const runCard = document.createElement('div');
+  runCard.className = 'gm-modal-wrap';
+  runCard.hidden = true;
+  document.body.appendChild(runCard);
+  function showRunCard(r) {
+    const title = r.mode === 'rift' ? (r.boss ? 'THE RUGGER IS DOWN' : r.won ? 'RIFT CLEARED' : 'RUGGED IN THE RIFT') : (r.won ? 'PLOT HELD' : 'THE PLOT FELL');
+    const name = playerCharacter?.name || customAvatar.name || 'A builder';
+    const counted = r.counted ? (r.counted.counted ? `+${r.counted.added.toLocaleString()} on the season board` : r.counted.error ? '' : world.account ? 'Not in your best 3 today' : 'Connect a wallet to count runs') : (world.account ? '' : 'Connect a wallet to count runs');
+    const line = r.mode === 'rift'
+      ? `${r.boss ? 'I took down The Rugger' : `I cleared ${r.waves} waves`} in the BaseCity Rift: ${r.kills} Glitches, ${r.points.toLocaleString()} pts.`
+      : `${r.won ? 'I held my plot through a Night Shift' : 'Glitches broke into my plot'} in BaseCity: ${r.kills} cleared, ${r.points.toLocaleString()} pts.`;
+    const share = `https://x.com/intent/post?text=${encodeURIComponent(`${line}${myCrew ? ` [${myCrew}]` : ''} Come defend the city on Base 🟦`)}&url=${encodeURIComponent('https://www.basecity.space')}`;
+    runCard.innerHTML = `
+      <div class="td rc-card" role="dialog" aria-modal="true" aria-label="Run result">
+        <div class="rc-top ${r.won || r.boss ? 'win' : 'lose'}">
+          <small>${r.mode === 'rift' ? 'THE RIFT' : 'NIGHT SHIFT'} · SEASON 1</small>
+          <b>${title}</b>
+          <span>${esc(name)}${myCrew ? ` [${esc(myCrew)}]` : ''}</span>
+        </div>
+        <div class="rc-stats">
+          <div><b>${r.points.toLocaleString()}</b><span>points</span></div>
+          <div><b>${r.waves}</b><span>waves</span></div>
+          <div><b>${r.kills}</b><span>Glitches</span></div>
+        </div>
+        ${r.mode === 'night' && r.broken ? `<p class="rc-note">${r.broken} structure${r.broken > 1 ? 's' : ''} broke. Repair in Plot Studio (P) to get the buffs back.</p>` : ''}
+        ${counted ? `<p class="rc-note">${esc(counted)}</p>` : ''}
+        <div class="rc-acts">
+          <a class="btn primary" href="${share}" target="_blank" rel="noopener">Share on X</a>
+          <button class="btn" type="button" data-rc="board">Season board</button>
+          <button class="btn" type="button" data-rc="close">Close</button>
+        </div>
+      </div>`;
+    runCard.hidden = false;
+    runCard.querySelector('[data-rc="board"]').onclick = () => { runCard.hidden = true; openTasks('season'); };
+    runCard.querySelector('[data-rc="close"]').onclick = () => { runCard.hidden = true; };
+  }
+  runCard.addEventListener('click', (e) => { if (e.target === runCard) runCard.hidden = true; });
+
+  function openTasks(tab = 'season') {
+    tasksTab = ['shift', 'board', 'season'].includes(tab) ? tab : 'season';
     renderTasksModal();
     tasksWrap.hidden = false;
   }
@@ -907,6 +1060,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     if (!active || !avatar) return;
     if (kind === 'gm') {
       emoteWaveT = 2.2;
+      gmAt = Date.now() % 1e9;
       if (gmBubble) gmBubble.visible = true;
     } else if (kind === 'jump') {
       if (grounded && mode === 'walk') { vy = 6.6; grounded = false; }
@@ -957,6 +1111,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     }
     padsObj.group.visible = true;
     world.setVisible(true);
+    combat.setActive(true);
     founderAvatar.group.visible = true;
     skatePlaza.setVisible(false);
     city.root.visible = true;
@@ -974,6 +1129,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
 
   function exit() {
     if (!active) return;
+    combat.setActive(false);
     active = false;
     streetAudio.drive(0, false);
     streetAudio.skateGrind?.(false);
@@ -1362,7 +1518,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     if (!s?.standing) { nearLot = null; return; }
     let best = null;
     let bestNode = null, bestNodeD = 4.6;
-    for (const n of GAME_NODES) {
+    for (const n of (combat.inRift ? [] : GAME_NODES)) {
       const d = Math.hypot(pos.x - n.enter[0], pos.z - n.enter[1]);
       if (d < bestNodeD) { bestNodeD = d; bestNode = n; }
     }
@@ -1460,7 +1616,14 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       mx /= len; mz /= len;
 
       let nx, nz;
-      if (inSkatePark) {
+      if (combat.inRift) {
+        nx = pos.x + mx * speedCur * dt;
+        nz = pos.z + mz * speedCur * dt;
+        const rr = Math.hypot(nx, nz), lim = combat.arenaRadius;
+        if (rr > lim) { nx *= lim / rr; nz *= lim / rr; }
+        pos.x = nx;
+        pos.z = nz;
+      } else if (inSkatePark) {
         const padLim = SKATE_PLAZA.half - 0.85;
         nx = THREE.MathUtils.clamp(pos.x + mx * speedCur * dt, SKATE_PLAZA.cx - padLim, SKATE_PLAZA.cx + padLim);
         nz = THREE.MathUtils.clamp(pos.z + mz * speedCur * dt, SKATE_PLAZA.cz - padLim, SKATE_PLAZA.cz + padLim);
@@ -1472,10 +1635,11 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         nz = THREE.MathUtils.clamp(pos.z + mz * speedCur * dt, -lim, lim);
       }
 
-      let movedX = inSkatePark ? true : canMoveTo(pos.x, pos.z, nx, pos.z);
-      if (!inSkatePark && movedX) pos.x = nx;
-      let movedZ = inSkatePark ? true : canMoveTo(pos.x, pos.z, pos.x, nz);
-      if (!inSkatePark && movedZ) pos.z = nz;
+      const free = inSkatePark || combat.inRift;
+      let movedX = free ? true : canMoveTo(pos.x, pos.z, nx, pos.z);
+      if (!free && movedX) pos.x = nx;
+      let movedZ = free ? true : canMoveTo(pos.x, pos.z, pos.x, nz);
+      if (!free && movedZ) pos.z = nz;
       // Smooth corner-slide assist: when turning left/right slightly early near a building corner, glide smoothly onto the cross-street
       const slideStep = speedCur * dt * 0.9;
       if (!movedX && Math.abs(mx) > 0.25) {
@@ -1538,7 +1702,21 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       }
     }
 
-    const inLot = Math.abs(pos.x - Math.round(pos.x / PITCH) * PITCH) < STREET_LOT_HALF
+    const dv = combat.dashVel;
+    if (dv) {
+      const dx = dv.x * dt, dz = dv.z * dt;
+      if (combat.inRift) {
+        pos.x += dx; pos.z += dz;
+        const rr = Math.hypot(pos.x, pos.z), lim = combat.arenaRadius;
+        if (rr > lim) { pos.x *= lim / rr; pos.z *= lim / rr; }
+      } else {
+        if (canMoveTo(pos.x, pos.z, pos.x + dx, pos.z)) pos.x += dx;
+        if (canMoveTo(pos.x, pos.z, pos.x, pos.z + dz)) pos.z += dz;
+      }
+    }
+    combat.update(dt, t, { locked });
+
+    const inLot = !combat.inRift && Math.abs(pos.x - Math.round(pos.x / PITCH) * PITCH) < STREET_LOT_HALF
       && Math.abs(pos.z - Math.round(pos.z / PITCH) * PITCH) < STREET_LOT_HALF;
     const groundY = plazaSurf.inPlaza ? plazaSurf.y : (inLot ? 0.15 : 0);
     const travel = Math.hypot(pos.x - startX, pos.z - startZ);
@@ -1593,6 +1771,12 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       avatar.arms[1].rotation.x = 0.35;
       avatar.arms[0].rotation.z = 0.45;
       avatar.arms[1].rotation.z = -0.45;
+    } else if (combat.swing > 0) {
+      const k = combat.swing / 0.22;
+      avatar.arms[0].rotation.x = -2.6 * k + 0.6;
+      avatar.arms[1].rotation.x = mode === 'walk' ? sw : -0.9;
+      avatar.arms[0].rotation.z = 0;
+      avatar.arms[1].rotation.z = 0;
     } else {
       avatar.arms[0].rotation.x = mode === 'walk' ? -sw : -0.9;
       avatar.arms[1].rotation.x = mode === 'walk' ? sw : -0.9;
@@ -1626,7 +1810,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     // Follow ground height gently without inheriting the model's stride or jump animation.
     const desiredHeight = (mode === 'skate' ? Math.max(groundY, pos.y) : groundY) + (mode === 'car' ? 1.77 : 1.5);
     cameraHeight += (desiredHeight - cameraHeight) * (1 - Math.exp(-dt * 4.5));
-    const sh = skateFx?.shakeAmt || 0;
+    const sh = (skateFx?.shakeAmt || 0) + combat.shake * 0.6;
     const sx = sh > 0.005 ? (Math.random() - 0.5) * sh : 0;
     const sy = sh > 0.005 ? (Math.random() - 0.5) * sh : 0;
     camTarget.set(pos.x + sx, cameraHeight + sy, pos.z);
@@ -1639,7 +1823,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     rayAcc += dt;
     if (rayAcc >= 0.08) {
       rayAcc = 0;
-      if (inSkatePark) {
+      if (inSkatePark || combat.inRift) {
         fadeBuilding(null);
         armScaleWant = 1;
       } else {
@@ -1691,6 +1875,8 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     }
     presence.update(t, dt, {
       x: pos.x, z: pos.z, shirt: customAvatar.shirt,
+      name: playerCharacter?.name || customAvatar.name || '', crew: myCrew,
+      act: combat.presenceAct || (emoteWaveT > 0 && gmAt ? 1 : 0), actAt: gmAt,
       yaw: Math.atan2(Math.sin(avatar.group.rotation.y), Math.cos(avatar.group.rotation.y)),
     });
     renderer.render(scene, cam);
@@ -1729,6 +1915,13 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       if (e.code === 'KeyJ') skatePlaza.requestAirTrick('kickflip');
       if (e.code === 'KeyK') skatePlaza.requestAirTrick('spin360');
     }
+    if (e.code === 'KeyF') combat.attack();
+    if (e.code === 'KeyQ') combat.dash();
+    if (e.code === 'KeyR') combat.swapWeapon();
+    if (e.code === 'KeyH') world.useConsumable('patch-kit');
+    if (e.code === 'Digit4') world.useConsumable('gm-espresso');
+    if (e.code === 'Digit5') world.useConsumable('overclock-core');
+    if (e.code === 'Digit6' && !combat.running) world.useConsumable('warp-beacon');
     if (e.code === 'Digit1') triggerEmote('gm');
     if (e.code === 'Digit2') triggerEmote('jump');
     if (e.code === 'Digit3') triggerEmote('photo');
