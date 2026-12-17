@@ -760,7 +760,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     },
   });
   let savedFog = null;
-  if (import.meta.env?.DEV) window.__bc = { combat, world, get pos() { return pos; }, teleport: (x, z) => { pos.set(x, 0, z); navGoal = null; navPath = []; } }; // local testing only
+  if (import.meta.env?.DEV) window.__bc = { combat, world, scene, renderer, city, THREE, get keys() { return keys; }, get held() { return held; }, setYaw: (y, p) => { yaw = y; if (p != null) pitch = p; }, get avatar() { return avatar; }, get pos() { return pos; }, teleport: (x, z) => { pos.set(x, 0, z); navGoal = null; navPath = []; } }; // local testing only
 
   const presence = createPlayerPresence({
     root: city.root,
@@ -1049,6 +1049,34 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     if (boardMesh) boardMesh.visible = mode === 'skate';
     syncModeButtons();
     drawRadar(mapCtx, mapCanvas);
+  }
+
+  // what you fight with is in your hand
+  const heldMat = (color, emissive = 0) => new THREE.MeshLambertMaterial({ color, emissive });
+  const held = {};
+  for (const [id, parts] of Object.entries({
+    pickaxe: [[0.07, 0.95, 0.07, 0x8a5a2b, 0, 0, 0], [0.1, 0.12, 0.8, 0xb8c4d6, 0, 0.42, 0], [0.09, 0.1, 0.16, 0x7dd3fc, 0, 0.36, 0.44, 0x0c4a6e], [0.09, 0.1, 0.16, 0x7dd3fc, 0, 0.36, -0.44, 0x0c4a6e]],
+    blaster: [[0.16, 0.5, 0.2, 0x334155, 0, -0.1, 0], [0.09, 0.4, 0.09, 0x94a3b8, 0, -0.5, 0.02], [0.18, 0.1, 0.08, 0x2ee87a, 0, 0, 0.12, 0x0f7a3c]],
+    arc: [[0.07, 1.3, 0.07, 0x6b4423, 0, 0, 0], [0.24, 0.24, 0.24, 0xc4b5fd, 0, 0.76, 0, 0x7c3aed], [0.34, 0.06, 0.34, 0xfacc15, 0, 0.6, 0, 0x6b4f00]],
+  })) {
+    const g = new THREE.Group();
+    for (const [w, h, d, color, x, y, z, glow] of parts) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), heldMat(color, glow || 0));
+      m.position.set(x, y, z); m.castShadow = true; g.add(m);
+    }
+    held[id] = g;
+  }
+  let heldNow = null;
+  function holdWeapon() {
+    const want = mode === 'walk' && avatar ? world.getCombatProfile().weapon : null;
+    const g = want ? held[want] : null;
+    if (g === heldNow && (!g || g.parent === avatar.arms[0])) return;
+    heldNow?.parent?.remove(heldNow);
+    heldNow = g;
+    if (!g) return;
+    avatar.arms[0].add(g);
+    g.position.set(0, -0.42, 0.1);
+    g.rotation.set(want === 'blaster' ? 0 : 1.2, 0, 0); // the blaster points down the arm, the others stand up out of the fist
   }
 
   function spawnAvatar(b) {
@@ -1795,7 +1823,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       avatar.arms[1].rotation.z = -0.45;
     } else if (combat.swing > 0) {
       const k = combat.swing / 0.22;
-      avatar.arms[0].rotation.x = -2.6 * k + 0.6;
+      avatar.arms[0].rotation.x = heldNow === held.blaster ? -1.57 - k * 0.25 : -2.6 * k + 0.2; // aim, or a chop from overhead
       avatar.arms[1].rotation.x = mode === 'walk' ? sw : -0.9;
       avatar.arms[0].rotation.z = 0;
       avatar.arms[1].rotation.z = 0;
@@ -1814,6 +1842,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       }
     }
 
+    holdWeapon();
     world.updatePads(t);
     skatePlaza.updateVisuals(t, dt);
     if (navGoal) {
@@ -1901,6 +1930,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       act: combat.presenceAct || (emoteWaveT > 0 && gmAt ? 1 : 0), actAt: gmAt,
       yaw: Math.atan2(Math.sin(avatar.group.rotation.y), Math.cos(avatar.group.rotation.y)),
     });
+    if (import.meta.env?.DEV) window.__shot?.(cam, t, dt); // local filming
     renderer.render(scene, cam);
   }
 

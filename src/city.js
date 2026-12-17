@@ -2446,7 +2446,8 @@ export function createCity(scene) {
     k.box(ax ? span : STREET_WIDTH, 0.05, ax ? STREET_WIDTH : span, C.road, x, 0.15, z);
     for (let s = -2; s <= 2; s += 2) k.box(ax ? 0.9 : 0.12, 0.02, ax ? 0.12 : 0.9, 0xf4f4f0, x + (ax ? s : 0), 0.2, z + (ax ? 0 : s));
     for (const o of [-railOffset, railOffset]) k.box(ax ? span : 0.2, 0.3, ax ? 0.2 : span, RAIL, x + (ax ? 0 : o), 0.15, z + (ax ? o : 0));
-    if (hash(x, z, 464) < 0.65) {
+    const byPlot = Math.abs(x - 24) < 5 && Math.abs(z - 8) < 5; // the player's plot (src/game-world.js): nothing tall in front of it
+    if (!byPlot && hash(x, z, 464) < 0.65) {
       for (const offset of [-railOffset, railOffset]) {
         const point = (t, y) => [x + (ax ? t : offset), y, z + (ax ? offset : t)];
         for (let panel = 0; panel < 4; panel++) {

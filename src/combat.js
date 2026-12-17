@@ -628,7 +628,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
       const g = e.group, p = g.position;
       if (e.spawnT > 0) { e.spawnT -= dt; g.scale.setScalar(Math.min(1, 1 - e.spawnT / 0.5 + 0.01)); continue; }
       g.scale.setScalar(1);
-      e.barG.quaternion.copy(camQ);
+      e.barG.quaternion.copy(g.quaternion).invert().multiply(camQ); // faces you, whichever way the Glitch is turned
       e.bar.scale.x = Math.max(0.001, e.hp / e.max); e.bar.position.x = -(1 - e.bar.scale.x) / 2;
       e.body.material.emissive.setHex(e.hitT > 0 ? 0xffffff : e.atkT > 0 ? 0x661111 : 0x220008);
       e.hitT -= dt;
@@ -755,6 +755,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     get arenaRadius() { return ARENA_R - 0.8; },
     get presenceAct() { return run?.mode === 'rift' ? 3 : (enemies.some((e) => e.aggro) ? 2 : 0); },
     get quarryKills() { return quarryKills; },
-    get _debug() { return import.meta.env?.DEV ? { enemies, run, hurtAll: (n) => { for (const e of [...enemies]) if (e.spawnT <= 0) hurtEnemy(e, n); } } : null; },
+    ...(import.meta.env?.DEV && { _spawn: spawn, _pop: pop, _fx: burst, _hurt: hurtEnemy }), // local filming
+    get _debug() { return import.meta.env?.DEV ? { enemies, run, slamRing, hurtAll: (n) => { for (const e of [...enemies]) if (e.spawnT <= 0) hurtEnemy(e, n); } } : null; },
   };
 }

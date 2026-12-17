@@ -1544,6 +1544,7 @@ body.skate-park .gm-inspect { display: none !important; }
 body > dialog.game-access { visibility: visible !important; position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom)); box-sizing: border-box; border: 0; background: none; color: #fff; font-family: Inter, system-ui, sans-serif; overflow-y: auto; }
 body > dialog.game-access[open] { display: grid; }
 .game-access::backdrop { background: radial-gradient(ellipse 60% 62% at 50% 50%, rgba(3, 14, 48, 0.93), rgba(3, 14, 48, 0.66) 62%, rgba(3, 14, 48, 0.34)); }
+@media (max-width: 600px) { .game-access::backdrop { background: linear-gradient(#030e30 14%, rgba(3, 14, 48, 0.82) 46%, rgba(3, 14, 48, 0.5)); } } /* the land ends in a hard edge up there */
 .game-access form, .game-access .ga-wait { width: min(400px, 100%); margin: auto; display: flex; flex-direction: column; align-items: stretch; text-align: center; outline: none; }
 .game-access p { margin: 0; }
 .game-access .ga-brand { font: 400 15px 'Silkscreen', Inter, sans-serif; color: #8fb4ff; }
@@ -1568,7 +1569,7 @@ body > dialog.game-access[open] { display: grid; }
 @keyframes ga-pulse { to { opacity: 0.2; } }
 .game-access .ga-msg { margin: -4px 0 14px; font-size: 14px; font-weight: 600; line-height: 1.45; color: #ffb3b3; }
 .game-access .ga-msg:empty { display: none; }
-.game-access .ga-x { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 54px; border: 0; border-radius: 10px; background: #fff; color: #0a0f1c; font: 700 16px Inter, system-ui, sans-serif; cursor: pointer; }
+.game-access .ga-x { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 54px; border: 0; border-radius: 10px; background: #fff; color: #0a0f1c; font: 700 16px Inter, system-ui, sans-serif; cursor: pointer; }
 .game-access .ga-x:hover { background: #e3ecff; }
 .game-access .ga-x:disabled { opacity: 0.7; cursor: default; }
 .game-access .ga-tip { font-size: 14px; line-height: 1.5; color: #b9c8ea; text-wrap: balance; }
