@@ -341,7 +341,7 @@ const goToBaseLive = (close = false) => {
 };
 const baseLivePanel = createBaseLivePanel({ baseLive, goTo: goToBaseLive, dashboard: () => { goToBaseLive(); baseLive.setDash(true); } });
 $('baselive-btn').onclick = () => { directory.close(); builderList.close(); street?.closePanel(); baseLivePanel.toggle(); };
-if (qs.has('baselive') && !qs.has('play')) setTimeout(() => { goToBaseLive(); baseLive.setDash(true); }, 2500); // ?baselive: straight into the Dashboard view
+if (CONFIG.showBaseLive && qs.has('baselive') && !qs.has('play')) setTimeout(() => { goToBaseLive(); baseLive.setDash(true); }, 2500); // ?baselive: straight into the Dashboard view
 // Blocky Street: Coinbase's stocks on Base, a tower each, built by their transfers (src/stocks.js)
 const street = createBlockyStreet(city, { baseLive, open: () => !!sim?.stOpen && city.land >= 6, log: (html) => log(html), goTo: (c) => { following = false; goHome = false; controls.autoRotate = false; focus = { x: c.x, y: 3, z: c.z, zoom: wideZoom() * 4.2, t: 0 }; } });
 const workHQ = archive ? createWorkHQ(city, { log: (html) => log(html), from: () => street.center, crew: () => crew, onOpenTasks: (tab) => play.openTasks(tab) }) : { open() {}, close() {}, update() {} };
@@ -403,6 +403,7 @@ ipoBtn.onclick = () => { directory.close(); builderList.close(); baseLivePanel.c
 // the city menu (index.html #citynav), tabs along the top: City / Stocks / Live / Blocky 10 (src/tradedock.js)
 {
   const nav = $('citynav');
+  if (!CONFIG.showBaseLive) nav.querySelector('[data-go="live"]')?.remove();
   const mark = (k) => nav.querySelectorAll('.cn-item[data-go]').forEach((b) => b.classList.toggle('on', b.dataset.go === k));
   nav.addEventListener('click', (e) => {
     const modeBtn = e.target.closest('.cn-mode');
@@ -1074,7 +1075,7 @@ const play = createPlayMode({
     if (action === 'launch') { launchpadUI.open(); return; }
     if (action === 'ranks') { ranksModal.open(); return; }
     if (action === 'cinema') { cinemaRoom.show(); return; }
-    if (action === 'live') { baseLivePanel.toggle(); return; }
+    if (action === 'live' && CONFIG.showBaseLive) { baseLivePanel.toggle(); return; }
   },
   onInteract: (p) => {
     if (p.type === 'stock-tower' && p.ticker) { openBlocky10('trade', p.ticker); return; }

@@ -385,7 +385,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       });
       return;
     }
-    if (BASELIVE_LOTS.has(key)) {
+    if (CONFIG.showBaseLive && BASELIVE_LOTS.has(key)) {
       showInspect({
         eyebrow: 'DISTRICT · BASE LIVE',
         title: 'Base Live District',
@@ -1327,7 +1327,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     if (inSkatePark) return 'SKATE PARK';
     const li = Math.round(x / PITCH), lj = Math.round(z / PITCH);
     if (li <= -4 && lj >= -2 && lj <= 1) { return 'STOCK STREET'; }
-    if (li <= -4 && lj >= 2 && lj <= 5) return 'BASE LIVE';
+    if (li <= -4 && lj >= 2 && lj <= 5) return CONFIG.showBaseLive ? 'BASE LIVE' : 'WEST WOODS';
     if (li === 0 && lj === -1) { return 'TASK HALL'; }
     if (li === -1 && lj === 1) { return 'AI AGENT HUB'; }
     if (li === -1 && lj === 3) { return 'LAUNCHPAD TOWER'; }
@@ -1381,7 +1381,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
           if (STOCKS_LOTS.has(key)) {
             g.fillStyle = 'rgba(46, 232, 122, 0.25)';
             g.fillRect(cx - cell * 0.48, cy - cell * 0.48, cell * 0.96, cell * 0.96);
-          } else if (BASELIVE_LOTS.has(key)) {
+          } else if (CONFIG.showBaseLive && BASELIVE_LOTS.has(key)) {
             g.fillStyle = 'rgba(56, 189, 248, 0.22)';
             g.fillRect(cx - cell * 0.48, cy - cell * 0.48, cell * 0.96, cell * 0.96);
           } else if (s?.standing?.has(key)) {

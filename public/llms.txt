@@ -4,7 +4,6 @@
 
 ## Pages
 - Game: /
-- Base, live: /base
 - Dashboard maker: /dash
 
 ## Task API (/api/city-tasks)

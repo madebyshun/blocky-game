@@ -1530,7 +1530,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
       const [stocks, tasks, fw] = await Promise.all([
         fetch('/api/stocks').then((r) => (r.ok ? r.json() : null)).catch(() => null),
         fetchCityTasks().catch(() => []),
-        fetch('/api/flywheel').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        CONFIG.showToken ? fetch('/api/flywheel').then((r) => (r.ok ? r.json() : null)).catch(() => null) : null,
       ]);
       const items = [];
       const topTickers = Object.entries(stocks?.week?.tickers || {})

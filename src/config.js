@@ -5,6 +5,8 @@ export const CONFIG = {
   // false: the site never names or sells the token (no buy buttons, price, chart, contract address or
   // swap tab). Claims, the ledger and every contract keep working as before.
   showToken: false,
+  // false: Base Live (the /base page, its district, panel and polling) is off; its lots are woods
+  showBaseLive: false,
   cityName: 'BaseCity', // shown as the game title; e.g. 'BaseLand'
   tagline: 'A city built by its players',
   citizen: 'Blocky', // one inhabitant (a builder on Base)

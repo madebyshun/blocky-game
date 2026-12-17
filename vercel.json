@@ -6,6 +6,16 @@
   },
   "redirects": [
     {
+      "source": "/base",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/base.html",
+      "destination": "/",
+      "permanent": false
+    },
+    {
       "source": "/claim",
       "destination": "/",
       "permanent": false
@@ -194,10 +204,6 @@
     {
       "source": "/dash",
       "destination": "/dash.html"
-    },
-    {
-      "source": "/base",
-      "destination": "/base.html"
     },
     {
       "source": "/api/os/:path*",

@@ -715,7 +715,7 @@ export function createBaseLive(city, { camera, renderer, scene, controls, open =
   }
   function xz([x, z]) { return [x, 0, z]; }
 
-  start();
+  if (CONFIG.showBaseLive) start();
   return {
     update, findTx, myBase, shareImage, tps,
     get center() { return center; }, // in city.root's coordinates

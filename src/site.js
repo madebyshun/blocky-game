@@ -3,10 +3,9 @@ import { CONFIG } from './config.js';
 import { initBaseCitySelects } from './select-ui.js';
 
 // The pages still shown. vercel.json sends the hidden ones (the Blockies, their NFTs, the simulation's
-// recaps, /claim and /agents) to the game.
+// recaps, /claim, /agents and /base) to the game.
 const PAGES = [
   ['city', '/', 'Game'],
-  ['base', '/base', 'Base Live'],
   ['dash', '/dash', 'Dashboards'],
 ];
 export const short = (a) => (a ? `${a.slice(0, 6)}…${a.slice(-4)}` : '');
