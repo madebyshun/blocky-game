@@ -2,8 +2,8 @@
 // the server) stays in this tab only. Names come from strangers: always textContent, never HTML.
 const $ = (id) => document.getElementById(id);
 const KEY = 'basecity:adminKey';
-const TABS = { pending: 'Chờ duyệt', approved: 'Đã accept', rejected: 'Đã từ chối' };
-const EMPTY = { pending: 'Không có ai đang chờ.', approved: 'Chưa accept ai.', rejected: 'Chưa từ chối ai.' };
+const TABS = { pending: 'Waiting', approved: 'Accepted', rejected: 'Declined' };
+const EMPTY = { pending: 'Nobody is waiting.', approved: 'Nobody accepted yet.', rejected: 'Nobody declined yet.' };
 let key = sessionStorage.getItem(KEY) || '', requests = [], tab = 'pending';
 
 async function api(body) {
@@ -12,12 +12,12 @@ async function api(body) {
     body: body && JSON.stringify(body), signal: AbortSignal.timeout(10000),
   });
   const j = await res.json().catch(() => ({}));
-  if (res.status === 401) { signOut(); throw new Error('Mã quản trị không đúng.'); }
-  if (!res.ok) throw new Error(res.status === 503 && /GAME_ADMIN_KEY/.test(j.error) ? 'Server chưa đặt GAME_ADMIN_KEY (tối thiểu 24 ký tự).' : 'Không kết nối được danh sách. Thử lại sau.');
+  if (res.status === 401) { signOut(); throw new Error('That admin key is not right.'); }
+  if (!res.ok) throw new Error(res.status === 503 && /GAME_ADMIN_KEY/.test(j.error) ? 'GAME_ADMIN_KEY is not set on the server (at least 24 characters).' : 'Could not load the list. Try again later.');
   return j;
 }
 function signOut() { key = ''; sessionStorage.removeItem(KEY); $('login').hidden = false; $('board').hidden = true; }
-const say = (e) => { $('msg').textContent = !e ? '' : e.name === 'TimeoutError' || e instanceof TypeError ? 'Mất kết nối. Thử lại.' : e.message; };
+const say = (e) => { $('msg').textContent = !e ? '' : e.name === 'TimeoutError' || e instanceof TypeError ? 'No connection. Try again.' : e.message; };
 
 function render() {
   for (const b of document.querySelectorAll('[data-tab]')) {
@@ -31,10 +31,10 @@ function render() {
     if (r.x?.avatar) { const img = document.createElement('img'); img.src = r.x.avatar; img.alt = ''; img.width = img.height = 44; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; li.append(img); }
     if (r.x?.handle) { const a = document.createElement('a'); a.href = `https://x.com/${encodeURIComponent(r.x.handle)}`; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = label1; mail.append(a); }
     else mail.textContent = label1;
-    more.textContent = r.x ? r.x.name : 'Đăng ký bằng email (bản cũ)';
-    when.textContent = `Gửi lúc ${new Date(r.at).toLocaleString('vi-VN')}`;
+    more.textContent = r.x ? r.x.name : 'Asked by email (old form)';
+    when.textContent = `Asked ${new Date(r.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}`;
     who.append(mail, more, when);
-    for (const [decision, label] of [['approved', 'Accept'], ['rejected', r.status === 'approved' ? 'Thu hồi' : 'Từ chối']]) {
+    for (const [decision, label] of [['approved', 'Accept'], ['rejected', r.status === 'approved' ? 'Revoke' : 'Decline']]) {
       if (r.status === decision) continue;
       const b = document.createElement('button');
       b.type = 'button'; b.textContent = label; b.setAttribute('aria-label', `${label} ${label1}`);
