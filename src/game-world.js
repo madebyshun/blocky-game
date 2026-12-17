@@ -102,7 +102,7 @@ const CITY_CONTRACTS = [
 const BASE_ECO_BRIEFS = [
   { id: 'b1', tag: 'STOCKS 24/7', title: 'Coinbase Tokenized Stocks trade 24/7 on Base while NYSE sleeps', body: 'Tokenized equities like NVDAc, TSLAc, MSTRc and SPCXc settle in 200ms blocks via Aerodrome Slipstream and Uniswap V3 — even on weekends. Holding these stocks in your Base wallet automatically boosts your mining and plot yields.', poi: 'stocks', cta: 'Trade on Stock Street' },
   { id: 'b3', tag: 'BASE DEFI', title: 'Native USDC & Morpho Vaults power self-custody finance on Base', body: 'BaseCity connects directly to Base Mainnet USDC and Steakhouse Morpho Vaults so players can send digital dollars or earn onchain yield directly inside city buildings without leaving the 3D world.', poi: 'morpho', cta: 'Open Morpho Vault' },
-  { id: 'b4', tag: 'FLYWHEEL', title: 'BaseCity Flywheel routes ecosystem fees back to holders', body: 'BaseCityFlywheel (0x273c...fA3B) splits verified onchain revenue 45% to holders, 35% Buyback & Burn to 0x...dEaD, and 20% City Treasury. Onchain Shop purchases feed directly into this vault.', poi: 'exchange', cta: 'Open Stock Exchange' },
+  ...(CONFIG.showToken ? [{ id: 'b4', tag: 'FLYWHEEL', title: 'BaseCity Flywheel routes ecosystem fees back to holders', body: 'BaseCityFlywheel (0x273c...fA3B) splits verified onchain revenue 45% to holders, 35% Buyback & Burn to 0x...dEaD, and 20% City Treasury. Onchain Shop purchases feed directly into this vault.', poi: 'exchange', cta: 'Open Stock Exchange' }] : []),
 ];
 
 const PLOT_SLOTS = [

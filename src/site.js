@@ -3,7 +3,7 @@ import { CONFIG } from './config.js';
 import { initBaseCitySelects } from './select-ui.js';
 
 // The pages still shown. vercel.json sends the hidden ones (the Blockies, their NFTs, the simulation's
-// recaps) to the game; /claim and /agents open only by their own address.
+// recaps, /claim and /agents) to the game.
 const PAGES = [
   ['city', '/', 'Game'],
   ['base', '/base', 'Base Live'],

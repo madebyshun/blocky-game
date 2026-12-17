@@ -6,6 +6,26 @@
   },
   "redirects": [
     {
+      "source": "/claim",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/claim.html",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/agents",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/agents.html",
+      "destination": "/",
+      "permanent": false
+    },
+    {
       "source": "/home",
       "destination": "/",
       "permanent": false
@@ -170,14 +190,6 @@
     {
       "source": "/approve",
       "destination": "/approve.html"
-    },
-    {
-      "source": "/claim",
-      "destination": "/claim.html"
-    },
-    {
-      "source": "/agents",
-      "destination": "/agents.html"
     },
     {
       "source": "/dash",
