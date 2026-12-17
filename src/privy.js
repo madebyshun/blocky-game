@@ -218,6 +218,24 @@ export async function loginWithPrivyOAuth(providerName, { returnToPlay = true } 
   window.location.assign(oauthURL);
 }
 
+// ---------- the game's door (src/game-access.js): sign in with X, then prove it to our server with a token ----------
+// The token of an X sign-in this browser already has, or null.
+export async function xToken() {
+  const client = await ensurePrivy();
+  const { user } = await client.user.get().catch(() => ({}));
+  if (!user?.linked_accounts?.some((a) => a.type === 'twitter_oauth')) return null;
+  return client.getAccessToken();
+}
+// Back from X: finish the sign-in. The wallet that comes with it may fail or take its time; the door doesn't wait for it.
+export async function finishXSignIn() {
+  await Promise.race([handlePrivyOAuthCallback().catch(() => {}), new Promise((ok) => { setTimeout(ok, 15000); })]);
+  return xToken();
+}
+export async function forgetXSignIn() {
+  await ensurePrivy();
+  await logoutPrivy();
+}
+
 export async function sendPrivyEmailCode(email) {
   const clean = String(email || '').trim();
   if (!clean || !clean.includes('@')) throw new Error('Enter a valid email address.');

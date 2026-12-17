@@ -15,6 +15,9 @@ button:disabled { opacity: 0.55; cursor: default; }
 #list { margin: 16px 0 0; padding: 0; list-style: none; }
 #list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 14px 0; border-top: 1px solid #262b36; }
 .who { flex: 1 1 240px; min-width: 0; }
+#list img { width: 44px; height: 44px; border-radius: 50%; background: #191d26; }
+.who a { color: #8ab4ff; }
+.who > span { display: block; }
 .who b { display: block; overflow-wrap: anywhere; }
 .who span { color: #9aa3b5; font-size: 13px; }
 .acts { display: flex; gap: 8px; }

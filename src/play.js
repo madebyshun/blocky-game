@@ -175,6 +175,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     getMemeItem: () => 'none',
     getCustomAvatar: () => customAvatar,
     getCombatBlock: () => combat?.block() || null,
+    getRunning: () => combat?.running || null,
     onHeal: (n) => (n ? combat?.heal(n) : combat?.refresh()),
     onOpenAction: (act, arg) => {
       if (act === 'night-shift') { world.closeAll(); combat?.startNight(); return; }
@@ -735,6 +736,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       respawn: ([x, z]) => { pos.set(x, 0, z); vy = 0; grounded = true; },
       onEnterRift: (arena, spawnAt) => {
         riftReturn = { x: pos.x, z: pos.z };
+        document.body.classList.add('in-rift');
         setMode('walk');
         navGoal = null; navPath = [];
         city.root.visible = false;
@@ -746,6 +748,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         scene.fog = new THREE.Fog(0x14052e, 30, 120);
       },
       onExitRift: () => {
+        document.body.classList.remove('in-rift');
         scene.fog = savedFog;
         city.root.visible = true;
         if (avatar?.group) city.root.add(avatar.group);
@@ -825,6 +828,14 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   try { myCrew = localStorage.getItem('basecity:crew') || ''; } catch { /* none */ }
   function setCrew(tag) { myCrew = tag || ''; try { localStorage.setItem('basecity:crew', myCrew); } catch { /* none */ } }
   const fmtLeft = (ms) => { const d = Math.floor(ms / 86400000), h = Math.floor((ms % 86400000) / 3600000); return d > 0 ? `${d}d ${h}h` : `${h}h`; };
+  // the +25% for reaching the city goal, without opening the Season tab
+  let goalTimer = null;
+  function checkCityGoal() {
+    clearTimeout(goalTimer);
+    if (!active) return;
+    season.view(true).then((v) => { world.setCityDefended(v.goal.cleared >= v.goal.target); if (v.me) setCrew(v.me.crew); }).catch(() => {});
+    goalTimer = setTimeout(checkCityGoal, 5 * 60e3);
+  }
   async function renderSeason(force = false) {
     const body = tasksWrap.querySelector('#gm-tasks-body');
     if (!season.cached) body.innerHTML = '<p class="gmu-muted">Loading the season board…</p>';
@@ -839,6 +850,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     world.setCityDefended(v.goal.cleared >= v.goal.target);
     const left = v.season.endsAt - v.season.now;
     const signed = Boolean(world.account);
+    const session = signed ? await world.getSessionToken() : null;
     body.innerHTML = `
       <section class="ss-goal">
         <div><b>CITY GOAL TODAY</b><span>${v.goal.cleared.toLocaleString()} / ${v.goal.target.toLocaleString()} Glitches cleared by everyone</span></div>
@@ -848,6 +860,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       <section class="ss-me">
         ${v.me ? `<div><b>${esc(v.me.name)}</b>${v.me.crew ? ` <em>[${esc(v.me.crew)}]</em>` : ''}<span>Rank ${v.me.rank || '—'} · ${v.me.points.toLocaleString()} pts · today ${v.me.todayCounted.toLocaleString()} (best 3 of ${v.me.today.length})</span></div>`
           : `<div><b>Not on the board yet</b><span>${signed ? 'Play a Rift or a Night Shift: it saves once your progress is synced.' : 'Connect a wallet to put your runs on the board. You can still play and help the city goal.'}</span></div>`}
+        ${signed && !session ? '<button class="btn primary" type="button" id="ss-sign">Sign in to count my runs</button>' : ''}
         <span class="ss-left">Ends in ${fmtLeft(Math.max(0, left))}</span>
       </section>
       <div class="ss-cols">
@@ -868,6 +881,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         <button class="btn" type="button" data-go="beacon">Go to my Night Shift beacon</button>
         <button class="btn" type="button" id="ss-refresh">Refresh</button>
       </div>`;
+    body.querySelector('#ss-sign')?.addEventListener('click', async () => { await world.getSessionToken(true); renderSeason(true); });
     body.querySelector('#ss-refresh').onclick = () => renderSeason(true);
     body.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => { const n = GAME_NODES.find((x) => x.id === b.dataset.go); tasksWrap.hidden = true; if (n) navigateTo(n.enter[0], n.enter[1], n.full); }; });
     const msg = (t) => toast?.('CREW', t, '');
@@ -891,7 +905,10 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   function showRunCard(r) {
     const title = r.mode === 'rift' ? (r.boss ? 'THE RUGGER IS DOWN' : r.won ? 'RIFT CLEARED' : 'RUGGED IN THE RIFT') : (r.won ? 'PLOT HELD' : 'THE PLOT FELL');
     const name = playerCharacter?.name || customAvatar.name || 'A builder';
-    const counted = r.counted ? (r.counted.counted ? `+${r.counted.added.toLocaleString()} on the season board` : r.counted.error ? '' : world.account ? 'Not in your best 3 today' : 'Connect a wallet to count runs') : (world.account ? '' : 'Connect a wallet to count runs');
+    const counted = !world.account ? 'Connect a wallet to put your runs on the season board'
+      : !r.counted ? 'This run did not reach the season board. Your loot is safe.'
+      : r.counted.counted ? `+${r.counted.added.toLocaleString()} on the season board`
+      : r.counted.added === undefined ? 'Sign in on the Season tab so your next run counts' : 'Not in your best 3 today';
     const line = r.mode === 'rift'
       ? `${r.boss ? 'I took down The Rugger' : `I cleared ${r.waves} waves`} in the BaseCity Rift: ${r.kills} Glitches, ${r.points.toLocaleString()} pts.`
       : `${r.won ? 'I held my plot through a Night Shift' : 'Glitches broke into my plot'} in BaseCity: ${r.kills} cleared, ${r.points.toLocaleString()} pts.`;
@@ -1001,7 +1018,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   }
 
   function enterSkatePark() {
-    if (!active) return;
+    if (!active || combat.running) return;
     closeInspect();
     streetAudio.drive(0, false);
     keys.clear();
@@ -1015,6 +1032,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
 
   function setMode(next) {
     if (next !== 'walk' && next !== 'car' && next !== 'skate') return;
+    if (combat.inRift && next !== 'walk') return; // no cars in the arena
     if (inSkatePark && next !== 'skate') {
       exitSkatePark(next);
       return;
@@ -1112,6 +1130,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     padsObj.group.visible = true;
     world.setVisible(true);
     combat.setActive(true);
+    checkCityGoal();
     founderAvatar.group.visible = true;
     skatePlaza.setVisible(false);
     city.root.visible = true;
@@ -1397,6 +1416,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   }
 
   function travelTo(tx, tz) {
+    if (combat.running) { toast?.('FINISH THE FIGHT', 'You can travel when the run is over', ''); return; }
     const lim = Math.max(4, city.land) * PITCH + 4;
     const cx = THREE.MathUtils.clamp(tx, -lim, lim);
     const cz = THREE.MathUtils.clamp(tz, -lim, lim);
@@ -1419,6 +1439,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   }
 
   function navigateTo(tx, tz, label = '') {
+    if (combat.inRift) { toast?.('YOU ARE IN THE RIFT', 'Leave it first', ''); return; }
     const lim = Math.max(4, city.land) * PITCH + 4;
     const cx = THREE.MathUtils.clamp(tx, -lim, lim);
     const cz = THREE.MathUtils.clamp(tz, -lim, lim);
@@ -1562,7 +1583,8 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       return;
     }
 
-    const locked = modalOpen();
+    const paused = modalOpen();
+    const locked = paused || combat.dead;
     let f = locked ? 0 : ((keys.has('KeyW') || keys.has('ArrowUp') || touch.f ? 1 : 0)
       - (keys.has('KeyS') || keys.has('ArrowDown') || touch.b ? 1 : 0));
     let r = locked ? 0 : ((keys.has('KeyD') || keys.has('ArrowRight') || touch.r ? 1 : 0)
@@ -1714,7 +1736,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         if (canMoveTo(pos.x, pos.z, pos.x, pos.z + dz)) pos.z += dz;
       }
     }
-    combat.update(dt, t, { locked });
+    combat.update(dt, t, { locked: paused });
 
     const inLot = !combat.inRift && Math.abs(pos.x - Math.round(pos.x / PITCH) * PITCH) < STREET_LOT_HALF
       && Math.abs(pos.z - Math.round(pos.z / PITCH) * PITCH) < STREET_LOT_HALF;

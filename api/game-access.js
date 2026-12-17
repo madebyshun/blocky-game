@@ -1,12 +1,15 @@
-// Game Mode's guest list: a visitor asks with an email (src/game-access.js), the team accepts or declines
-// each request by hand (/approve, src/approve.js), and only then does the game open.
-//   POST { email }          saves a request, answers { status: 'pending', pass }
+// Game Mode's guest list: a visitor signs in with X (src/game-access.js), the team accepts or declines each
+// person by hand (/approve, src/approve.js), and only then does the game open.
+//   POST { token }          a Privy access token from the X sign-in: answers { status, pass, handle }
 //   POST { pass }           answers { status: 'pending' | 'approved' | 'rejected' }
 //   GET                     the team's list (Authorization: Bearer GAME_ADMIN_KEY)
 //   POST { id, decision }   the team's answer, changeable later (same header)
-// A request belongs to the device that made it: `pass` is a random secret only that browser gets, and the
-// list keeps its hash. So typing somebody else's accepted email opens nothing, it asks again.
-// KV: one hash, `<KV_KEY>:game-access`: id (the pass's hash) -> { email, at, status, decidedAt }.
+// Who they are never comes from the browser: the server asks Privy whose token it is. One X account is one
+// request, so an accepted player gets in from any device by signing in again. `pass` is a random secret that lets
+// this browser ask again without signing in; the list keeps its hash.
+// KV: one hash, `<KV_KEY>:game-access`:
+//   x:<X account id>   -> { x: { id, handle, name, avatar }, wallet, at, seenAt, status, decidedAt }
+//   <the pass's hash>  -> { ref: 'x:<X account id>' }, or a request from when the door asked for an email
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { env, kv, KEY_BASE, useKv } from './_store.js';
 
@@ -16,10 +19,36 @@ const MIN_KEY = 24; // a shorter GAME_ADMIN_KEY could be guessed, so it counts a
 const local = { requests: new Map(), hits: new Map() }; // `npm run dev`
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 
-export function cleanEmail(value) {
-  if (typeof value !== 'string') return null;
-  const email = value.trim().toLowerCase();
-  return email.length <= 254 && /^[^\s@<>"'`,;:\\()[\]]{1,64}@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(email) ? email : null;
+// The Privy app: public, it ships in the page's own script.
+const APP_ID = () => (env.VITE_PRIVY_APP_ID || '').trim().replace(/^["']|["']$/g, '') || 'cmws5oar502mx0hl8aheb4yb3';
+const CLIENT_ID = () => (env.VITE_PRIVY_CLIENT_ID || '').trim().replace(/^["']|["']$/g, '');
+
+// Whose sign-in is this? null: nobody's (expired or made up). Throws when Privy can't be asked.
+async function whoIs(token) {
+  if (typeof token !== 'string' || token.length > 4000 || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token)) return null;
+  const res = await fetch('https://auth.privy.io/api/v1/users/me', {
+    headers: { authorization: `Bearer ${token}`, 'privy-app-id': APP_ID(), ...(CLIENT_ID() && { 'privy-client-id': CLIENT_ID() }), origin: 'https://www.basecity.space' },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (res.status === 400 || res.status === 401) return null;
+  if (!res.ok) { console.error(`game-access: Privy answered ${res.status}`); throw new Error('privy'); }
+  const { user } = await res.json();
+  // Privy checked the signature; make sure it is a sign-in to this app and not to another one
+  let claims; try { claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()); } catch { return null; }
+  if (claims.aud !== APP_ID() || !user?.id || claims.sub !== user.id) return null;
+  return user;
+}
+const text = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, n);
+export function xProfile(user) {
+  const accounts = Array.isArray(user?.linked_accounts) ? user.linked_accounts : [];
+  const x = accounts.find((a) => a?.type === 'twitter_oauth');
+  if (!x || !/^\d{1,24}$/.test(String(x.subject))) return null;
+  const avatar = String(x.profile_picture_url || '');
+  const wallet = accounts.find((a) => a?.type === 'wallet' && /^0x[0-9a-fA-F]{40}$/.test(a.address))?.address || '';
+  return {
+    x: { id: String(x.subject), handle: /^\w{1,20}$/.test(x.username || '') ? x.username : '', name: text(x.name, 60), avatar: /^https:\/\/pbs\.twimg\.com\/[\w./-]{1,300}$/.test(avatar) ? avatar : '' },
+    wallet,
+  };
 }
 
 // ---------- storage: Upstash answers an error without a result, which must never read as "fine" ----------
@@ -34,11 +63,11 @@ async function write(id, request) {
   if (typeof await kv('HSET', KEY, id, JSON.stringify(request)) !== 'number') throw new Error('storage');
 }
 async function list() {
-  if (!useKv()) return [...local.requests].map(([id, r]) => ({ id, ...r }));
+  if (!useKv()) return [...local.requests].filter(([, r]) => !r.ref).map(([id, r]) => ({ id, ...r }));
   const flat = await kv('HGETALL', KEY);
   if (!Array.isArray(flat)) throw new Error('storage');
   const out = [];
-  for (let i = 0; i < flat.length; i += 2) out.push({ id: flat[i], ...JSON.parse(flat[i + 1]) });
+  for (let i = 0; i < flat.length; i += 2) { const r = JSON.parse(flat[i + 1]); if (!r.ref) out.push({ id: flat[i], ...r }); }
   return out;
 }
 
@@ -65,7 +94,7 @@ async function team(req, res) {
   const { id, decision } = req.body || {};
   if (typeof id !== 'string' || !['approved', 'rejected'].includes(decision)) return res.status(400).json({ error: 'Send an id and a decision.' });
   const request = await read(id);
-  if (!request) return res.status(404).json({ error: 'No such request.' });
+  if (!request || request.ref) return res.status(404).json({ error: 'No such request.' });
   const next = { ...request, status: decision, decidedAt: new Date().toISOString() };
   await write(id, next);
   return res.status(200).json({ request: { id, ...next } });
@@ -79,14 +108,22 @@ export default async function handler(req, res) {
     if (req.headers?.authorization || req.method === 'GET') return await team(req, res);
     const { pass } = req.body || {};
     if (pass !== undefined) {
-      const request = typeof pass === 'string' && pass.length <= 100 ? await read(sha(pass)) : null;
+      let request = typeof pass === 'string' && pass.length <= 100 ? await read(sha(pass)) : null;
+      if (request?.ref) request = await read(request.ref);
       return request ? res.status(200).json({ status: request.status }) : res.status(404).json({ error: 'No such request.' });
     }
-    const email = cleanEmail(req.body?.email);
-    if (!email) return res.status(400).json({ error: 'Enter a valid email address.' });
+    if (typeof req.body?.token !== 'string') return res.status(400).json({ error: 'Sign in with X to ask for access.' });
     if (!(await allowed(req))) return res.status(429).json({ error: 'Too many tries from this network. Try again in an hour.' });
+    const user = await whoIs(req.body.token);
+    if (!user) return res.status(401).json({ error: 'Your X sign-in ran out. Sign in again.' });
+    const profile = xProfile(user);
+    if (!profile) return res.status(403).json({ error: 'Sign in with an X account to ask for access.' });
+    const id = `x:${profile.x.id}`, now = new Date().toISOString(), known = await read(id);
+    // the answer stays with the account: signing in again refreshes the profile and changes nothing else
+    const request = { at: now, status: 'pending', ...known, ...profile, wallet: profile.wallet || known?.wallet || '', seenAt: now };
+    await write(id, request);
     const secret = randomBytes(32).toString('base64url');
-    await write(sha(secret), { email, at: new Date().toISOString(), status: 'pending' });
-    return res.status(200).json({ status: 'pending', pass: secret });
+    await write(sha(secret), { ref: id });
+    return res.status(200).json({ status: request.status, pass: secret, handle: profile.x.handle });
   } catch { return res.status(503).json({ error: 'Something went wrong on our side. Try again in a minute.' }); }
 }

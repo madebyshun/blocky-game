@@ -77,7 +77,7 @@ export const FAB_RECIPES = [
   { id: 'arc', name: 'Arc Staff', desc: 'Lightning that jumps between Glitches. Costs Energy.', levels: [{ si: 40, chips: 30, cores: 3 }, { si: 80, chips: 60, cores: 6 }, { si: 160, chips: 110, cores: 12 }], sprite: 'arc-staff' },
   { id: 'armor', name: 'Plate Armor', desc: '+25 max HP each level.', levels: [{ si: 25, chips: 10, cores: 0 }, { si: 60, chips: 25, cores: 3 }, { si: 120, chips: 50, cores: 8 }], sprite: 'armor' },
 ];
-export const WEAPON_DMG = { pickaxe: [14, 20, 28], blaster: [10, 14, 19], arc: [24, 32, 44] };
+export const WEAPON_DMG = { pickaxe: [14, 20, 28], blaster: [8, 12, 17], arc: [24, 32, 44] };
 
 export { itemSprite, itemIcon };
 
@@ -288,7 +288,7 @@ function makeBillboardLabel(text) {
   return tex;
 }
 
-export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenTier, getMemeItem, getCustomAvatar, onEquipMemeItem, onOpenAction, onTravelTo, onTeleportTo, onOpenLocker, onStateChange, getCombatBlock, onMined, onHeal }) {
+export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenTier, getMemeItem, getCustomAvatar, onEquipMemeItem, onOpenAction, onTravelTo, onTeleportTo, onOpenLocker, onStateChange, getCombatBlock, getRunning, onMined, onHeal }) {
   // the whole city cleared its daily Glitch goal: everyone's mining and loot is up for the rest of the day
   let cityDefended = false;
   const cityBonus = () => (cityDefended ? 1.25 : 1);
@@ -1497,6 +1497,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
   plotWrap.addEventListener('click', (e) => { if (e.target === plotWrap) { plotBack = null; plotWrap.hidden = true; } });
 
   function openPlotStudio(onBack = null) {
+    if (getRunning?.()) { toast?.('FINISH THE FIGHT', 'You can build when the shift is over', ''); return; }
     plotBack = typeof onBack === 'function' ? onBack : null;
     plotWrap.querySelector('#gmp-back').hidden = !plotBack;
     plotWrap.hidden = false;
@@ -2066,6 +2067,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     },
     get account() { return getWallet().account || ''; },
     getCombatProfile, setWeapon, spendSilicon, spendEnergy, grantLoot, recordKills, recordRun, recordDeath,
+    grantEnergy(n) { rechargeEnergy(); state.energy = Math.min(state.maxEnergy, state.energy + n); },
     getPlotStructures, breakStructures, setCityDefended, craftFab,
     get plotClaimed() { return state.plot.claimed; },
     get stats() { return { ...state.stats }; },

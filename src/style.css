@@ -1540,7 +1540,10 @@ body.skate-park .gm-inspect { display: none !important; }
   border-radius: 5px; padding: 8px; margin: 4px 0; display: block; width: 100%;
 }
 
-/* Game Mode's door: the email form (src/game-access.js) */
+/* Game Mode's door: sign in with X (src/game-access.js) */
+.game-access .ga-x { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.game-access .ga-msg:empty { display: none; }
+.game-access .ga-who { font-weight: 700; color: #f5f7fb; }
 body > dialog.game-access { visibility: visible !important; width: min(380px, calc(100vw - 32px)); padding: 24px; border: 1px solid #262b36; border-radius: 14px; background: #12151c; color: #f5f7fb; font-family: Inter, system-ui, sans-serif; }
 .game-access::backdrop { background: rgba(5, 7, 11, 0.62); }
 .game-access form, .game-access .ga-wait { display: flex; flex-direction: column; gap: 10px; }
@@ -1692,6 +1695,15 @@ body > dialog.game-access { visibility: visible !important; width: min(380px, ca
   .cb-run { top: 54px; bottom: auto; right: var(--gap); }
   .play-hud .play-prompt { bottom: var(--high); }
   .play-hud .gm-speed { bottom: var(--high); }
+}
+
+/* in the Rift there is only the fight: the city's map, missions and travel buttons step out */
+body.in-rift :is(.play-minimap, .gm-qtracker, .play-dock, .gm-emotes, .play-cta-btn, .play-vmodes, .play-prompt, #play-guide-btn, #play-char-btn) { display: none !important; }
+@media (max-width: 900px), (pointer: coarse) {
+  body.in-rift .cb-pad { bottom: calc(var(--low) + 24px); }
+  body.in-rift .play-pad { bottom: calc(var(--low) + 24px); }
+  body.in-rift .cb-bar { bottom: calc(var(--low) + 150px); }
+  body.in-rift .cb-run { top: calc(max(12px, env(safe-area-inset-top)) + 84px); bottom: auto; }
 }
 
 /* Chip Fab rows, broken plot structures */

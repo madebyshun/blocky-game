@@ -25,9 +25,10 @@ const TYPES = {
 };
 const WEAPONS = {
   pickaxe: { label: 'Pickaxe', cd: 0.42, range: 2.5, arc: 1.15 },
-  blaster: { label: 'Blaster', cd: 0.26, range: 16, ammo: 1 },
-  arc: { label: 'Arc Staff', cd: 0.85, range: 12, energy: 6, chain: 3 },
+  blaster: { label: 'Blaster', cd: 0.3, range: 16, ammo: 1 },
+  arc: { label: 'Arc Staff', cd: 0.85, range: 12, energy: 5, chain: 3 },
 };
+const KILL_ENERGY = 4; // fighting keeps the Arc Staff and the dash going
 const DASH = { energy: 12, time: 0.17, speed: 26, iframes: 0.32, cd: 0.6 };
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -85,16 +86,22 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
   // ---------- the Rift arena: a platform floating in a purple void, drawn only while you're in it ----------
   const arena = new THREE.Group();
   arena.visible = false;
+  const pillars = [];
   {
-    const floor = new THREE.Mesh(new THREE.CylinderGeometry(ARENA_R + 1, ARENA_R - 1, 1.2, 6), new THREE.MeshLambertMaterial({ color: 0x1e1b4b }));
+    const floor = new THREE.Mesh(new THREE.CylinderGeometry(ARENA_R + 1, ARENA_R - 1, 1.2, 48), new THREE.MeshLambertMaterial({ color: 0x4c3fa8, emissive: 0x1a1450 }));
     floor.position.y = -0.6; floor.receiveShadow = true; arena.add(floor);
-    const grid = new THREE.Mesh(new THREE.RingGeometry(ARENA_R - 0.4, ARENA_R + 0.6, 6), new THREE.MeshBasicMaterial({ color: 0xc026d3, side: THREE.DoubleSide }));
+    const grid = new THREE.Mesh(new THREE.RingGeometry(ARENA_R - 0.1, ARENA_R + 0.5, 48), new THREE.MeshBasicMaterial({ color: 0xc026d3, side: THREE.DoubleSide }));
     grid.rotation.x = -Math.PI / 2; grid.position.y = 0.02; arena.add(grid);
+    for (const r of [4, 8, 12]) { // rings on the floor: you can read distance at a glance
+      const line = new THREE.Mesh(new THREE.RingGeometry(r - 0.06, r + 0.06, 48), new THREE.MeshBasicMaterial({ color: 0x8b7ff0, transparent: true, opacity: 0.5, side: THREE.DoubleSide }));
+      line.rotation.x = -Math.PI / 2; line.position.y = 0.015; arena.add(line);
+    }
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
-      const pillar = box(1.2, 5 + (i % 2) * 2, 1.2, 0x312e81, 0x2e1065);
+      const pillar = box(1.2, 5 + (i % 2) * 2, 1.2, 0x5b4fc7, 0x2e1065);
       pillar.position.set(Math.cos(a) * (ARENA_R + 0.2), 2.5, Math.sin(a) * (ARENA_R + 0.2)); arena.add(pillar);
       const crystal = box(0.7, 0.7, 0.7, 0xf0abfc, 0xa21caf); crystal.position.set(pillar.position.x, 6 + (i % 2) * 2, pillar.position.z); crystal.rotation.set(0.6, a, 0.6); arena.add(crystal);
+      pillars.push(pillar, crystal);
     }
     for (let i = 0; i < 40; i++) { // floating debris
       const d = box(rnd(0.4, 1.6), rnd(0.4, 1.6), rnd(0.4, 1.6), i % 3 ? 0x312e81 : 0x86198f, 0x1e0533);
@@ -103,7 +110,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     }
     const sky = new THREE.Mesh(new THREE.SphereGeometry(160, 24, 12), new THREE.MeshBasicMaterial({ color: 0x14052e, side: THREE.BackSide, fog: false }));
     arena.add(sky);
-    arena.add(new THREE.HemisphereLight(0xe9d5ff, 0x1e1b4b, 1.1));
+    arena.add(new THREE.HemisphereLight(0xf3e8ff, 0x4338ca, 2));
     scene.add(arena);
   }
 
@@ -131,6 +138,11 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     city.root.add(beacon);
   }
   function animateLandmarks(t) {
+    if (run?.mode === 'rift') { // a pillar between the camera and you steps aside
+      const { pos } = getPlayer();
+      const reach = Math.hypot(cam.position.x - pos.x, cam.position.z - pos.z) + 3;
+      for (const m of pillars) m.visible = Math.hypot(cam.position.x - m.position.x, cam.position.z - m.position.z) > reach;
+    }
     portal.visible = !run || run.mode !== 'rift';
     portal.rotation.y = Math.sin(t * 0.4) * 0.25;
     portal.userData.glow.scale.setScalar(0.85 + Math.sin(t * 3) * 0.15);
@@ -215,9 +227,12 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     n.el.className = `cb-num ${kind}`; n.el.textContent = text;
     n.pos = new THREE.Vector3(x, y, z); n.t = 0.9; n.vy = 1.6;
   }
+  const shardGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+  const shardMats = new Map();
   function burst(x, y, z, color, n = 8, root = rootFor()) {
-    for (let i = 0; i < n; i++) {
-      const m = box(0.18, 0.18, 0.18, color, color);
+    if (!shardMats.has(color)) shardMats.set(color, new THREE.MeshBasicMaterial({ color }));
+    for (let i = 0; i < n && bursts.length < 120; i++) {
+      const m = new THREE.Mesh(shardGeo, shardMats.get(color));
       m.position.set(x, y, z); root.add(m);
       bursts.push({ m, v: new THREE.Vector3(rnd(-4, 4), rnd(2, 6), rnd(-4, 4)), t: 0.6 });
     }
@@ -229,7 +244,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     const v = makeGlitch(type);
     v.group.position.set(x, 0, z);
     rootFor().add(v.group);
-    const scale = run?.mode === 'rift' ? 1 + (run.wave - 1) * 0.12 : 1;
+    const scale = run ? 1 + (run.wave - 1) * (run.mode === 'rift' ? 0.12 : 0.15) : 1;
     const e = { type, T, ...v, hp: Math.round(T.hp * scale), max: Math.round(T.hp * scale), atkT: 0, cdT: rnd(0.3, 1), hitT: 0, spawnT: 0.5, aggro: Boolean(run), ...extra };
     v.group.scale.setScalar(0.01);
     burst(x, 0.6, z, 0xf0abfc, 6);
@@ -265,13 +280,19 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     const mult = prof.lootMult * (run?.mode === 'rift' ? 1.3 : 1);
     const loot = { silicon: irnd(s0, s1) * mult, chips: irnd(c0, c1) * mult, cores: e.T.boss ? 3 : Math.random() < coreP ? 1 : 0, xp: e.T.xp };
     world.grantLoot(loot);
+    world.grantEnergy(KILL_ENERGY);
     world.recordKills(1, { boss: Boolean(e.T.boss) });
     pop(p.x, 1.6, p.z, `+${Math.round(loot.silicon)} Si${loot.chips ? ` +${Math.round(loot.chips)} Chips` : ''}`, 'loot');
     if (loot.cores) { pop(p.x, 2.4, p.z, `+${loot.cores} CORE`, 'core'); fx.loot?.(); }
     if (run) { run.kills++; if (e.T.boss) run.boss = true; }
     else { quarryKills++; killBatch++; }
     removeEnemy(e);
-    if (e.T.boss) bossBar.hidden = true;
+    if (e.T.boss) { // the rest go down with it: nobody dies to a leftover bug after beating the boss
+      for (const o of enemies) burst(o.group.position.x, 0.6, o.group.position.z, o.T.color, 6);
+      clearEnemies();
+      if (run) run.queue = [];
+      bossBar.hidden = true;
+    }
   }
 
   // ---------- the player ----------
@@ -455,7 +476,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     if (run) return;
     beginRun('rift');
     arena.visible = true;
-    hooks.onEnterRift?.(arena, new THREE.Vector3(0, 0, ARENA_R - 4));
+    hooks.onEnterRift?.(arena, new THREE.Vector3(0, 0, 6));
     attachFx();
     say('THE RIFT', '6 waves, then The Rugger. Dying ends the run.', 3);
     fx.warn?.();
@@ -482,7 +503,8 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
 
   function runDirector(dt) {
     const m = MODES[run.mode];
-    runBox.innerHTML = `<b>${m.label.toUpperCase()}</b><span>Wave ${Math.max(1, run.wave)} / ${m.waves}</span><span>${run.kills} cleared</span>${run.mode === 'rift' ? '<button type="button" data-leave>Leave</button>' : '<button type="button" data-leave>Give up</button>'}`;
+    const box2 = `<b>${m.label.toUpperCase()}</b><span>Wave ${Math.max(1, run.wave)} / ${m.waves}</span><span>${run.kills} cleared</span>${run.mode === 'rift' ? '<button type="button" data-leave>Leave</button>' : '<button type="button" data-leave>Give up</button>'}`;
+    if (run.boxHtml !== box2) { run.boxHtml = box2; runBox.innerHTML = box2; } // redrawing every frame would eat the click on the button
     if (run.between) {
       run.waveT -= dt;
       if (run.waveT <= 0) {
@@ -544,7 +566,8 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     if (!run) return;
     const r = run;
     run = null;
-    const waves = won ? MODES[r.mode].waves : Math.max(0, r.wave - 1);
+    const waves = r.between ? r.wave : Math.max(0, r.wave - 1); // a cleared wave counts, also when you leave right after it
+    won = won || waves >= MODES[r.mode].waves;
     const durationMs = performance.now() - r.startedAt;
     const local = scoreRun({ mode: r.mode, kills: r.kills, waves, boss: r.boss, durationMs });
     const points = local.ok ? local.points : 0;
@@ -557,15 +580,16 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     }
     if (r.mode === 'rift' && won) world.grantLoot({ silicon: 40, chips: 30, cores: 1, xp: 220 });
     world.recordRun({ mode: r.mode, waves, won, points });
-    let counted = null;
-    if (r.runId) counted = await season?.finish(r.runId, { kills: r.kills, waves, boss: r.boss }).catch(() => null);
-    const summary = { mode: r.mode, won, waves, kills: r.kills, boss: r.boss, points, broken: r.broken.size, counted };
+    // back in the city at once; the server's answer can take its time
     if (r.mode === 'rift') {
       arena.visible = false;
       hooks.onExitRift?.();
     }
+    attachFx();
     dead = false; hp = maxHp; syncHud();
-    hooks.onRunEnd?.(summary);
+    let counted = null;
+    if (r.runId) counted = await Promise.race([season?.finish(r.runId, { kills: r.kills, waves, boss: r.boss }).catch(() => null), new Promise((ok) => { setTimeout(() => ok(null), 5000); })]);
+    if (active) hooks.onRunEnd?.({ mode: r.mode, won, waves, kills: r.kills, boss: r.boss, points, broken: r.broken.size, counted });
   }
 
   runBox.addEventListener('click', (e) => { if (e.target.closest('[data-leave]') && run) endRun(false); });
@@ -600,6 +624,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     const edt = frozen ? 0 : dt;
     const camQ = cam.quaternion;
     for (const e of [...enemies]) {
+      if (!enemies.includes(e)) continue; // the run ended, or the boss fell, while this loop was going
       const g = e.group, p = g.position;
       if (e.spawnT > 0) { e.spawnT -= dt; g.scale.setScalar(Math.min(1, 1 - e.spawnT / 0.5 + 0.01)); continue; }
       g.scale.setScalar(1);
@@ -630,8 +655,8 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
       e.cdT -= edt;
       if (e.atkT > 0) {
         e.atkT -= edt;
-        e.body.scale.setScalar(1 + (1 - e.atkT / e.T.windup) * 0.25);
-        if (e.T.boss && e.slam) { slamRing.position.set(p.x, 0.05, p.z); slamRing.scale.setScalar(4.2 * (1 - e.atkT / e.T.windup) + 0.3); }
+        e.body.scale.setScalar(1 + (1 - Math.min(1, e.atkT / e.T.windup)) * 0.25);
+        if (e.T.boss && e.slam) { slamRing.position.set(p.x, 0.05, p.z); slamRing.scale.setScalar(4.1 * (1 - Math.max(0, e.atkT)) + 0.3); }
         if (e.atkT <= 0) {
           e.body.scale.setScalar(1); e.cdT = e.T.cd;
           if (e.T.boss && e.slam) { slamRing.visible = false; trauma = Math.min(1, trauma + 0.6); burst(p.x, 0.3, p.z, 0xff1744, 16); if (dP < 4.4) hurtPlayer(26, e); e.slam = false; }
@@ -651,7 +676,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
         continue;
       }
       if (d > reach) {
-        const sp = e.T.speed * (run?.mode === 'rift' ? 1 + run.wave * 0.04 : 1);
+        const sp = e.T.speed * (run?.mode === 'rift' ? 1 + run.wave * 0.06 : 1);
         p.x += (dx / d) * sp * edt; p.z += (dz / d) * sp * edt;
         if (run?.mode === 'rift') { const r = Math.hypot(p.x, p.z); if (r > ARENA_R - 0.5) { p.x *= (ARENA_R - 0.5) / r; p.z *= (ARENA_R - 0.5) / r; } }
       } else if (e.cdT <= 0) {
@@ -669,6 +694,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     if (bossBar && !bossBar.hidden) { const b = enemies.find((x) => x.T.boss); if (b) bossBar.querySelector('i').style.width = `${(b.hp / b.max) * 100}%`; }
 
     for (const s of [...shots]) {
+      if (!shots.includes(s)) continue;
       s.t -= dt;
       s.m.position.addScaledVector(s.v, dt);
       let gone = s.t <= 0;
@@ -687,7 +713,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
 
     for (const b of [...bursts]) {
       b.t -= dt; b.v.y -= 14 * dt; b.m.position.addScaledVector(b.v, dt); b.m.scale.setScalar(Math.max(0.01, b.t / 0.6));
-      if (b.t <= 0) { b.m.parent?.remove(b.m); b.m.geometry.dispose(); b.m.material.dispose(); bursts.splice(bursts.indexOf(b), 1); }
+      if (b.t <= 0) { b.m.parent?.remove(b.m); bursts.splice(bursts.indexOf(b), 1); }
     }
 
     const w = innerWidth, h = innerHeight;

@@ -20,7 +20,7 @@ export const MODES = {
 
 // What a wave sends at you: [rug bugs, fud wisps, gas golems]. The boss wave adds The Rugger.
 export function waveMix(mode, wave) {
-  if (mode === 'night') return [2 + wave, wave >= 2 ? wave - 1 : 0, wave >= 4 ? 1 : 0];
+  if (mode === 'night') return [2 + wave, wave >= 2 ? wave - 1 : 0, wave >= 3 ? wave - 2 : 0];
   if (wave >= MODES.rift.bossWave) return [3, 2, 0];
   return [3 + wave, wave >= 2 ? wave : 0, wave >= 3 ? wave - 2 : 0];
 }

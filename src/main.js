@@ -1090,7 +1090,7 @@ const play = createPlayMode({
   },
   onExit: () => { renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); resize(); },
 });
-// Game Mode opens with an email (src/game-access.js), asked once per device, whichever way in is used.
+// Game Mode opens with an X sign-in the team accepts (src/game-access.js), whichever way in is used.
 // A local dev server skips it; ?gate shows it there too.
 {
   const enter = play.enter;
