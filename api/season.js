@@ -133,7 +133,8 @@ export default async function handler(req, res) {
         const info = await playerOf(run.addr, run.name);
         // an X player shows as their @handle, which nobody else can claim; a wallet player picks a name
         const name = run.addr.startsWith('x:') ? run.name || info.name : cleanName(b.name) || info.name;
-        if (name !== info.name) await S.hset(`${K}:players`, run.addr, JSON.stringify({ ...info, name }));
+        // save the name the first time too: the board reads names from this list, not from the run
+        if (name !== info.name || !(await S.hget(`${K}:players`, run.addr))) await S.hset(`${K}:players`, run.addr, JSON.stringify({ ...info, name }));
         const dayKey = `${K}:day:${utcDay()}:${run.addr}`;
         const scores = parse(await S.get(dayKey), []);
         const before = dayTotal(scores);

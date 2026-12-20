@@ -87,6 +87,13 @@ let xv = await call('GET', { pass: xPass });
 assert.equal(xv.signedIn, true); assert.equal(xv.me.name, '@neo_base', 'an X player shows as their handle, whatever name the game sends');
 assert.equal(xv.me.crew, 'XCREW'); assert.ok(xv.me.points > 0);
 assert.ok(xv.players.some((p) => p.name === '@neo_base' && p.you));
+// a first-time X player with no crew is on the public board by handle too
+const p2 = 'q'.repeat(43);
+await _testAdd('x:44', { x: { id: '44', handle: 'fresh_one', name: 'Fresh' }, status: 'approved' }, p2);
+r = await call('POST', { body: { action: 'start', mode: 'rift' }, pass: p2, ip: '7.7.7.7' });
+clock += 2 * 60e3;
+await call('POST', { body: { action: 'finish', runId: r.runId, kills: 4, waves: 1, name: 'Builder' }, pass: p2, ip: '7.7.7.7' });
+assert.ok((await call('GET', {})).players.some((p) => p.name === '@fresh_one'), 'the public board shows the handle, not Builder');
 assert.equal((await call('GET', { pass: waitPass })).signedIn, false);
 assert.equal((await call('GET', { pass: 'made-up-pass-made-up-pass' })).me, null);
 
