@@ -244,7 +244,8 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     const v = makeGlitch(type);
     v.group.position.set(x, 0, z);
     rootFor().add(v.group);
-    const scale = run ? 1 + (run.wave - 1) * (run.mode === 'rift' ? 0.12 : 0.15) : 1;
+    // later waves bring tougher Glitches; The Rugger's health is set on its own (TYPES.boss), not scaled again on top
+    const scale = run && !T.boss ? 1 + (run.wave - 1) * (run.mode === 'rift' ? 0.12 : 0.15) : 1;
     // the first Rift waves hit softer, so a new player with a level 1 pickaxe learns the fight before it turns hard
     const soft = run?.mode === 'rift' ? [0.55, 0.7, 0.85][run.wave - 1] ?? 1 : 1;
     const e = { type, T, ...v, dmg: Math.max(1, Math.round(T.dmg * soft)), hp: Math.round(T.hp * scale), max: Math.round(T.hp * scale), atkT: 0, cdT: rnd(0.3, 1), hitT: 0, spawnT: 0.5, aggro: Boolean(run), ...extra };
@@ -567,7 +568,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     toast?.('STRUCTURE DOWN', s ? s.id.replace('-', ' ').toUpperCase() : 'A structure broke', 'Repair it after the shift');
   }
 
-  async function endRun(won) {
+  async function endRun(won, { left = false } = {}) {
     if (!run) return;
     const r = run;
     run = null;
@@ -594,10 +595,10 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     dead = false; hp = maxHp; syncHud();
     let counted = null;
     if (r.runId) counted = await Promise.race([season?.finish(r.runId, { kills: r.kills, waves, boss: r.boss }).catch(() => null), new Promise((ok) => { setTimeout(() => ok(null), 5000); })]);
-    if (active) hooks.onRunEnd?.({ mode: r.mode, won, waves, kills: r.kills, boss: r.boss, points, broken: r.broken.size, counted });
+    if (active) hooks.onRunEnd?.({ mode: r.mode, won, left: left && !won, waves, kills: r.kills, boss: r.boss, points, broken: r.broken.size, counted });
   }
 
-  runBox.addEventListener('click', (e) => { if (e.target.closest('[data-leave]') && run) endRun(false); });
+  runBox.addEventListener('click', (e) => { if (e.target.closest('[data-leave]') && run) endRun(false, { left: true }); });
 
   // ---------- the frame ----------
   function update(dt, t, { locked = false } = {}) {

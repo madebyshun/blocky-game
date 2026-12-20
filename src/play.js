@@ -3,7 +3,7 @@ import { DEFAULT_BUILDER_APPEARANCE } from './default-builder.js';
 import { createStreetAudio } from './street-audio.js';
 import { createCombat } from './combat.js';
 import { createSeasonClient } from './season-client.js';
-import { gamePass } from './game-access.js';
+import { gamePass, gameHandle } from './game-access.js';
 // BaseCity Game Mode (GTA / Minecraft-inspired third-person voxel explorer):
 // - Over-the-shoulder smooth camera with dynamic sprint/drive FOV
 // - Walk & tuned Drive modes (Boat removed due to small river network)
@@ -271,7 +271,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     trackerEl.classList.toggle('first-shift-active', Boolean(nextStop));
     trackerEl.innerHTML = `
       ${nextStop ? `<div class="first-shift">
-        <span>FIRST SHIFT · ${firstShiftStops.indexOf(nextStop) + 1}/3</span>
+        <span>FIRST SHIFT · ${firstShiftStops.indexOf(nextStop) + 1}/${firstShiftStops.length}</span>
         <strong>${nextStop.title}</strong>
         <p>${nextStop.hint}</p>
         <button type="button" class="btn primary" data-shift-go="${nextStop.id}">Set GPS</button>
@@ -552,32 +552,37 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
           ${itemSprite('silicon', 36)}
           <div>
             <b>1. Mine &amp; Craft</b>
-            <span>Walk (WASD) or Drive (V) to the River Silicon Quarry, press <b>E</b> to mine Silicon, then follow GPS to the Chip Fab.</span>
+            <span>Walk (WASD) or Drive (V) to the River Silicon Quarry and press <b>E</b> to mine Silicon. Then follow GPS to the Chip Fab (<b>U</b>) to make Chips, weapons, armor and Patch Kits.</span>
           </div>
         </div>
         <div class="gmw-step">
           ${itemSprite('poi-plot', 36)}
           <div>
-            <b>2. Claim &amp; Build Plot</b>
-            <span>Press <b>P</b> to claim your 3x3 Personal Plot, place buffed buildings, and upgrade them from Lv.1 to Lv.3.</span>
+            <b>2. Build &amp; Defend Your Plot</b>
+            <span>Press <b>P</b> to claim your 3x3 plot. Chip Turrets shoot Glitches, Block Walls slow them down. At the Defense Beacon, start a <b>Night Shift</b> and hold 5 waves.</span>
           </div>
         </div>
         <div class="gmw-step">
-          ${itemSprite('coin-usdc', 36)}
+          ${itemSprite('arc-staff', 36)}
           <div>
-            <b>3. Explore Basecity</b>
-            <span>Open the map with <b>M</b> to find landmarks. Press <b>3</b> to take a photo of your build.</span>
+            <b>3. Fight in the Rift</b>
+            <span>The purple Rift in the west sends 6 waves of Glitches, ending with The Rugger. Dodge its red ring, heal with <b>H</b>. Every run scores points on the season board.</span>
           </div>
         </div>
       </div>
       <div class="gmw-keys">
         <span><b>WASD</b> Move</span>
+        <span><b>Shift</b> Sprint</span>
         <span><b>V</b> Drive</span>
         <span><b>E</b> Interact</span>
-        <span><b>C</b> Character</span>
-        <span><b>U</b> Profile</span>
+        <span><b>F</b> Attack</span>
+        <span><b>Q</b> Dash</span>
+        <span><b>R</b> Swap weapon</span>
+        <span><b>H</b> Patch Kit</span>
+        <span><b>U</b> Craft</span>
         <span><b>P</b> Plot</span>
         <span><b>M</b> Map</span>
+        <span><b>T</b> Tasks</span>
       </div>
       <div class="gmw-acts" id="gm-wel-acts"></div>
     </div>`;
@@ -909,15 +914,16 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   runCard.hidden = true;
   document.body.appendChild(runCard);
   function showRunCard(r) {
-    const title = r.mode === 'rift' ? (r.boss ? 'THE RUGGER IS DOWN' : r.won ? 'RIFT CLEARED' : 'RUGGED IN THE RIFT') : (r.won ? 'PLOT HELD' : 'THE PLOT FELL');
-    const name = playerCharacter?.name || customAvatar.name || 'A builder';
+    const title = r.mode === 'rift' ? (r.boss ? 'THE RUGGER IS DOWN' : r.won ? 'RIFT CLEARED' : r.left ? 'LEFT THE RIFT' : 'RUGGED IN THE RIFT') : (r.won ? 'PLOT HELD' : r.left ? 'SHIFT CALLED OFF' : 'THE PLOT FELL');
+    // the board shows an X player by handle, so the card does too
+    const name = gameHandle() ? `@${gameHandle()}` : playerCharacter?.name || customAvatar.name || 'A builder';
     const counted = !season.signedIn ? 'Sign in with X to put your runs on the season board'
       : !r.counted ? 'This run did not reach the season board. Your loot is safe.'
       : r.counted.counted ? `+${r.counted.added.toLocaleString()} on the season board`
       : r.counted.added === undefined ? 'Sign in on the Season tab so your next run counts' : 'Not in your best 3 today';
     const line = r.mode === 'rift'
       ? `${r.boss ? 'I took down The Rugger' : `I cleared ${r.waves} waves`} in the BaseCity Rift: ${r.kills} Glitches, ${r.points.toLocaleString()} pts.`
-      : `${r.won ? 'I held my plot through a Night Shift' : 'Glitches broke into my plot'} in BaseCity: ${r.kills} cleared, ${r.points.toLocaleString()} pts.`;
+      : `${r.won ? 'I held my plot through a Night Shift' : r.left ? 'I fought a Night Shift on my plot' : 'Glitches broke into my plot'} in BaseCity: ${r.kills} cleared, ${r.points.toLocaleString()} pts.`;
     const share = `https://x.com/intent/post?text=${encodeURIComponent(`${line}${myCrew ? ` [${myCrew}]` : ''} Come defend the city on Base 🟦`)}&url=${encodeURIComponent('https://www.basecity.space')}`;
     runCard.innerHTML = `
       <div class="td rc-card" role="dialog" aria-modal="true" aria-label="Run result">
@@ -1412,6 +1418,8 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
 
     g.font = `700 ${large ? 11 : 8.5}px Inter, system-ui, sans-serif`;
     g.textAlign = 'center';
+    const taken = []; // label boxes already drawn: neighbours (My Plot and the beacon share a lot) mustn't print on top of each other
+    const fs = large ? 11 : 8.5;
     for (const poi of ALL_POIS) {
       const [mx, my] = worldToMap(poi.lot[0] * PITCH, poi.lot[1] * PITCH, W);
       const isHover = large && hoverPoiId === poi.id;
@@ -1424,7 +1432,15 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       g.fillStyle = poi.color;
       g.fillRect(mx - r, my - r, r * 2, r * 2);
       g.fillStyle = isHover ? '#ffc83d' : '#f5f7fb';
-      const dy = large ? (poi.dy > 0 ? 16 : -9) : (poi.dy ?? -6);
+      const dy0 = large ? (poi.dy > 0 ? 16 : -9) : (poi.dy ?? -6);
+      const tw = g.measureText(poi.label).width;
+      const step = fs + 2, other = dy0 > 0 ? (large ? -9 : -6) : (large ? 16 : 9); // above or below the pin, then further out
+      const out = (d, n) => d + Math.sign(d) * n * step; // n rows further from the pin
+      const tries = [dy0, other, out(dy0, 1), out(other, 1), out(dy0, 2), out(other, 2)];
+      const box = (d) => ({ x0: mx - tw / 2 - 1, x1: mx + tw / 2 + 1, y0: my + d - fs, y1: my + d + 1 });
+      const hit = (b) => taken.some((t) => b.x0 < t.x1 && b.x1 > t.x0 && b.y0 < t.y1 && b.y1 > t.y0);
+      const dy = tries.find((d) => !hit(box(d))) ?? dy0;
+      taken.push(box(dy));
       g.fillText(poi.label, mx, my + dy);
     }
 
