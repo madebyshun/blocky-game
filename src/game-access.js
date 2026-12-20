@@ -11,6 +11,8 @@ let asking = null;
 
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || memory; } catch { return memory; } };
 const save = (v) => { memory = v; try { if (v) localStorage.setItem(KEY, JSON.stringify(v)); else localStorage.removeItem(KEY); } catch { /* this visit only */ } };
+// this browser's pass, once it was accepted: the season board counts runs for that X account with it
+export const gamePass = () => { const m = load(); return m?.ok && m.pass ? m.pass : ''; };
 const post = (body) => fetch('/api/game-access', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) });
 
 // 'approved' | 'pending' | 'rejected' | 'none' (no request from this browser) | 'offline' (couldn't ask)

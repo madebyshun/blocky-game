@@ -245,7 +245,9 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     v.group.position.set(x, 0, z);
     rootFor().add(v.group);
     const scale = run ? 1 + (run.wave - 1) * (run.mode === 'rift' ? 0.12 : 0.15) : 1;
-    const e = { type, T, ...v, hp: Math.round(T.hp * scale), max: Math.round(T.hp * scale), atkT: 0, cdT: rnd(0.3, 1), hitT: 0, spawnT: 0.5, aggro: Boolean(run), ...extra };
+    // the first Rift waves hit softer, so a new player with a level 1 pickaxe learns the fight before it turns hard
+    const soft = run?.mode === 'rift' ? [0.55, 0.7, 0.85][run.wave - 1] ?? 1 : 1;
+    const e = { type, T, ...v, dmg: Math.max(1, Math.round(T.dmg * soft)), hp: Math.round(T.hp * scale), max: Math.round(T.hp * scale), atkT: 0, cdT: rnd(0.3, 1), hitT: 0, spawnT: 0.5, aggro: Boolean(run), ...extra };
     v.group.scale.setScalar(0.01);
     burst(x, 0.6, z, 0xf0abfc, 6);
     enemies.push(e);
@@ -519,12 +521,15 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
       const [x, z] = type === 'boss' ? [0, -ARENA_R + 5] : spawnPoint();
       const e = spawn(type, x, z, { aggro: true });
       if (type === 'boss') { e.summoned = 0; bossBar.hidden = false; }
-      run.spawnT = type === 'boss' ? 2.5 : run.mode === 'night' ? 0.9 : 0.6;
+      run.spawnT = type === 'boss' ? 2.5 : run.mode === 'night' ? 0.9 : run.wave <= 2 ? 1.3 : 0.6; // early waves trickle in
     }
     if (!run.queue.length && !enemies.length) {
       run.between = true; run.waveT = 4;
-      const left = run.mode === 'night' ? m.waves - run.wave : m.waves - run.wave;
-      if (left > 0) say(`WAVE ${run.wave} CLEAR`, `${left} to go`, 2);
+      const left = m.waves - run.wave;
+      // a breather between waves: health doesn't come back on its own during a run
+      const healed = left > 0 && !dead ? Math.round(Math.min(maxHp - hp, maxHp * 0.3)) : 0;
+      if (healed > 0) heal(healed);
+      if (left > 0) say(`WAVE ${run.wave} CLEAR`, `${left} to go${healed > 0 ? ` · +${healed} HP` : ''}`, 2);
     }
     if (run.mode === 'night') nightDefense(dt);
   }
@@ -664,10 +669,10 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
             const dir = new THREE.Vector3(dx, 0, dz).normalize();
             const m = box(0.35, 0.35, 0.35, 0xe879f9, 0xa21caf);
             m.position.set(p.x, 1.2 + (e.T.fly || 0) * 0.5, p.z); rootFor().add(m);
-            shots.push({ m, v: dir.multiplyScalar(goal === 'player' ? 7.5 : 9), t: 2.4, dmg: e.T.dmg, goal });
-          } else if (goal === 'player') { if (dP < e.T.reach * 1.25) hurtPlayer(e.T.dmg, e); }
+            shots.push({ m, v: dir.multiplyScalar(goal === 'player' ? 7.5 : 9), t: 2.4, dmg: e.dmg, goal });
+          } else if (goal === 'player') { if (dP < e.T.reach * 1.25) hurtPlayer(e.dmg, e); }
           else if (Math.hypot(goal.x - p.x, goal.z - p.z) < reach + 0.6) {
-            const left = (run.sHp.get(goal.slot) || 0) - e.T.dmg;
+            const left = (run.sHp.get(goal.slot) || 0) - e.dmg;
             run.sHp.set(goal.slot, left);
             burst(goal.x, 1, goal.z, 0x94a3b8, 3, city.root);
             if (left <= 0) breakStructure(goal.slot);

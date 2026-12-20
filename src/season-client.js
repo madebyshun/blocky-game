@@ -1,13 +1,15 @@
-// Talks to /api/season. Signed-in calls carry the save session (x-rpg-token) that cloud saves already use.
-export function createSeasonClient({ getToken = async () => null, getAccount = () => '', getName = () => '' } = {}) {
+// Talks to /api/season. Signed-in calls carry the save session (x-rpg-token) that cloud saves already use, or the
+// game pass from the X sign-in (x-game-pass): then runs count for that X account, no wallet needed.
+export function createSeasonClient({ getToken = async () => null, getAccount = () => '', getName = () => '', getPass = () => '' } = {}) {
   let cache = null, cacheAt = 0;
-  const cfg = { getToken, getAccount, getName };
+  const cfg = { getToken, getAccount, getName, getPass };
+  const passHeader = () => { const p = cfg.getPass(); return p ? { 'x-game-pass': p } : {}; };
 
   async function post(payload, ask = false) {
     const token = await cfg.getToken(ask);
     const r = await fetch('/api/season', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', ...(token ? { 'x-rpg-token': token } : {}) },
+      headers: { 'content-type': 'application/json', ...(token ? { 'x-rpg-token': token } : passHeader()) },
       body: JSON.stringify(payload),
     });
     const j = await r.json().catch(() => ({}));
@@ -24,12 +26,14 @@ export function createSeasonClient({ getToken = async () => null, getAccount = (
     async view(force = false) {
       if (!force && cache && Date.now() - cacheAt < 15000) return cache;
       const a = cfg.getAccount();
-      const r = await fetch(`/api/season${a ? `?address=${encodeURIComponent(a.toLowerCase())}` : ''}`);
+      const r = await fetch(`/api/season${a ? `?address=${encodeURIComponent(a.toLowerCase())}` : ''}`, a ? {} : { headers: passHeader() });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || 'The season board did not answer.');
       cache = j; cacheAt = Date.now();
       return j;
     },
     get cached() { return cache; },
+    // runs reach the board: a wallet, or an accepted X sign-in on this browser
+    get signedIn() { return Boolean(cfg.getAccount() || cfg.getPass()); },
   };
 }

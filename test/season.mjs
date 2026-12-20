@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { MODES, waveMix, maxKills, scoreRun, dayTotal, cleanTag, cleanName } from '../src/season-rules.js';
 import handler, { resetMemory } from '../api/season.js';
 import { openSession, sanitizeState } from '../api/rpg-state.js';
+import { _testAdd } from '../api/game-access.js';
 
 // --- rules ---
 assert.equal(dayTotal([100, 900, 50, 700, 300]), 1900, 'only the best 3 of a day count');
@@ -23,10 +24,10 @@ assert.equal(scoreRun({ mode: 'pvp', kills: 1, waves: 1, durationMs: 60e3 }).ok,
 let clock = 1_800_000_000_000;
 const realNow = Date.now;
 Date.now = () => clock;
-const call = async (method, { body, query, token, ip = '1.1.1.1' } = {}) => {
+const call = async (method, { body, query, token, pass, ip = '1.1.1.1' } = {}) => {
   let status = 200, out = null;
   const res = { setHeader() {}, status(s) { status = s; return this; }, json(j) { out = j; return this; } };
-  await handler({ method, body, query: query || {}, headers: { 'x-real-ip': ip, ...(token ? { 'x-rpg-token': token } : {}) } }, res);
+  await handler({ method, body, query: query || {}, headers: { 'x-real-ip': ip, ...(token ? { 'x-rpg-token': token } : {}), ...(pass ? { 'x-game-pass': pass } : {}) } }, res);
   return { status, ...out };
 };
 resetMemory();
@@ -69,6 +70,25 @@ assert.equal(v.crews[0].tag, 'BASE'); assert.equal(v.crews[0].points, ok.points)
 assert.equal(v.goal.cleared, full.kills + 10 + 5);
 assert.equal(v.feed[0].boss, true);
 assert.equal(v.me.todayCounted, ok.points);
+
+// --- an accepted X player counts with their game pass, no wallet; a waiting one does not ---
+const xPass = 'p'.repeat(43), waitPass = 'w'.repeat(43);
+await _testAdd('x:42', { x: { id: '42', handle: 'neo_base', name: 'Neo' }, status: 'approved' }, xPass);
+await _testAdd('x:43', { x: { id: '43', handle: 'later', name: 'Later' }, status: 'pending' }, waitPass);
+r = await call('POST', { body: { action: 'crew', tag: 'XCREW' }, pass: xPass, ip: '4.4.4.4' });
+assert.equal(r.crew, 'XCREW', 'an X player can join a crew');
+assert.equal((await call('POST', { body: { action: 'crew', tag: 'NOPE' }, pass: waitPass, ip: '5.5.5.5' })).status, 401, 'a pass still waiting for approval is not signed in');
+r = await call('POST', { body: { action: 'start', mode: 'rift' }, pass: xPass, ip: '4.4.4.4' });
+assert.equal(r.signedIn, true);
+clock += 2 * 60e3;
+r = await call('POST', { body: { action: 'finish', runId: r.runId, kills: 4, waves: 1, name: 'Elon' }, pass: xPass, ip: '6.6.6.6' });
+assert.equal(r.status, 200, 'the run follows the pass, not the network'); assert.equal(r.counted, true);
+let xv = await call('GET', { pass: xPass });
+assert.equal(xv.signedIn, true); assert.equal(xv.me.name, '@neo_base', 'an X player shows as their handle, whatever name the game sends');
+assert.equal(xv.me.crew, 'XCREW'); assert.ok(xv.me.points > 0);
+assert.ok(xv.players.some((p) => p.name === '@neo_base' && p.you));
+assert.equal((await call('GET', { pass: waitPass })).signedIn, false);
+assert.equal((await call('GET', { pass: 'made-up-pass-made-up-pass' })).me, null);
 
 // --- saves can't grow faster than play ---
 const prev = sanitizeState({ silicon: 100, chips: 50, cores: 2, xp: 1000, weapons: { blaster: 2 }, armorLv: 1 });

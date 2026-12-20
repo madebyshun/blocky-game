@@ -4,10 +4,12 @@
 //   POST { action: 'finish', runId, kills, waves, boss, name }   scores it (src/season-rules.js) and, signed in, counts it
 //   POST { action: 'kills', n }                       glitches cleared outside a run (the quarry), for the city goal
 //   POST { action: 'crew', tag, name }                join or start a crew (signed in)
-// Signed in = the save session from /api/rpg-state (header x-rpg-token). Without one, runs still count for the city goal.
+// Signed in = the save session from /api/rpg-state (header x-rpg-token), or an accepted player's game pass (header
+// x-game-pass, from the X sign-in: the run counts for that X account). Without either, runs still count for the city goal.
 import { createHash, randomBytes } from 'node:crypto';
 import { kv, kvPipe, useKv, KEY_BASE, env } from './_store.js';
 import { sessionAddress } from './rpg-state.js';
+import { passPlayer } from './game-access.js';
 import { SEASON, MODES, scoreRun, dayTotal, cleanTag, cleanName, CITY_GOAL, utcDay } from '../src/season-rules.js';
 
 const K = `${KEY_BASE}:season:${SEASON.id}`;
@@ -49,7 +51,7 @@ function who(req, addr) {
   return `ip:${sha(ip)}`;
 }
 const body = (req) => { if (typeof req.body !== 'string') return req.body || {}; try { return JSON.parse(req.body || '{}'); } catch { return {}; } };
-const short = (a) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+const short = (a) => (a.startsWith('x:') ? 'Builder' : `${a.slice(0, 6)}…${a.slice(-4)}`);
 const parse = (raw, fallback) => { try { return raw ? JSON.parse(raw) : fallback; } catch { return fallback; } };
 
 async function addGoal(n) {
@@ -57,9 +59,19 @@ async function addGoal(n) {
   return S.incrby(`${KEY_BASE}:goal:${utcDay()}`, Math.min(200, n), 3 * 86400);
 }
 
-async function playerOf(addr) { return parse(await S.hget(`${K}:players`, addr), { name: short(addr), crew: '' }); }
+async function playerOf(addr, name = '') { return parse(await S.hget(`${K}:players`, addr), { name: name || short(addr), crew: '' }); }
 
-export async function seasonView(addr = '') {
+// who is asking: a wallet's save session first, then an accepted X player's pass
+async function signedIn(req) {
+  const token = req.headers?.['x-rpg-token'];
+  const addr = token ? await sessionAddress(token) : null;
+  if (addr) return { addr, name: '' };
+  const p = req.headers?.['x-game-pass'];
+  const x = p ? await passPlayer(String(p)) : null;
+  return x ? { addr: x.id, name: x.name } : { addr: null, name: '' };
+}
+
+export async function seasonView(addr = '', myName = '') {
   const [top, crews, cleared, feedRaw] = await Promise.all([
     S.ztop(`${K}:board`, 50), S.ztop(`${K}:crews`, 20), S.get(`${KEY_BASE}:goal:${utcDay()}`), S.list(`${K}:feed`, 20),
   ]);
@@ -69,7 +81,7 @@ export async function seasonView(addr = '') {
   const crewList = crews.map(([tag, points], i) => ({ rank: i + 1, tag, name: parse(crewInfo[i], {}).name || tag, points }));
   let me = null;
   if (addr) {
-    const [pos, info, today] = await Promise.all([S.zme(`${K}:board`, addr), playerOf(addr), S.get(`${K}:day:${utcDay()}:${addr}`)]);
+    const [pos, info, today] = await Promise.all([S.zme(`${K}:board`, addr), playerOf(addr, myName), S.get(`${K}:day:${utcDay()}:${addr}`)]);
     const scores = parse(today, []);
     me = { points: pos?.points || 0, rank: pos?.rank || null, name: info.name, crew: info.crew, today: scores, todayCounted: dayTotal(scores) };
   }
@@ -86,15 +98,15 @@ export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (!useKv() && env.VERCEL) return res.status(503).json({ error: 'The season board is resting. Try again soon.' });
   try {
-    const token = req.headers?.['x-rpg-token'];
     if (req.method === 'GET') {
       const q = String(req.query?.address || '').toLowerCase();
-      const addr = /^0x[0-9a-f]{40}$/.test(q) ? q : '';
-      return res.status(200).json(await seasonView(addr));
+      if (/^0x[0-9a-f]{40}$/.test(q)) return res.status(200).json(await seasonView(q));
+      const x = req.headers?.['x-game-pass'] ? await signedIn(req) : { addr: null, name: '' };
+      return res.status(200).json({ ...(await seasonView(x.addr || '', x.name)), signedIn: Boolean(x.addr) });
     }
     if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
     const b = body(req);
-    const addr = token ? await sessionAddress(token) : null;
+    const { addr, name: myName } = await signedIn(req);
     const me = who(req, addr);
     const now = Date.now();
 
@@ -103,7 +115,7 @@ export default async function handler(req, res) {
       if (now > SEASON.endsAt) return res.status(409).json({ error: 'The season has ended.' });
       if (!(await S.setnx(`${K}:starting:${me}`, 8))) return res.status(429).json({ error: 'One run at a time.' });
       const runId = randomBytes(12).toString('hex');
-      await S.set(`${K}:run:${runId}`, JSON.stringify({ who: me, addr, mode: b.mode, at: now }), 3600);
+      await S.set(`${K}:run:${runId}`, JSON.stringify({ who: me, addr, name: myName, mode: b.mode, at: now }), 3600);
       return res.status(200).json({ runId, startedAt: now, signedIn: Boolean(addr) });
     }
 
@@ -118,8 +130,9 @@ export default async function handler(req, res) {
       const cleared = await addGoal(result.kills);
       const out = { ...result, mode: run.mode, counted: false, cityCleared: cleared };
       if (run.addr) {
-        const info = await playerOf(run.addr);
-        const name = cleanName(b.name) || info.name;
+        const info = await playerOf(run.addr, run.name);
+        // an X player shows as their @handle, which nobody else can claim; a wallet player picks a name
+        const name = run.addr.startsWith('x:') ? run.name || info.name : cleanName(b.name) || info.name;
         if (name !== info.name) await S.hset(`${K}:players`, run.addr, JSON.stringify({ ...info, name }));
         const dayKey = `${K}:day:${utcDay()}:${run.addr}`;
         const scores = parse(await S.get(dayKey), []);
@@ -149,10 +162,10 @@ export default async function handler(req, res) {
     }
 
     if (b.action === 'crew') {
-      if (!addr) return res.status(401).json({ error: 'Connect your wallet to join a crew.', needsSession: true });
+      if (!addr) return res.status(401).json({ error: 'Sign in with X to join a crew.', needsSession: true });
       const tag = b.tag === '' ? '' : cleanTag(b.tag);
       if (b.tag !== '' && !tag) return res.status(400).json({ error: 'A crew tag is 2 to 5 letters or numbers.' });
-      const info = await playerOf(addr);
+      const info = await playerOf(addr, myName);
       if (tag) {
         const known = parse(await S.hget(`${K}:crewinfo`, tag), null);
         if (!known) await S.hset(`${K}:crewinfo`, tag, JSON.stringify({ name: cleanName(b.name) || tag, by: addr, at: now }));

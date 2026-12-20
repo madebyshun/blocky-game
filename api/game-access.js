@@ -74,6 +74,18 @@ async function list() {
   return out;
 }
 
+// Whose pass is this? An accepted player's X account ({ id: 'x:<id>', name }), or null. The season board uses it
+// so a run counts for the X account the player signed in with, no wallet needed. Throws when storage can't answer.
+export async function passPlayer(pass) {
+  if (typeof pass !== 'string' || pass.length < 20 || pass.length > 100) return null;
+  let request = await read(sha(pass));
+  if (request?.ref) { const id = request.ref; request = await read(id); if (request) request = { ...request, id }; }
+  if (!request?.id?.startsWith('x:') || request.status !== 'approved') return null;
+  return { id: request.id, name: request.x?.handle ? `@${request.x.handle}` : text(request.x?.name, 20) || 'Builder' };
+}
+// for tests: what the list would hold after an X sign-in
+export async function _testAdd(id, request, pass) { await write(id, request); if (pass) await write(sha(pass), { ref: id }); }
+
 async function allowed(req) {
   const ip = String(req.headers?.['x-real-ip'] || req.headers?.['x-forwarded-for'] || 'local').split(',')[0].trim();
   const key = `${KEY}:hits:${Math.floor(Date.now() / 3600e3)}:${sha(ip).slice(0, 24)}`;

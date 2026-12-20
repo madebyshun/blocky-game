@@ -3,6 +3,7 @@ import { DEFAULT_BUILDER_APPEARANCE } from './default-builder.js';
 import { createStreetAudio } from './street-audio.js';
 import { createCombat } from './combat.js';
 import { createSeasonClient } from './season-client.js';
+import { gamePass } from './game-access.js';
 // BaseCity Game Mode (GTA / Minecraft-inspired third-person voxel explorer):
 // - Over-the-shoulder smooth camera with dynamic sprint/drive FOV
 // - Walk & tuned Drive modes (Boat removed due to small river network)
@@ -292,6 +293,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
 
   let inspectEl = null;
   let inspectedView = null;
+  let inspectAt = null; // where the player stood when a card opened: walking away closes it
   if (hud && !document.getElementById('gm-inspect')) {
     inspectEl = document.createElement('aside');
     inspectEl.id = 'gm-inspect';
@@ -303,6 +305,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   function closeInspect() {
     if (inspectedView) { inspectedView.setSelected?.(false); inspectedView = null; }
     if (inspectEl) inspectEl.hidden = true;
+    inspectAt = null;
   }
 
   function showInspect({ eyebrow, title, sub = '', pfp = '', rows = [], desc = '', gps = null, primaryLbl = '', onPrimary = null, link = null }) {
@@ -327,6 +330,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         ${link ? `<a class="gm-poi-go" href="${esc(link.href)}"${link.ext ? ' target="_blank" rel="noopener"' : ''}>${esc(link.label)}</a>` : ''}
       </div>`;
     inspectEl.hidden = false;
+    inspectAt = { x: pos.x, z: pos.z };
     inspectEl.querySelector('#gmi-close').onclick = closeInspect;
     inspectEl.querySelector('#gmi-pri')?.addEventListener('click', () => { const fn = onPrimary; closeInspect(); fn?.(); });
     inspectEl.querySelector('#gmi-gps')?.addEventListener('click', () => { navigateTo(gps[0], gps[1], title); });
@@ -724,6 +728,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     getToken: (ask) => world.getSessionToken(ask),
     getAccount: () => world.account,
     getName: () => playerCharacter?.name || customAvatar.name || '',
+    getPass: gamePass,
   });
   let riftReturn = null;
   let gmAt = 0;
@@ -735,6 +740,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       push: (x, z) => { if (combat.inRift || canMoveTo(pos.x, pos.z, pos.x + x, pos.z + z)) { pos.x += x; pos.z += z; } },
       respawn: ([x, z]) => { pos.set(x, 0, z); vy = 0; grounded = true; },
       onEnterRift: (arena, spawnAt) => {
+        closeInspect();
         riftReturn = { x: pos.x, z: pos.z };
         document.body.classList.add('in-rift');
         setMode('walk');
@@ -849,8 +855,8 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     const pct = Math.min(100, Math.round((v.goal.cleared / v.goal.target) * 100));
     world.setCityDefended(v.goal.cleared >= v.goal.target);
     const left = v.season.endsAt - v.season.now;
-    const signed = Boolean(world.account);
-    const session = signed ? await world.getSessionToken() : null;
+    const signed = season.signedIn; // a wallet, or the X sign-in that opened the game
+    const session = world.account ? await world.getSessionToken() : null;
     body.innerHTML = `
       <section class="ss-goal">
         <div><b>CITY GOAL TODAY</b><span>${v.goal.cleared.toLocaleString()} / ${v.goal.target.toLocaleString()} Glitches cleared by everyone</span></div>
@@ -859,8 +865,8 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       </section>
       <section class="ss-me">
         ${v.me ? `<div><b>${esc(v.me.name)}</b>${v.me.crew ? ` <em>[${esc(v.me.crew)}]</em>` : ''}<span>Rank ${v.me.rank || '—'} · ${v.me.points.toLocaleString()} pts · today ${v.me.todayCounted.toLocaleString()} (best 3 of ${v.me.today.length})</span></div>`
-          : `<div><b>Not on the board yet</b><span>${signed ? 'Play a Rift or a Night Shift: it saves once your progress is synced.' : 'Connect a wallet to put your runs on the board. You can still play and help the city goal.'}</span></div>`}
-        ${signed && !session ? '<button class="btn primary" type="button" id="ss-sign">Sign in to count my runs</button>' : ''}
+          : `<div><b>Not on the board yet</b><span>${signed ? 'Play a Rift or a Night Shift: your best 3 runs each day count.' : 'Sign in with X to put your runs on the board. You can still play and help the city goal.'}</span></div>`}
+        ${world.account && !session && !gamePass() ? '<button class="btn primary" type="button" id="ss-sign">Sign in to count my runs</button>' : ''}
         <span class="ss-left">Ends in ${fmtLeft(Math.max(0, left))}</span>
       </section>
       <div class="ss-cols">
@@ -888,7 +894,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     body.querySelector('#ss-crew').onsubmit = async (e) => {
       e.preventDefault();
       const f = new FormData(e.currentTarget);
-      if (!world.account) { onConnectWallet?.(); return; }
+      if (!season.signedIn) { onConnectWallet?.(); return; }
       try { const r = await season.crew(String(f.get('tag') || '').toUpperCase(), String(f.get('name') || '')); setCrew(r.crew); msg(r.crew ? `You're in [${r.crew}]` : 'You left your crew'); renderSeason(true); }
       catch (err) { msg(err.message); }
     };
@@ -905,7 +911,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   function showRunCard(r) {
     const title = r.mode === 'rift' ? (r.boss ? 'THE RUGGER IS DOWN' : r.won ? 'RIFT CLEARED' : 'RUGGED IN THE RIFT') : (r.won ? 'PLOT HELD' : 'THE PLOT FELL');
     const name = playerCharacter?.name || customAvatar.name || 'A builder';
-    const counted = !world.account ? 'Connect a wallet to put your runs on the season board'
+    const counted = !season.signedIn ? 'Sign in with X to put your runs on the season board'
       : !r.counted ? 'This run did not reach the season board. Your loot is safe.'
       : r.counted.counted ? `+${r.counted.added.toLocaleString()} on the season board`
       : r.counted.added === undefined ? 'Sign in on the Season tab so your next run counts' : 'Not in your best 3 today';
@@ -1619,6 +1625,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       - (keys.has('KeyA') || keys.has('ArrowLeft') || touch.l ? 1 : 0));
 
     if (f !== 0 || r !== 0) { navGoal = null; navPath = []; }
+    if (inspectAt && Math.hypot(pos.x - inspectAt.x, pos.z - inspectAt.z) > 3 * PITCH) closeInspect(); // left it behind
 
     const sprint = !locked && (keys.has('ShiftLeft') || keys.has('ShiftRight'));
     const speedBuff = (inSkatePark && skatePlaza.runActive) ? skateBoost : ((world.getHudSummary().speedMult || 1) * (inSkatePark ? skateBoost : 1));
