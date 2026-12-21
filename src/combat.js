@@ -501,7 +501,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
   // each weapon has one big move on a cooldown (G)
   function skill() {
     if (!active || dead) return;
-    if (skillCd > 0) { toast?.('NOT READY', `${Math.ceil(skillCd)}s`, ''); return; }
+    if (skillCd > 0) return; // the skill chip under the health bar already counts it down
     if (getPlayer().mode === 'car') hooks.toWalk?.();
     const prof = world.getCombatProfile();
     const wid = prof.weapon, lv = prof.weapons[wid] || 1, S = WEAPONS[wid].skill;
@@ -624,7 +624,8 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     const { pos, mode } = getPlayer();
     const d = Math.hypot(pos.x - ob.x, pos.z - ob.z);
     if (ob.phase === 'idle') {
-      if (d < 11 && mode !== 'car') {
+      if (d < 11 && mode === 'car') hooks.toWalk?.(); // you drove here: out of the car, the fight is on foot
+      if (d < 11) {
         ob.phase = 'fight';
         const gear = world.getCombatProfile(); // the pack is sized to what you carry, not to how long you've played
         const strong = gear.weapons.pickaxe + gear.weapons.blaster + gear.weapons.arc >= 4;
@@ -1129,6 +1130,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     get presenceAct() { return run?.mode === 'rift' ? 3 : (enemies.some((e) => e.aggro) ? 2 : 0); },
     get quarryKills() { return quarryKills; },
     // this hour's outbreak, for the tracker and the map
+    get fightZones() { const z = []; if (ob?.phase === 'fight') z.push({ x: ob.x, z: ob.z, r: 15 }); if (run?.mode === 'night') z.push({ x: PLOT_C.x, z: PLOT_C.z, r: 17 }); return z; },
     get outbreak() { return ob ? { name: ob.name, x: ob.x, z: ob.z, endsAt: ob.endsAt, done: ob.phase === 'done', fighting: ob.phase === 'fight', left: ob.phase === 'fight' ? ob.queue.length + enemies.filter((e) => e.zone === 'outbreak').length : 0 } : null; },
     ...(import.meta.env?.DEV && { _spawn: spawn, _pop: pop, _fx: burst, _hurt: hurtEnemy, _vfx: vfx }), // local filming
     get _debug() { return import.meta.env?.DEV ? { enemies, run, shots, hazards, hurtAll: (n) => { for (const e of [...enemies]) if (e.spawnT <= 0) hurtEnemy(e, n); } } : null; },

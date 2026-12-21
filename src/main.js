@@ -1427,6 +1427,7 @@ function frame() {
   const t = clock.getElapsed();
 
   city.update(t, dt);
+  traffic.setClear(play.active ? play.fightZones : null);
   traffic.update(t, dt);
   baseLive.update(t, dt);
   street.update(t, dt);

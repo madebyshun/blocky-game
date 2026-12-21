@@ -161,6 +161,8 @@ export function createTraffic(city) {
   }
 
   const A = new THREE.Vector3(), B = new THREE.Vector3();
+  let clear = []; // [{ x, z, r }]: a fight is on there. Cars wait at its edge, and any car inside hurries out
+  const inClear = (x, z) => clear.some((c) => Math.hypot(x - c.x, z - c.z) < c.r);
   let busy = 1; // how busy the streets are: 1 as before, up to 1.7 (Base Live sets it from Base's TPS)
   function update(t, dt) {
     syncBoats();
@@ -182,7 +184,14 @@ export function createTraffic(city) {
       if (!a || !b) { car.mesh.visible = false; continue; }
       car.mesh.visible = true;
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-      car.t += (car.speed * (car.kind ? 1 : 0.75 + 0.25 * busy) * dt) / len;
+      let step = (car.speed * (car.kind ? 1 : 0.75 + 0.25 * busy) * dt) / len;
+      if (clear.length) {
+        const at = (u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+        const here = at(car.t), ahead = at(Math.min(1, car.t + step + 2.5 / len));
+        if (inClear(here[0], here[1])) step *= 2.5; // out of the fight, fast
+        else if (inClear(ahead[0], ahead[1])) step = 0; // held at the cordon
+      }
+      car.t += step;
       if (car.t >= 1) {
         car.t = 0; const n = nextNode(car); car.from = car.to; car.to = n ?? car.from;
         if (car.kind === 'dguy' && Math.random() < 0.3) car.stopAt = 0.3 + Math.random() * 0.4; // a delivery on this street
@@ -204,5 +213,5 @@ export function createTraffic(city) {
     }
   }
 
-  return { update, group, setBusy(k) { busy = k; } };
+  return { update, group, setBusy(k) { busy = k; }, setClear(zones) { clear = zones || []; } };
 }

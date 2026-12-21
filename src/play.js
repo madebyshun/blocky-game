@@ -147,7 +147,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   gpsBeacon.visible = false;
   city.root.add(gpsBeacon);
 
-  let trackerEl = null;
+  let trackerEl = null, obSig = '';
   let trackerCollapsed = true;
 
   const DEFAULT_AVATAR_KEY = 'basecity:default_avatar:v1';
@@ -1236,7 +1236,6 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     world.setVisible(true);
     combat.setActive(true);
     checkCityGoal();
-    setTimeout(renderQuestTracker, 1500); // this hour's outbreak is known a frame after the fight layer wakes
 
     founderAvatar.group.visible = true;
     skatePlaza.setVisible(false);
@@ -1873,6 +1872,10 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       }
     }
     combat.update(dt, t, { locked: paused });
+    { // the tracker's outbreak row follows the outbreak itself, from the first frame it is known
+      const o = combat.outbreak, sig = o ? `${o.name}|${o.done}|${o.fighting}|${o.left}` : '';
+      if (sig !== obSig) { obSig = sig; renderQuestTracker(); }
+    }
 
     const inLot = !combat.inRift && Math.abs(pos.x - Math.round(pos.x / PITCH) * PITCH) < STREET_LOT_HALF
       && Math.abs(pos.z - Math.round(pos.z / PITCH) * PITCH) < STREET_LOT_HALF;
@@ -2259,5 +2262,6 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     enter, exit, update, resize, setMode, travelTo, openTasks,
     get active() { return active; },
     get mode() { return mode; },
+    get fightZones() { return combat.fightZones; }, // where traffic keeps out
   };
 }
