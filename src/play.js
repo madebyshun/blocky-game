@@ -916,7 +916,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         <div><b>CITY RAID THIS WEEK · ${esc(v.raid.name.toUpperCase())}</b><span>${v.raid.down ? 'Down. The city took it apart together.' : `${v.raid.hp.toLocaleString()} / ${v.raid.max.toLocaleString()} HP · one health bar for the whole city`}</span></div>
         <div class="ss-meter raid"><i style="width:${100 - raidPct}%"></i></div>
         <small>Every point anyone scores in a Rift or a Night Shift is damage. ${myDmg > 0 ? `You dealt ${myDmg.toLocaleString()}.` : 'Deal any damage to share the reward.'} Reward when it falls: ${v.raid.reward.silicon} Si · ${v.raid.reward.chips} Chips · ${v.raid.reward.cores} Cores.</small>
-        <small class="ss-mut"><b>Rift mutation this week · ${esc(v.mutation.name)}:</b> ${esc(v.mutation.desc)}. Your Rift tier: ${world.riftTier}.</small>
+        <small class="ss-mut"><b>Rift mutation this week · ${esc(v.mutation.name)}:</b> ${esc(v.mutation.desc)}, from Tier 2 up. Your Rift tier: ${world.riftTier}.</small>
       </section>
       <section class="ss-me">
         ${v.me ? `<div><b>${esc(v.me.name)}</b>${v.me.crew ? ` <em>[${esc(v.me.crew)}]</em>` : ''}<span>Rank ${v.me.rank || '—'} · ${v.me.points.toLocaleString()} pts · today ${v.me.todayCounted.toLocaleString()} (best 3 of ${v.me.today.length})</span></div>`

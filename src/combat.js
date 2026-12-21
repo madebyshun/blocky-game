@@ -233,7 +233,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     const max = Math.round(T.hp * wave * hpTier * thick * (extra.elite ? 3 : 1));
     const e = {
       type, T, ...v,
-      dmg: Math.max(1, Math.round(T.dmg * soft * rookie * (1 + (tier - 1) * 0.3) * (extra.elite ? 1.25 : 1))),
+      dmg: Math.max(1, Math.round(T.dmg * soft * rookie * (extra.ease || 1) * (1 + (tier - 1) * 0.3) * (extra.elite ? 1.25 : 1))),
       hp: max, max, atk: null, atkT: 0, atkDur: 1, strikeT: 0, cdT: rnd(0.3, 1), hitT: 0, flashed: false, spawnT: 0.5,
       specT: rnd(4, 6), tele: null, moving: false, aggro: Boolean(run), zone: run ? 'run' : 'quarry', ...extra,
     };
@@ -617,6 +617,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
         const gear = world.getCombatProfile(); // the pack is sized to what you carry, not to how long you've played
         const strong = gear.weapons.pickaxe + gear.weapons.blaster + gear.weapons.arc >= 4;
         ob.queue = [...Array(strong ? 6 : 4).fill('bug'), ...Array(strong ? 3 : 1).fill('wisp'), ...(strong ? ['mite', 'mite'] : []), 'elite'];
+        ob.ease = strong ? 1 : 0.6; // light gear: softer hits
         ob.spawnT = 1.2;
         say('OUTBREAK', `Glitches broke out at ${ob.name}. Clear them for the chest.`, 3);
         fx.warn?.();
@@ -628,9 +629,9 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     if (ob.queue.length && ob.spawnT <= 0) {
       const type = ob.queue.shift();
       const a = rnd(0, 6.283), r = rnd(5, 8);
-      spawn(type === 'elite' ? 'golem' : type, ob.x + Math.cos(a) * r, ob.z + Math.sin(a) * r, { aggro: true, zone: 'outbreak', elite: type === 'elite' });
+      spawn(type === 'elite' ? 'golem' : type, ob.x + Math.cos(a) * r, ob.z + Math.sin(a) * r, { aggro: true, zone: 'outbreak', elite: type === 'elite', ease: ob.ease });
       if (type === 'elite') say('ELITE GAS GOLEM', 'Gold crest: three times the health, four times the loot', 2.4);
-      ob.spawnT = 0.9;
+      ob.spawnT = ob.ease < 1 ? 2 : 0.9; // light gear: they come one at a time
     }
     if (!ob.queue.length && !enemies.some((e) => e.zone === 'outbreak')) {
       ob.phase = 'done';
@@ -650,7 +651,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
   async function beginRun(mode, tier = 1) {
     if (run) return false;
     clearEnemies();
-    run = { mode, tier, mut: mode === 'rift' ? weekMutation() : null, wave: 0, kills: 0, boss: false, startedAt: performance.now(), runId: null, waveT: 2.5, queue: [], between: true, broken: new Set(), sHp: new Map(), turretCd: new Map() };
+    run = { mode, tier, mut: mode === 'rift' && tier >= 2 ? weekMutation() : null, wave: 0, kills: 0, boss: false, startedAt: performance.now(), runId: null, waveT: 2.5, queue: [], between: true, broken: new Set(), sHp: new Map(), turretCd: new Map() };
     hp = maxHp; dead = false; syncHud();
     runBox.hidden = false;
     season?.start(mode, tier).then((r) => { if (run && run.mode === mode) run.runId = r?.runId || null; }).catch(() => {});
@@ -678,7 +679,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     beginRun('rift', tier);
     arena.visible = true;
     hooks.onEnterRift?.(arena, new THREE.Vector3(0, 0, 6));
-    say(tier > 1 ? `THE RIFT · TIER ${tier}` : 'THE RIFT', `6 waves, then The Rugger. This week: ${run.mut.name}.`, 3.2);
+    say(tier > 1 ? `THE RIFT · TIER ${tier}` : 'THE RIFT', run.mut ? `6 waves, then The Rugger. This week: ${run.mut.name}.` : '6 waves, then The Rugger.', 3.2);
     fx.warn?.();
   }
 
@@ -698,7 +699,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     gate.innerHTML = `
       <div class="td rg-card" role="dialog" aria-modal="true" aria-label="The Rift">
         <div class="rg-top"><small>THE RIFT · SEASON 1</small><b>CHOOSE A TIER</b><span>6 waves, then The Rugger. Dying ends the run.</span></div>
-        <p class="rg-mut"><b>THIS WEEK · ${mut.name.toUpperCase()}</b>${mut.desc}</p>
+        <p class="rg-mut"><b>THIS WEEK · ${mut.name.toUpperCase()}</b>${mut.desc} · Tier 2 and up</p>
         <div class="rg-tiers">${rows.join('')}</div>
         <div class="rc-acts"><button class="btn" type="button" data-gate-close>Not now</button></div>
       </div>`;
