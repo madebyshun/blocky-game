@@ -8,7 +8,9 @@
 // health, waves and the combat HUD. Numbers are tuned constants at the top.
 import * as THREE from 'three';
 import { WEAPON_DMG } from './game-world.js';
-import { MODES, waveMix, scoreRun } from './season-rules.js';
+import { MODES, waveMix, scoreRun, weekMutation, outbreakAt, cleanTier, MAX_TIER, tierPoints } from './season-rules.js';
+import { makeGlitch } from './glitch-models.js';
+import { createCombatFx } from './combat-fx.js';
 
 const QUARRY = { x: 17, z: 0, r: 12, leash: 18 }; // your plot and the Chip Fab stay outside it: building is calm
 const PLOT_C = { x: 24, z: 8 };
@@ -16,20 +18,26 @@ const NIGHT_SPAWNS = [[24, -5], [37, 8], [24, 21], [11, 8]];
 const ARENA_R = 17;
 const REGEN_DELAY = 5; // seconds out of a fight before HP comes back
 const REGEN_RATE = 6; // HP per second
+const ROOKIE_KILLS = 12; // until then, quarry Glitches hit at half strength: a new player learns the fight first
 
 const TYPES = {
-  bug: { name: 'Rug Bug', hp: 30, speed: 3.3, dmg: 8, reach: 1.5, windup: 0.45, cd: 1.3, color: 0xff3b5c, size: 0.75, loot: [2, 5, 0, 1, 0.03], xp: 4 },
-  wisp: { name: 'FUD Wisp', hp: 22, speed: 2.5, dmg: 7, reach: 9, ranged: true, windup: 0.7, cd: 2.4, color: 0xa855f7, size: 0.62, fly: 1.4, loot: [1, 3, 1, 2, 0.05], xp: 5 },
-  golem: { name: 'Gas Golem', hp: 130, speed: 1.7, dmg: 18, reach: 2.0, windup: 0.85, cd: 2.1, color: 0xf59e0b, size: 1.35, loot: [6, 10, 2, 4, 0.3], xp: 14 },
-  boss: { name: 'The Rugger', hp: 1100, speed: 2.1, dmg: 20, reach: 2.6, windup: 0.75, cd: 1.5, color: 0xff1744, size: 2.5, boss: true, loot: [40, 60, 20, 30, 1], xp: 150 },
+  bug: { name: 'Rug Bug', hp: 30, speed: 3.3, dmg: 8, reach: 1.5, atk: 'bite', windup: 0.45, cd: 1.3, color: 0x9f1239, accent: 0xfbbf24, size: 0.75, loot: [2, 5, 0, 1, 0.03], xp: 4 },
+  wisp: { name: 'FUD Wisp', hp: 22, speed: 2.5, dmg: 7, reach: 9, ranged: true, atk: 'orb', windup: 0.7, cd: 2.4, color: 0xa855f7, accent: 0xf0abfc, size: 0.62, fly: 1.4, loot: [1, 3, 1, 2, 0.05], xp: 5 },
+  golem: { name: 'Gas Golem', hp: 130, speed: 1.7, dmg: 18, reach: 2.2, atk: 'pound', windup: 0.85, cd: 2.1, color: 0xf59e0b, accent: 0x4ade80, size: 1.35, loot: [6, 10, 2, 4, 0.3], xp: 14 },
+  mite: { name: 'Exploit Mite', hp: 26, speed: 5.2, dmg: 16, reach: 1.7, atk: 'fuse', windup: 0.75, cd: 9, color: 0x22d3ee, accent: 0xf8fafc, size: 0.45, loot: [1, 3, 0, 1, 0.04], xp: 5 },
+  boss: { name: 'The Rugger', hp: 1100, speed: 2.1, dmg: 20, reach: 2.6, atk: 'slam', windup: 0.75, cd: 1.5, color: 0xff1744, accent: 0xffc83d, size: 2.5, boss: true, loot: [40, 60, 20, 30, 1], xp: 150 },
 };
+const POUND_R = 3.0; // the golem's ground pound
+const MITE_R = 2.5; // the mite's blast
+const SLAM_R = 4.4; // The Rugger's slam
 const WEAPONS = {
-  pickaxe: { label: 'Pickaxe', cd: 0.42, range: 2.5, arc: 1.15 },
-  blaster: { label: 'Blaster', cd: 0.3, range: 16, ammo: 1 },
-  arc: { label: 'Arc Staff', cd: 0.85, range: 12, energy: 5, chain: 3 },
+  pickaxe: { label: 'Pickaxe', cd: 0.42, range: 2.5, arc: 1.15, skill: { name: 'Quake', energy: 20, cd: 8 } },
+  blaster: { label: 'Blaster', cd: 0.3, range: 16, ammo: 1, skill: { name: 'Overcharge', ammo: 8, cd: 8 } },
+  arc: { label: 'Arc Staff', cd: 0.85, range: 12, energy: 5, chain: 3, skill: { name: 'Storm', energy: 30, cd: 10 } },
 };
 const KILL_ENERGY = 4; // fighting keeps the Arc Staff and the dash going
 const DASH = { energy: 12, time: 0.17, speed: 26, iframes: 0.32, cd: 0.6 };
+const touchy = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const irnd = (a, b) => Math.floor(rnd(a, b + 1));
@@ -40,40 +48,10 @@ function box(w, h, d, color, emissive = 0) {
   return m;
 }
 
-// A Glitch: a voxel body that flickers, two eyes, a health bar that faces the camera.
-function makeGlitch(type) {
-  const T = TYPES[type];
-  const g = new THREE.Group();
-  const s = T.size;
-  const body = box(s, s * (type === 'golem' ? 1.15 : 0.85), s, T.color, 0x220008);
-  body.position.y = s * 0.45 + (T.fly || 0);
-  g.add(body);
-  const eyeL = box(s * 0.18, s * 0.18, 0.05, 0xffffff, 0xffffff); eyeL.position.set(-s * 0.2, s * 0.15, s * 0.51);
-  const eyeR = eyeL.clone(); eyeR.position.x = s * 0.2;
-  body.add(eyeL, eyeR);
-  const shard = box(s * 0.35, s * 0.35, s * 0.35, 0xf0abfc, 0x6b21a8); shard.position.set(s * 0.45, s * 0.45, 0);
-  body.add(shard);
-  if (type === 'bug' || type === 'golem') for (const sx of [-1, 1]) { const leg = box(s * 0.2, s * 0.35, s * 0.2, 0x7f1d1d); leg.position.set(sx * s * 0.32, -s * 0.5, 0); body.add(leg); }
-  if (type === 'boss') {
-    const crown = box(s * 0.7, s * 0.22, s * 0.7, 0xffc83d, 0x6b4f00); crown.position.y = s * 0.55; body.add(crown);
-    const label = box(s * 0.9, s * 0.25, 0.06, 0x111111); label.position.set(0, -s * 0.1, s * 0.52); body.add(label);
-  }
-  const barBg = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.12), new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.75, depthWrite: false }));
-  const bar = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.12), new THREE.MeshBasicMaterial({ color: type === 'boss' ? 0xffc83d : 0xff3b5c, depthWrite: false }));
-  bar.position.z = 0.001;
-  const barG = new THREE.Group(); barG.add(barBg, bar);
-  barG.position.y = body.position.y + s * 0.75 + 0.35;
-  barG.scale.setScalar(type === 'boss' ? 2.4 : Math.max(0.8, s));
-  barG.renderOrder = 4;
-  g.add(barG);
-  return { group: g, body, shard, bar, barG };
-}
-
 export function createCombat({ city, scene, cam, hud, world, toast, audio, getPlayer, season, hooks = {} }) {
   const fx = audio?.fx || {};
   const enemies = [];
   const shots = []; // enemy orbs and player bolts
-  const bursts = [];
   const nums = [];
   let active = false;
   let hp = 100, maxHp = 100, lastHurt = -99, iframes = 0, dead = false, respawnT = 0;
@@ -150,16 +128,14 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     beacon.userData.lamp.material.emissive.setHex(run?.mode === 'night' ? ((t * 4) % 1 < 0.5 ? 0xff0000 : 0x330000) : 0x7f1d1d);
   }
 
-  // ---------- telegraph rings (boss slam) and bolt lines ----------
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xff1744, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
-  const slamRing = new THREE.Mesh(new THREE.RingGeometry(0.2, 1, 40), ringMat);
-  slamRing.rotation.x = -Math.PI / 2; slamRing.visible = false;
-  const lineMat = new THREE.LineBasicMaterial({ color: 0xc4b5fd });
-  const zapLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), lineMat);
-  zapLine.visible = false; zapLine.frustumCulled = false;
-  let zapT = 0;
+  // ---------- effects, and where they are drawn ----------
   const rootFor = () => (run?.mode === 'rift' ? arena : city.root);
-  const attachFx = () => { const r = rootFor(); if (slamRing.parent !== r) r.add(slamRing); if (zapLine.parent !== r) r.add(zapLine); };
+  const vfx = createCombatFx({ cam, rootFor });
+  const burst = (x, y, z, color, n = 8, root = rootFor()) => vfx.burst(x, y, z, color, n, root);
+  const hazards = []; // gas clouds: { x, z, r, t, tick }
+  const timers = []; // delayed hits: { t, fn, tele }
+  let comboN = 0, comboT = 0, skillCd = 0, ghostT = 0, hintShown = false, fellBack = '';
+  const mutation = () => (run?.mode === 'rift' ? run.mut : null);
 
   // ---------- HUD ----------
   const bar = document.createElement('div');
@@ -167,7 +143,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
   bar.innerHTML = `
     <div class="cb-hp"><i></i><b>100 / 100</b></div>
     <div class="cb-en"><i></i></div>
-    <div class="cb-row"><span class="cb-weapon"></span><span class="cb-kits"></span><span class="cb-cores"></span></div>`;
+    <div class="cb-row"><span class="cb-weapon"></span><span class="cb-skill"></span><span class="cb-kits"></span><span class="cb-cores"></span></div>`;
   const banner = document.createElement('div');
   banner.className = 'cb-banner'; banner.hidden = true;
   const bossBar = document.createElement('div');
@@ -179,6 +155,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
   pad.className = 'cb-pad';
   pad.innerHTML = `
     <button type="button" class="cb-btn cb-attack" data-cb="attack" aria-label="Attack">ATTACK<i class="key-hint"> F</i></button>
+    <button type="button" class="cb-btn cb-skillbtn" data-cb="skill" aria-label="Weapon skill">SKILL<i class="key-hint"> G</i></button>
     <button type="button" class="cb-btn" data-cb="dash" aria-label="Dash">DASH<i class="key-hint"> Q</i></button>
     <button type="button" class="cb-btn" data-cb="swap" aria-label="Switch weapon">SWAP<i class="key-hint"> R</i></button>
     <button type="button" class="cb-btn" data-cb="heal" aria-label="Use a Patch Kit">HEAL<i class="key-hint"> H</i></button>`;
@@ -186,6 +163,10 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
   numLayer.className = 'cb-nums';
   const veil = document.createElement('div');
   veil.className = 'cb-veil'; veil.hidden = true;
+  // the Rift gate: pick a tier, see this week's mutation
+  const gate = document.createElement('div');
+  gate.className = 'gm-modal-wrap'; gate.hidden = true;
+  document.body.appendChild(gate);
   hud?.append(bar, banner, bossBar, runBox, pad, numLayer, veil);
   let holdAttack = false;
   pad.addEventListener('pointerdown', (e) => {
@@ -193,6 +174,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     if (!b) return;
     e.preventDefault();
     if (b === 'attack') { holdAttack = true; attack(); }
+    if (b === 'skill') skill();
     if (b === 'dash') dash();
     if (b === 'swap') swapWeapon();
     if (b === 'heal') world.useConsumable('patch-kit');
@@ -216,6 +198,12 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     bar.querySelector('.cb-en i').style.width = `${(p.energy / Math.max(1, p.maxEnergy)) * 100}%`;
     const w = WEAPONS[p.weapon];
     bar.querySelector('.cb-weapon').textContent = `${w.label} Lv.${p.weapons[p.weapon]}${p.weapon === 'blaster' ? ` · ${p.silicon} Si` : ''}${p.overdrive ? ' · 2× DMG' : ''}`;
+    const sk = bar.querySelector('.cb-skill');
+    sk.textContent = skillCd > 0 ? `${w.skill.name} ${Math.ceil(skillCd)}s` : `${w.skill.name}${touchy ? '' : ' (G)'}`;
+    sk.classList.toggle('ready', skillCd <= 0);
+    const sb = pad.querySelector('.cb-skillbtn');
+    sb.classList.toggle('cooling', skillCd > 0);
+    sb.firstChild.textContent = skillCd > 0 ? String(Math.ceil(skillCd)) : 'SKILL';
     bar.querySelector('.cb-kits').textContent = `${p.kits} Kit${p.kits === 1 ? '' : 's'}`;
     bar.querySelector('.cb-cores').textContent = `${p.cores} Core${p.cores === 1 ? '' : 's'}`;
   }
@@ -225,77 +213,130 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     let n = nums.find((q) => q.t <= 0);
     if (!n) { const el = document.createElement('span'); numLayer.appendChild(el); n = { el, t: 0 }; nums.push(n); }
     n.el.className = `cb-num ${kind}`; n.el.textContent = text;
-    n.pos = new THREE.Vector3(x, y, z); n.t = 0.9; n.vy = 1.6;
-  }
-  const shardGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
-  const shardMats = new Map();
-  function burst(x, y, z, color, n = 8, root = rootFor()) {
-    if (!shardMats.has(color)) shardMats.set(color, new THREE.MeshBasicMaterial({ color }));
-    for (let i = 0; i < n && bursts.length < 120; i++) {
-      const m = new THREE.Mesh(shardGeo, shardMats.get(color));
-      m.position.set(x, y, z); root.add(m);
-      bursts.push({ m, v: new THREE.Vector3(rnd(-4, 4), rnd(2, 6), rnd(-4, 4)), t: 0.6 });
-    }
+    n.pos = new THREE.Vector3(x + rnd(-0.25, 0.25), y, z + rnd(-0.25, 0.25)); n.t = 0.9; n.vy = 1.6;
   }
 
   // ---------- enemies ----------
   function spawn(type, x, z, extra = {}) {
     const T = TYPES[type];
-    const v = makeGlitch(type);
+    const v = makeGlitch(type, T, { elite: Boolean(extra.elite) });
     v.group.position.set(x, 0, z);
     rootFor().add(v.group);
-    // later waves bring tougher Glitches; The Rugger's health is set on its own (TYPES.boss), not scaled again on top
-    const scale = run && !T.boss ? 1 + (run.wave - 1) * (run.mode === 'rift' ? 0.12 : 0.15) : 1;
-    // the first Rift waves hit softer, so a new player with a level 1 pickaxe learns the fight before it turns hard
-    const soft = run?.mode === 'rift' ? [0.55, 0.7, 0.85][run.wave - 1] ?? 1 : 1;
-    const e = { type, T, ...v, dmg: Math.max(1, Math.round(T.dmg * soft)), hp: Math.round(T.hp * scale), max: Math.round(T.hp * scale), atkT: 0, cdT: rnd(0.3, 1), hitT: 0, spawnT: 0.5, aggro: Boolean(run), ...extra };
+    const tier = run?.mode === 'rift' ? run.tier : 1;
+    // later waves bring tougher Glitches; The Rugger's health is set on its own (TYPES.boss), not scaled by the wave
+    const wave = run && !T.boss ? 1 + (run.wave - 1) * (run.mode === 'rift' ? 0.12 : 0.15) : 1;
+    const hpTier = T.boss ? 1 + (tier - 1) * 0.6 : 1 + (tier - 1) * 0.45;
+    const thick = mutation()?.id === 'thick' ? 1.25 : 1;
+    // the first Rift waves of tier 1 hit softer, so a new player with a level 1 pickaxe learns the fight before it turns hard
+    const soft = run?.mode === 'rift' && tier === 1 ? [0.55, 0.7, 0.85][run.wave - 1] ?? 1 : 1;
+    const rookie = !run && extra.zone === 'quarry' && (world.stats.kills || 0) < ROOKIE_KILLS ? 0.5 : 1;
+    const max = Math.round(T.hp * wave * hpTier * thick * (extra.elite ? 3 : 1));
+    const e = {
+      type, T, ...v,
+      dmg: Math.max(1, Math.round(T.dmg * soft * rookie * (1 + (tier - 1) * 0.3) * (extra.elite ? 1.25 : 1))),
+      hp: max, max, atk: null, atkT: 0, atkDur: 1, strikeT: 0, cdT: rnd(0.3, 1), hitT: 0, flashed: false, spawnT: 0.5,
+      specT: rnd(4, 6), tele: null, moving: false, aggro: Boolean(run), zone: run ? 'run' : 'quarry', ...extra,
+    };
     v.group.scale.setScalar(0.01);
-    burst(x, 0.6, z, 0xf0abfc, 6);
+    vfx.ring(x, z, 0xc026d3, 1.6, 0.2, 0.45); // a tear in the ground closes as it climbs out
+    vfx.pillar(x, z, 0xf0abfc, { h: 4, w: 0.35 * T.size + 0.2, dur: 0.4 });
+    burst(x, 0.6, z, 0xf0abfc, 5);
     enemies.push(e);
     return e;
   }
   function removeEnemy(e) {
+    e.tele?.end(); e.tele = null;
     e.group.parent?.remove(e.group);
     e.group.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); m.material.dispose(); } });
-    enemies.splice(enemies.indexOf(e), 1);
+    const i = enemies.indexOf(e);
+    if (i >= 0) enemies.splice(i, 1);
   }
-  function clearEnemies() { while (enemies.length) removeEnemy(enemies[0]); for (const s of shots) s.m.parent?.remove(s.m); shots.length = 0; slamRing.visible = false; }
+  function clearShots() { for (const s of shots) { s.m.parent?.remove(s.m); s.m.geometry.dispose(); s.m.material.dispose(); } shots.length = 0; }
+  function clearEnemies() {
+    while (enemies.length) removeEnemy(enemies[0]);
+    clearShots();
+    for (const tm of timers) tm.tele?.end();
+    timers.length = 0; hazards.length = 0;
+  }
+  function clearZone(zone) { for (const e of [...enemies]) if (e.zone === zone) removeEnemy(e); }
 
-  function hurtEnemy(e, dmg, { crit = false, knock = 0, from = null } = {}) {
+  function hurtEnemy(e, dmg, { crit = false, knock = 0, from = null, heavy = false } = {}) {
     if (e.hp <= 0) return;
     e.hp -= dmg; e.hitT = 0.12; e.aggro = true;
     const p = e.group.position;
-    pop(p.x, p.y + e.T.size + 1.1 + (e.T.fly || 0), p.z, String(Math.round(dmg)), crit ? 'crit' : '');
-    if (knock && from && !e.T.boss) { tmp.set(p.x - from.x, 0, p.z - from.z).normalize().multiplyScalar(knock); p.add(tmp); }
-    hitstop = Math.max(hitstop, crit ? 0.07 : 0.04);
-    trauma = Math.min(1, trauma + (crit ? 0.22 : 0.12));
+    const y = (e.T.fly || 0) + e.T.size * 0.5 + 0.3;
+    pop(p.x, p.y + e.height + 0.9, p.z, String(Math.round(dmg)), crit ? 'crit' : '');
+    vfx.flash(p.x, y, p.z, crit ? 0xffe08a : 0xffffff, (crit ? 1.5 : 1) * Math.max(0.7, e.T.size));
+    burst(p.x, y, p.z, e.T.accent, crit ? 5 : 2);
+    if (crit) vfx.ring(p.x, p.z, 0xffc83d, 0.3, 1.6 + e.T.size, 0.25);
+    if (knock && from && !e.T.boss && e.atk !== 'fuse') { tmp.set(p.x - from.x, 0, p.z - from.z).normalize().multiplyScalar(knock * (e.elite ? 0.4 : 1)); p.add(tmp); }
+    hitstop = Math.max(hitstop, heavy ? 0.09 : crit ? 0.07 : 0.04);
+    trauma = Math.min(1, trauma + (heavy ? 0.3 : crit ? 0.22 : 0.12));
     fx.hit?.(crit);
     if (e.hp <= 0) kill(e);
   }
 
-  function kill(e) {
+  function later(t, fn, tele = null) { timers.push({ t, dur: t, fn, tele }); }
+
+  function kill(e, { quiet = false } = {}) {
     const p = e.group.position;
-    burst(p.x, 0.6 + (e.T.fly || 0), p.z, e.T.color, e.T.boss ? 30 : 10);
-    fx.kill?.(e.T.boss);
-    trauma = Math.min(1, trauma + (e.T.boss ? 0.9 : 0.15));
+    const y = 0.6 + (e.T.fly || 0);
+    const big = e.T.boss || e.elite;
+    burst(p.x, y, p.z, e.T.color, big ? 26 : 9);
+    burst(p.x, y, p.z, e.T.accent, big ? 14 : 4);
+    vfx.flash(p.x, y, p.z, e.T.accent, 2 + e.T.size * 1.4, 0.2);
+    vfx.ring(p.x, p.z, e.T.color, 0.4, 2 + e.T.size * 1.6, 0.4);
+    if (!quiet) fx.kill?.(big);
+    trauma = Math.min(1, trauma + (e.T.boss ? 0.9 : e.elite ? 0.5 : 0.15));
     const prof = world.getCombatProfile();
     const [s0, s1, c0, c1, coreP] = e.T.loot;
-    const mult = prof.lootMult * (run?.mode === 'rift' ? 1.3 : 1);
-    const loot = { silicon: irnd(s0, s1) * mult, chips: irnd(c0, c1) * mult, cores: e.T.boss ? 3 : Math.random() < coreP ? 1 : 0, xp: e.T.xp };
+    const tier = run?.mode === 'rift' ? run.tier : 1;
+    const mult = prof.lootMult * (run?.mode === 'rift' ? 1.3 * (1 + (tier - 1) * 0.35) : 1) * (e.elite ? 4 : 1);
+    const loot = { silicon: irnd(s0, s1) * mult, chips: irnd(c0, c1) * mult, cores: e.T.boss ? 3 + (tier - 1) * 2 : e.elite ? 1 : Math.random() < coreP ? 1 : 0, xp: e.T.xp * (e.elite ? 4 : 1) };
     world.grantLoot(loot);
     world.grantEnergy(KILL_ENERGY);
     world.recordKills(1, { boss: Boolean(e.T.boss) });
     pop(p.x, 1.6, p.z, `+${Math.round(loot.silicon)} Si${loot.chips ? ` +${Math.round(loot.chips)} Chips` : ''}`, 'loot');
-    if (loot.cores) { pop(p.x, 2.4, p.z, `+${loot.cores} CORE`, 'core'); fx.loot?.(); }
+    if (loot.cores) { pop(p.x, 2.4, p.z, `+${loot.cores} CORE${loot.cores > 1 ? 'S' : ''}`, 'core'); vfx.pillar(p.x, p.z, 0xf0abfc, { h: 6, w: 0.5, dur: 0.6 }); fx.loot?.(); }
     if (run) { run.kills++; if (e.T.boss) run.boss = true; }
     else { quarryKills++; killBatch++; }
+    // what it leaves behind
+    if (e.type === 'golem') { // the tank splits: a gas cloud hangs where it fell
+      hazards.push({ x: p.x, z: p.z, r: 2.3, t: 3.5, tick: 0.4 });
+      vfx.cloud(p.x, p.z, 2.3, 3.5);
+    } else if (mutation()?.id === 'volatile' && !e.T.boss && e.type !== 'mite') {
+      const x = p.x, z = p.z, tele = vfx.warnCircle(x, z, 2, 0xfb923c);
+      later(0.7, () => { blast(x, z, 2, 8, 0xfb923c); }, tele);
+    }
     removeEnemy(e);
     if (e.T.boss) { // the rest go down with it: nobody dies to a leftover bug after beating the boss
-      for (const o of enemies) burst(o.group.position.x, 0.6, o.group.position.z, o.T.color, 6);
-      clearEnemies();
+      for (let i = 0; i < 4; i++) later(i * 0.18, () => { vfx.ring(p.x, p.z, i % 2 ? 0xffc83d : 0xff1744, 0.5, 9 + i * 2, 0.6); vfx.pillar(p.x + rnd(-2, 2), p.z + rnd(-2, 2), 0xffc83d, { h: 12, w: 1.2, dur: 0.7 }); burst(p.x, 1.5, p.z, 0xffc83d, 10); });
+      hitstop = 0.25;
+      for (const o of [...enemies]) { burst(o.group.position.x, 0.6, o.group.position.z, o.T.color, 6); removeEnemy(o); }
+      clearShots();
       if (run) run.queue = [];
       bossBar.hidden = true;
     }
+  }
+
+  // a blast on the ground: hurts you if you're in it, and the structure a Glitch was going for
+  function blast(x, z, r, dmg, color, src = null) {
+    vfx.ring(x, z, color, 0.3, r * 1.15, 0.35);
+    vfx.ring(x, z, 0xffffff, 0.2, r * 0.8, 0.22);
+    vfx.flash(x, 0.8, z, color, r * 1.6, 0.18);
+    burst(x, 0.3, z, color, 12);
+    trauma = Math.min(1, trauma + 0.35);
+    fx.boom?.() ?? fx.kill?.(true);
+    const { pos } = getPlayer();
+    if (Math.hypot(pos.x - x, pos.z - z) <= r) hurtPlayer(dmg, src);
+  }
+
+  function hitStructure(goal, dmg) {
+    if (!run || !goal || goal === 'player') return;
+    const left = (run.sHp.get(goal.slot) || 0) - dmg;
+    run.sHp.set(goal.slot, left);
+    burst(goal.x, 1, goal.z, 0x94a3b8, 3, city.root);
+    if (left <= 0) breakStructure(goal.slot);
   }
 
   // ---------- the player ----------
@@ -306,8 +347,10 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     fx.hurt?.();
     const { pos } = getPlayer();
     pop(pos.x, 2.4, pos.z, `-${dmg}`, 'hurt');
+    vfx.flash(pos.x, 1.2, pos.z, 0xf87171, 1.6, 0.16);
+    burst(pos.x, 1.2, pos.z, 0xf87171, 4);
     veil.hidden = false; veil.classList.remove('in'); void veil.offsetWidth; veil.classList.add('in');
-    if (src && !src.T?.boss) { tmp.set(pos.x - src.group.position.x, 0, pos.z - src.group.position.z).normalize(); hooks.push?.(tmp.x * 1.2, tmp.z * 1.2); }
+    if (src?.group && !src.T?.boss) { tmp.set(pos.x - src.group.position.x, 0, pos.z - src.group.position.z).normalize(); hooks.push?.(tmp.x * 1.2, tmp.z * 1.2); }
     if (hp <= 0) die();
     syncHud();
   }
@@ -323,6 +366,9 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
   function heal(n) {
     if (hp >= maxHp) return false;
     hp = Math.min(maxHp, hp + n);
+    const { pos } = getPlayer();
+    vfx.pillar(pos.x, pos.z, 0x4ade80, { h: 3, w: 1.1, dur: 0.5 });
+    vfx.ring(pos.x, pos.z, 0x4ade80, 0.3, 1.8, 0.4);
     syncHud();
     return true;
   }
@@ -351,71 +397,157 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
 
   function dmgFor(weapon, lv) {
     const prof = world.getCombatProfile();
-    let d = WEAPON_DMG[weapon][Math.max(0, lv - 1)] * (prof.overdrive ? 2 : 1);
+    const table = WEAPON_DMG[weapon];
+    let d = table[Math.min(table.length, Math.max(1, lv)) - 1] * (prof.overdrive ? 2 : 1);
     const crit = Math.random() < 0.1;
     if (crit) d *= 1.6;
     return { d, crit };
   }
 
+  // out of what a weapon burns: go back to the pickaxe rather than stand there clicking
+  function fallBack(why) {
+    const p = world.getCombatProfile();
+    if (p.weapon === 'pickaxe') return;
+    world.setWeapon('pickaxe');
+    if (fellBack !== why) { fellBack = why; toast?.(why === 'si' ? 'OUT OF SILICON' : 'OUT OF ENERGY', 'Back to the pickaxe', why === 'si' ? 'The Blaster burns 1 silicon a shot. R switches back.' : 'The Arc Staff runs on Energy. Kills give some back.'); }
+    syncHud();
+  }
+
+  function swingPickaxe(lv, { spin = false } = {}) {
+    const W = WEAPONS.pickaxe;
+    const { pos, avatar } = getPlayer();
+    const t = target(W.range + 1.2, 1.6); if (t && !spin) faceTo(t);
+    const face = avatar?.group.rotation.y ?? 0;
+    const range = W.range + (spin ? 0.7 : 0), arc = spin ? Math.PI : W.arc;
+    const color = world.getCombatProfile().fxColor;
+    vfx.slash(pos.x, pos.z, face, { range: range + 0.3, arc: spin ? 3.14 : 1.25, color, dur: spin ? 0.3 : 0.2 });
+    let hit = 0;
+    for (const e of [...enemies]) {
+      if (e.spawnT > 0.2) continue;
+      const dx = e.group.position.x - pos.x, dz = e.group.position.z - pos.z;
+      const d = Math.hypot(dx, dz) - e.T.size * 0.4;
+      const ang = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - face), Math.cos(Math.atan2(dx, dz) - face)));
+      if (d <= range && ang <= arc) { const { d: dmg, crit } = dmgFor('pickaxe', lv); hurtEnemy(e, dmg * (spin ? 1.6 : 1), { crit, knock: spin ? 2.2 : 1.1, from: pos, heavy: spin }); hit++; }
+    }
+    return hit;
+  }
+
   function attack() {
     if (!active || dead || cd > 0) return;
     if (getPlayer().mode === 'car') hooks.toWalk?.();
-    const prof = world.getCombatProfile();
+    let prof = world.getCombatProfile();
+    // a weapon that has nothing left to burn hands over to the pickaxe
+    if (prof.weapon === 'blaster' && prof.silicon < WEAPONS.blaster.ammo) { fallBack('si'); prof = world.getCombatProfile(); }
+    if (prof.weapon === 'arc' && prof.energy < WEAPONS.arc.energy) { fallBack('en'); prof = world.getCombatProfile(); }
     const wid = prof.weapon, lv = prof.weapons[wid] || 1, W = WEAPONS[wid];
     const { pos, avatar } = getPlayer();
     if (wid === 'pickaxe') {
-      cd = W.cd; swingT = 0.22; fx.swing?.();
-      const t = target(W.range + 1.2, 1.6); if (t) faceTo(t);
-      const face = avatar?.group.rotation.y ?? 0;
-      for (const e of [...enemies]) {
-        const dx = e.group.position.x - pos.x, dz = e.group.position.z - pos.z;
-        const d = Math.hypot(dx, dz) - e.T.size * 0.4;
-        const ang = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - face), Math.cos(Math.atan2(dx, dz) - face)));
-        if (d <= W.range && ang <= W.arc) { const { d: dmg, crit } = dmgFor('pickaxe', lv); hurtEnemy(e, dmg, { crit, knock: 1.1, from: pos }); }
-      }
+      // three swings in a row: the third is a spin that hits all around you
+      comboN = comboT > 0 ? comboN + 1 : 1; comboT = 0.95;
+      const spin = comboN >= 3;
+      if (spin) comboN = 0;
+      cd = spin ? 0.55 : W.cd; swingT = spin ? 0.3 : 0.22; fx.swing?.();
+      swingPickaxe(lv, { spin });
       return;
     }
     const t = target(W.range, 1.8);
     if (wid === 'blaster') {
-      if (!world.spendSilicon(W.ammo)) { toast?.('OUT OF SILICON', 'The Blaster burns 1 silicon a shot', 'Mine more, or switch weapons (R)'); cd = 0.5; return; }
+      world.spendSilicon(W.ammo);
       cd = W.cd; fx.shot?.(); swingT = 0.1;
       if (t) faceTo(t);
       const face = avatar?.group.rotation.y ?? 0;
       const dir = t ? new THREE.Vector3(t.group.position.x - pos.x, 0, t.group.position.z - pos.z).normalize() : new THREE.Vector3(Math.sin(face), 0, Math.cos(face));
-      const m = box(0.16, 0.16, 0.6, 0x38bdf8, 0x38bdf8);
-      m.position.set(pos.x + dir.x * 0.6, 1.2, pos.z + dir.z * 0.6); m.lookAt(m.position.clone().add(dir));
+      const m = box(0.16, 0.16, 0.7, 0xe0f2fe, prof.fxColor);
+      m.position.set(pos.x + dir.x * 0.7, 1.2, pos.z + dir.z * 0.7); m.lookAt(m.position.clone().add(dir));
       rootFor().add(m);
+      vfx.flash(m.position.x, 1.2, m.position.z, prof.fxColor, 1.1, 0.09);
       const { d, crit } = dmgFor('blaster', lv);
-      shots.push({ m, v: dir.multiplyScalar(30), t: 0.6, mine: true, dmg: d, crit });
+      shots.push({ m, v: dir.multiplyScalar(30), t: 0.6, mine: true, dmg: d, crit, color: prof.fxColor, trail: 0 });
       return;
     }
     if (wid === 'arc') {
       if (!t) { cd = 0.2; return; }
-      if (!world.spendEnergy(W.energy)) { toast?.('OUT OF ENERGY', 'The Arc Staff runs on Energy', 'Drink a gm Espresso (4)'); cd = 0.5; return; }
+      world.spendEnergy(W.energy);
       cd = W.cd; fx.zap?.(); swingT = 0.25; faceTo(t);
       const pts = [new THREE.Vector3(pos.x, 1.4, pos.z)];
-      let cur = t, dmg = dmgFor('arc', lv);
+      let cur = t; const dmg = dmgFor('arc', lv);
       const hit = new Set();
       for (let i = 0; i <= W.chain && cur; i++) {
         hit.add(cur);
-        pts.push(cur.group.position.clone().setY(1 + (cur.T.fly || 0)));
+        pts.push(cur.group.position.clone().setY(0.6 + (cur.T.fly || 0) + cur.T.size * 0.4));
         hurtEnemy(cur, dmg.d * Math.pow(0.8, i), { crit: dmg.crit && i === 0 });
         let next = null, nd = 5;
         for (const e of enemies) { if (hit.has(e) || e.hp <= 0) continue; const dd = e.group.position.distanceTo(pts[pts.length - 1]); if (dd < nd) { nd = dd; next = e; } }
         cur = next;
       }
-      attachFx();
-      zapLine.geometry.setFromPoints(pts); zapLine.visible = true; zapT = 0.14;
+      vfx.bolt(pts, { color: 0xc4b5fd });
+      for (const q of pts.slice(1)) vfx.flash(q.x, q.y, q.z, 0xc4b5fd, 1.4, 0.16);
     }
+  }
+
+  // each weapon has one big move on a cooldown (G)
+  function skill() {
+    if (!active || dead) return;
+    if (skillCd > 0) { toast?.('NOT READY', `${Math.ceil(skillCd)}s`, ''); return; }
+    if (getPlayer().mode === 'car') hooks.toWalk?.();
+    const prof = world.getCombatProfile();
+    const wid = prof.weapon, lv = prof.weapons[wid] || 1, S = WEAPONS[wid].skill;
+    const { pos, avatar } = getPlayer();
+    const face = avatar?.group.rotation.y ?? 0;
+    if (wid === 'pickaxe') { // Quake: slam the ground, everything near you is thrown back
+      if (!world.spendEnergy(S.energy)) { toast?.('OUT OF ENERGY', `Quake costs ${S.energy} Energy`, ''); return; }
+      const R = 4.6;
+      swingT = 0.3; trauma = Math.min(1, trauma + 0.55); hitstop = 0.08;
+      vfx.ring(pos.x, pos.z, prof.fxColor, 0.4, R, 0.4); vfx.ring(pos.x, pos.z, 0xffffff, 0.3, R * 0.6, 0.28); later(0.08, () => vfx.ring(pos.x, pos.z, prof.fxColor, 0.4, R * 0.85, 0.35));
+      burst(pos.x, 0.3, pos.z, 0xa8a29e, 18);
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283; vfx.pillar(pos.x + Math.cos(a) * R * 0.6, pos.z + Math.sin(a) * R * 0.6, prof.fxColor, { h: 2.5, w: 0.5, dur: 0.35 }); }
+      fx.boom?.() ?? fx.kill?.(true);
+      for (const e of [...enemies]) {
+        if (e.spawnT > 0.2) continue;
+        const d = Math.hypot(e.group.position.x - pos.x, e.group.position.z - pos.z) - e.T.size * 0.4;
+        if (d <= R) { const { d: dmg, crit } = dmgFor('pickaxe', lv); hurtEnemy(e, dmg * 2.2, { crit, knock: 2.6, from: pos, heavy: true }); }
+      }
+    } else if (wid === 'blaster') { // Overcharge: one beam through everything in a line
+      if (!world.spendSilicon(S.ammo)) { toast?.('OUT OF SILICON', `Overcharge burns ${S.ammo} silicon`, ''); return; }
+      const t = target(18, 1.8); if (t) faceTo(t);
+      const f2 = avatar?.group.rotation.y ?? face;
+      const dir = new THREE.Vector3(Math.sin(f2), 0, Math.cos(f2));
+      const from = new THREE.Vector3(pos.x + dir.x * 0.7, 1.2, pos.z + dir.z * 0.7), to = from.clone().addScaledVector(dir, 18);
+      vfx.beam(from, to, { color: prof.fxColor, width: 0.7 });
+      vfx.flash(from.x, 1.2, from.z, prof.fxColor, 2.4, 0.16);
+      swingT = 0.2; trauma = Math.min(1, trauma + 0.4); fx.zap?.(); fx.shot?.();
+      for (const e of [...enemies]) {
+        if (e.spawnT > 0.2) continue;
+        const ex = e.group.position.x - from.x, ez = e.group.position.z - from.z;
+        const along = ex * dir.x + ez * dir.z, side = Math.abs(ex * dir.z - ez * dir.x);
+        if (along > -0.5 && along < 18 && side < 1.1 + e.T.size * 0.4) { const { d, crit } = dmgFor('blaster', lv); hurtEnemy(e, d * 3.5, { crit, knock: 1.2, from: pos, heavy: true }); }
+      }
+    } else { // Storm: lightning on every Glitch around you
+      const near = enemies.filter((e) => e.spawnT <= 0.2 && Math.hypot(e.group.position.x - pos.x, e.group.position.z - pos.z) < 10);
+      if (!near.length) { toast?.('NO TARGET', 'Storm needs Glitches within reach', ''); return; }
+      if (!world.spendEnergy(S.energy)) { toast?.('OUT OF ENERGY', `Storm costs ${S.energy} Energy`, ''); return; }
+      swingT = 0.3; trauma = Math.min(1, trauma + 0.5); fx.zap?.();
+      vfx.ring(pos.x, pos.z, 0xc4b5fd, 0.4, 10, 0.5);
+      for (const e of near) {
+        const p = e.group.position, y = 0.6 + (e.T.fly || 0);
+        vfx.bolt([new THREE.Vector3(p.x + rnd(-1, 1), 13, p.z + rnd(-1, 1)), new THREE.Vector3(p.x, y, p.z)], { color: 0xc4b5fd, width: 0.14, dur: 0.3, jitter: 0.8 });
+        vfx.ring(p.x, p.z, 0xc4b5fd, 0.2, 1.8, 0.3);
+        const { d, crit } = dmgFor('arc', lv);
+        hurtEnemy(e, d * 1.3, { crit, heavy: true });
+      }
+    }
+    skillCd = S.cd;
+    syncHud();
   }
 
   function dash() {
     if (!active || dead || dashCd > 0) return;
     if (!world.spendEnergy(DASH.energy)) { toast?.('OUT OF ENERGY', `A dash costs ${DASH.energy} Energy`, ''); return; }
-    const { avatar } = getPlayer();
+    const { avatar, pos } = getPlayer();
     const face = avatar?.group.rotation.y ?? 0;
     dashDir.set(Math.sin(face), Math.cos(face));
-    dashT = DASH.time; dashCd = DASH.cd; iframes = DASH.iframes;
+    dashT = DASH.time; dashCd = DASH.cd; iframes = DASH.iframes; ghostT = 0;
+    vfx.ring(pos.x, pos.z, 0x60a5fa, 0.3, 1.6, 0.25);
     fx.dash?.();
     syncHud();
   }
@@ -426,40 +558,102 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     const next = order[(order.indexOf(p.weapon) + 1) % order.length];
     if (next === p.weapon) { toast?.('ONE WEAPON', 'Make a Blaster or an Arc Staff at the Chip Fab', ''); return; }
     world.setWeapon(next);
+    fellBack = '';
     syncHud();
   }
 
   // ---------- the quarry: Glitches gather where silicon is dug ----------
   function quarryDirector(dt) {
     const { pos, mode } = getPlayer();
-    const near = Math.hypot(pos.x - QUARRY.x, pos.z - QUARRY.z) < QUARRY.r;
+    const dQ = Math.hypot(pos.x - QUARRY.x, pos.z - QUARRY.z);
     const prog = world.getProgressionSummary();
-    if (!near || !prog.firstShift.mined) {
-      if (enemies.length && Math.hypot(pos.x - QUARRY.x, pos.z - QUARRY.z) > QUARRY.leash) clearEnemies(); // walked away: they give up
+    if (dQ >= QUARRY.r || !prog.firstShift.mined) {
+      if (dQ > QUARRY.leash && enemies.some((e) => e.zone === 'quarry')) clearZone('quarry'); // walked away: they give up
       return;
     }
     if (mode === 'car') return;
     quarryCd -= dt;
     const kills = world.stats.kills || 0;
-    const cap = kills < 3 ? 3 : kills < 30 ? 4 : 5;
-    if (quarryCd <= 0 && enemies.length < cap) {
-      quarryCd = kills < 3 ? 1.2 : rnd(4, 7);
+    const here = enemies.filter((e) => e.zone === 'quarry').length;
+    const cap = kills < 3 ? 2 : kills < 30 ? 4 : 5; // the first ones come two at a time
+    if (quarryCd <= 0 && here < cap) {
+      quarryCd = kills < 3 ? 2.2 : rnd(4, 7);
       const a = rnd(0, Math.PI * 2), r = rnd(6, 10);
       const roll = Math.random();
       const type = kills >= 15 && roll < 0.12 ? 'golem' : kills >= 5 && roll < 0.35 ? 'wisp' : 'bug';
-      spawn(type, QUARRY.x + Math.cos(a) * r, QUARRY.z + Math.sin(a) * r * 0.7, { aggro: true }); // they come for whoever is digging
+      spawn(type, QUARRY.x + Math.cos(a) * r, QUARRY.z + Math.sin(a) * r * 0.7, { aggro: true, zone: 'quarry' }); // they come for whoever is digging
+      if (!hintShown && kills < 3) { hintShown = true; say('GLITCHES!', touchy ? 'Tap ATTACK to fight · DASH to get away' : 'Press F to attack · Q to dash away', 3.5); fx.warn?.(); }
+    }
+  }
+
+  // ---------- outbreaks: every hour, somewhere in the outer districts ----------
+  const obMark = new THREE.Group();
+  {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.7, 26, 0.7), new THREE.MeshBasicMaterial({ color: 0xff3b5c, transparent: true, opacity: 0.4, depthWrite: false }));
+    beam.position.y = 13;
+    const ringM = new THREE.Mesh(new THREE.RingGeometry(3.2, 3.6, 40), new THREE.MeshBasicMaterial({ color: 0xff3b5c, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
+    ringM.rotation.x = -Math.PI / 2; ringM.position.y = 0.06;
+    const shard = box(0.9, 0.9, 0.9, 0xff3b5c, 0x7f1d1d); shard.position.y = 2.4; shard.rotation.set(0.6, 0, 0.6);
+    obMark.add(beam, ringM, shard);
+    obMark.userData = { beam, ringM, shard };
+    obMark.visible = false;
+    city.root.add(obMark);
+  }
+  let ob = null; // { slot, name, x, z, endsAt, phase: 'idle' | 'fight' | 'done', queue, spawnT }
+  const obDone = () => { try { return Number(localStorage.getItem('basecity:outbreak') || 0); } catch { return 0; } };
+  function outbreakDirector(dt, t) {
+    const now = outbreakAt();
+    if (!ob || ob.slot !== now.slot) { if (ob) clearZone('outbreak'); ob = { ...now, phase: obDone() === now.slot ? 'done' : 'idle', queue: [], spawnT: 0 }; obMark.position.set(ob.x, 0, ob.z); }
+    obMark.visible = active && ob.phase !== 'done' && !run;
+    if (!obMark.visible) return;
+    const u = obMark.userData;
+    u.shard.rotation.y = t * 1.5; u.shard.position.y = 2.4 + Math.sin(t * 2) * 0.3;
+    u.ringM.scale.setScalar(1 + Math.sin(t * 3) * 0.06); u.beam.material.opacity = 0.3 + Math.sin(t * 4) * 0.12;
+    const { pos, mode } = getPlayer();
+    const d = Math.hypot(pos.x - ob.x, pos.z - ob.z);
+    if (ob.phase === 'idle') {
+      if (d < 11 && mode !== 'car') {
+        ob.phase = 'fight';
+        const gear = world.getCombatProfile(); // the pack is sized to what you carry, not to how long you've played
+        const strong = gear.weapons.pickaxe + gear.weapons.blaster + gear.weapons.arc >= 4;
+        ob.queue = [...Array(strong ? 6 : 4).fill('bug'), ...Array(strong ? 3 : 1).fill('wisp'), ...(strong ? ['mite', 'mite'] : []), 'elite'];
+        ob.spawnT = 1.2;
+        say('OUTBREAK', `Glitches broke out at ${ob.name}. Clear them for the chest.`, 3);
+        fx.warn?.();
+      }
+      return;
+    }
+    if (d > 34) { clearZone('outbreak'); ob.phase = 'idle'; return; } // walked off: it starts over
+    ob.spawnT -= dt;
+    if (ob.queue.length && ob.spawnT <= 0) {
+      const type = ob.queue.shift();
+      const a = rnd(0, 6.283), r = rnd(5, 8);
+      spawn(type === 'elite' ? 'golem' : type, ob.x + Math.cos(a) * r, ob.z + Math.sin(a) * r, { aggro: true, zone: 'outbreak', elite: type === 'elite' });
+      if (type === 'elite') say('ELITE GAS GOLEM', 'Gold crest: three times the health, four times the loot', 2.4);
+      ob.spawnT = 0.9;
+    }
+    if (!ob.queue.length && !enemies.some((e) => e.zone === 'outbreak')) {
+      ob.phase = 'done';
+      try { localStorage.setItem('basecity:outbreak', String(ob.slot)); } catch { /* none */ }
+      const loot = { silicon: 90, chips: 45, cores: 2, xp: 140 };
+      world.grantLoot(loot);
+      world.recordOutbreak?.();
+      vfx.pillar(ob.x, ob.z, 0xffc83d, { h: 16, w: 1.6, dur: 1.2 }); vfx.ring(ob.x, ob.z, 0xffc83d, 0.5, 8, 0.7);
+      burst(ob.x, 1, ob.z, 0xffc83d, 30);
+      fx.loot?.(); fx.wave?.();
+      say('OUTBREAK CLEARED', `Chest: +${loot.silicon} Si · +${loot.chips} Chips · +${loot.cores} Cores`, 3.5);
+      hooks.onOutbreak?.({ name: ob.name, loot });
     }
   }
 
   // ---------- runs: the Night Shift and the Rift ----------
-  async function beginRun(mode) {
+  async function beginRun(mode, tier = 1) {
     if (run) return false;
     clearEnemies();
-    run = { mode, wave: 0, kills: 0, boss: false, startedAt: performance.now(), runId: null, waveT: 2.5, queue: [], between: true, broken: new Set(), sHp: new Map(), turretCd: new Map() };
-    attachFx();
+    run = { mode, tier, mut: mode === 'rift' ? weekMutation() : null, wave: 0, kills: 0, boss: false, startedAt: performance.now(), runId: null, waveT: 2.5, queue: [], between: true, broken: new Set(), sHp: new Map(), turretCd: new Map() };
     hp = maxHp; dead = false; syncHud();
     runBox.hidden = false;
-    season?.start(mode).then((r) => { if (run && run.mode === mode) run.runId = r?.runId || null; }).catch(() => {});
+    season?.start(mode, tier).then((r) => { if (run && run.mode === mode) run.runId = r?.runId || null; }).catch(() => {});
     return true;
   }
 
@@ -468,6 +662,8 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     if (!world.plotClaimed) { toast?.('NO PLOT YET', 'Claim your plot and build on it first', 'Walk to MY PLOT'); return; }
     const st = world.getPlotStructures().filter((s) => !s.broken);
     if (!st.length) { toast?.('NOTHING TO DEFEND', 'Build or repair a structure first', 'Turrets and walls help'); return; }
+    // walls only buy time: with nothing behind them the shift would be lost the moment it began
+    if (!st.some((s) => s.id !== 'wall')) { toast?.('WALLS ALONE CAN\'T HOLD', 'Build a Chip Turret or another structure behind them', 'Open your plot (P)'); return; }
     beginRun('night');
     for (const s of st) run.sHp.set(s.slot, (s.id === 'wall' ? 150 : 70) * s.lv);
     say('NIGHT SHIFT', 'Glitches are coming for your plot. Hold 5 waves.', 3);
@@ -475,26 +671,55 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     hooks.onNight?.(true);
   }
 
-  function enterRift() {
+  function enterRift(tier = 1) {
     if (run) return;
-    beginRun('rift');
+    tier = Math.min(cleanTier(tier), world.riftTier || 1);
+    gate.hidden = true;
+    beginRun('rift', tier);
     arena.visible = true;
     hooks.onEnterRift?.(arena, new THREE.Vector3(0, 0, 6));
-    attachFx();
-    say('THE RIFT', '6 waves, then The Rugger. Dying ends the run.', 3);
+    say(tier > 1 ? `THE RIFT · TIER ${tier}` : 'THE RIFT', `6 waves, then The Rugger. This week: ${run.mut.name}.`, 3.2);
     fx.warn?.();
   }
 
+  // the gate at the tear: which tier, and what this week does to the Rift
+  function openGate() {
+    if (run) return;
+    const open = world.riftTier || 1, mut = weekMutation();
+    const rows = [];
+    for (let t = 1; t <= MAX_TIER; t++) {
+      const locked = t > open;
+      rows.push(`<button type="button" class="rg-tier${locked ? ' locked' : ''}${t === open ? ' top' : ''}" data-tier="${t}" ${locked ? 'disabled' : ''}>
+        <b>TIER ${t}</b>
+        <span>${locked ? `Beat The Rugger on Tier ${t - 1}` : t === 1 ? 'The Rift as you know it' : `Glitches +${Math.round((t - 1) * 45)}% health · Exploit Mites`}</span>
+        <em>×${tierPoints(t)} points${t > 1 ? ` · +${Math.round((t - 1) * 35)}% loot` : ''}</em>
+      </button>`);
+    }
+    gate.innerHTML = `
+      <div class="td rg-card" role="dialog" aria-modal="true" aria-label="The Rift">
+        <div class="rg-top"><small>THE RIFT · SEASON 1</small><b>CHOOSE A TIER</b><span>6 waves, then The Rugger. Dying ends the run.</span></div>
+        <p class="rg-mut"><b>THIS WEEK · ${mut.name.toUpperCase()}</b>${mut.desc}</p>
+        <div class="rg-tiers">${rows.join('')}</div>
+        <div class="rc-acts"><button class="btn" type="button" data-gate-close>Not now</button></div>
+      </div>`;
+    gate.hidden = false;
+  }
+  gate.addEventListener('click', (e) => {
+    if (e.target === gate || e.target.closest('[data-gate-close]')) { gate.hidden = true; return; }
+    const t = e.target.closest('[data-tier]:not([disabled])')?.dataset.tier;
+    if (t) enterRift(Number(t));
+  });
+  addEventListener('keydown', (e) => { if (e.code === 'Escape' && !gate.hidden) { gate.hidden = true; e.preventDefault(); } }, true);
+
   function queueWave() {
     run.wave++;
-    const [bugs, wisps, golems] = waveMix(run.mode, run.wave);
-    const list = [...Array(bugs).fill('bug'), ...Array(wisps).fill('wisp'), ...Array(golems).fill('golem')];
-    if (run.mode === 'rift' && run.wave === MODES.rift.bossWave) list.unshift('boss');
+    const [bugs, wisps, golems, mites] = waveMix(run.mode, run.wave, run.tier);
+    const list = [...Array(bugs).fill('bug'), ...Array(wisps).fill('wisp'), ...Array(golems).fill('golem'), ...Array(mites).fill('mite')];
     run.queue = list.sort(() => Math.random() - 0.5);
-    if (run.mode === 'rift' && run.wave === MODES.rift.bossWave) run.queue.unshift(run.queue.splice(run.queue.indexOf('boss'), 1)[0]);
+    const boss = run.mode === 'rift' && run.wave === MODES.rift.bossWave;
+    if (boss) run.queue.unshift('boss');
     run.spawnT = 0; run.between = false;
-    const boss = run.queue[0] === 'boss';
-    say(boss ? 'THE RUGGER' : `WAVE ${run.wave}`, boss ? 'It wants your bags. Watch for the red ring.' : `${list.length} Glitches`, 2);
+    say(boss ? 'THE RUGGER' : `WAVE ${run.wave}`, boss ? 'It wants your bags. Red on the ground means move.' : `${list.length} Glitches`, 2);
     fx.wave?.();
   }
 
@@ -506,7 +731,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
 
   function runDirector(dt) {
     const m = MODES[run.mode];
-    const box2 = `<b>${m.label.toUpperCase()}</b><span>Wave ${Math.max(1, run.wave)} / ${m.waves}</span><span>${run.kills} cleared</span>${run.mode === 'rift' ? '<button type="button" data-leave>Leave</button>' : '<button type="button" data-leave>Give up</button>'}`;
+    const box2 = `<b>${m.label.toUpperCase()}${run.tier > 1 ? ` · T${run.tier}` : ''}</b><span>Wave ${Math.max(1, run.wave)} / ${m.waves}</span><span>${run.kills} cleared</span>${run.mut ? `<span class="cb-mut">${run.mut.name}</span>` : ''}${run.mode === 'rift' ? '<button type="button" data-leave>Leave</button>' : '<button type="button" data-leave>Give up</button>'}`;
     if (run.boxHtml !== box2) { run.boxHtml = box2; runBox.innerHTML = box2; } // redrawing every frame would eat the click on the button
     if (run.between) {
       run.waveT -= dt;
@@ -520,8 +745,8 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     if (run.queue.length && run.spawnT <= 0) {
       const type = run.queue.shift();
       const [x, z] = type === 'boss' ? [0, -ARENA_R + 5] : spawnPoint();
-      const e = spawn(type, x, z, { aggro: true });
-      if (type === 'boss') { e.summoned = 0; bossBar.hidden = false; }
+      const e = spawn(type, x, z, { aggro: true, zone: 'run' });
+      if (type === 'boss') { e.summoned = 0; bossBar.hidden = false; bossBar.querySelector('span').textContent = run.tier > 1 ? `THE RUGGER · TIER ${run.tier}` : 'THE RUGGER'; }
       run.spawnT = type === 'boss' ? 2.5 : run.mode === 'night' ? 0.9 : run.wave <= 2 ? 1.3 : 0.6; // early waves trickle in
     }
     if (!run.queue.length && !enemies.length) {
@@ -550,7 +775,8 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
         const m = box(0.14, 0.14, 0.5, 0xfca5a5, 0xef4444);
         m.position.set(s.x, 1.6, s.z); m.lookAt(m.position.clone().add(dir));
         city.root.add(m);
-        shots.push({ m, v: dir.multiplyScalar(24), t: 0.5, mine: true, dmg: 7 + s.lv * 4, crit: false, turret: true });
+        vfx.flash(s.x + dir.x * 0.5, 1.6, s.z + dir.z * 0.5, 0xfca5a5, 0.9, 0.08, city.root);
+        shots.push({ m, v: dir.multiplyScalar(24), t: 0.5, mine: true, dmg: 7 + s.lv * 4, crit: false, turret: true, color: 0xef4444, trail: 0 });
         fx.shot?.();
       }
     }
@@ -562,7 +788,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     if (run.broken.has(slot)) return;
     run.broken.add(slot);
     const s = world.getPlotStructures().find((x) => x.slot === slot);
-    if (s) { burst(s.x, 1, s.z, 0x78716c, 14, city.root); s.group.visible = false; }
+    if (s) { burst(s.x, 1, s.z, 0x78716c, 14, city.root); vfx.ring(s.x, s.z, 0xf87171, 0.4, 3, 0.4, city.root); s.group.visible = false; }
     trauma = Math.min(1, trauma + 0.4);
     fx.kill?.(true);
     toast?.('STRUCTURE DOWN', s ? s.id.replace('-', ' ').toUpperCase() : 'A structure broke', 'Repair it after the shift');
@@ -575,43 +801,139 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     const waves = r.between ? r.wave : Math.max(0, r.wave - 1); // a cleared wave counts, also when you leave right after it
     won = won || waves >= MODES[r.mode].waves;
     const durationMs = performance.now() - r.startedAt;
-    const local = scoreRun({ mode: r.mode, kills: r.kills, waves, boss: r.boss, durationMs });
+    const local = scoreRun({ mode: r.mode, kills: r.kills, waves, boss: r.boss, durationMs, tier: r.tier });
     const points = local.ok ? local.points : 0;
-    clearEnemies();
+    clearEnemies(); vfx.clear();
     bossBar.hidden = true; runBox.hidden = true;
     if (r.mode === 'night') {
       if (r.broken.size) world.breakStructures([...r.broken]);
       if (won) world.grantLoot({ silicon: 30, chips: 25, cores: 2, xp: 160 });
       hooks.onNight?.(false);
     }
-    if (r.mode === 'rift' && won) world.grantLoot({ silicon: 40, chips: 30, cores: 1, xp: 220 });
-    world.recordRun({ mode: r.mode, waves, won, points });
+    if (r.mode === 'rift' && won) world.grantLoot({ silicon: 40 * r.tier, chips: 30 * r.tier, cores: r.tier, xp: 220 * r.tier });
+    const unlocked = world.recordRun({ mode: r.mode, waves, won, points, tier: r.tier, boss: r.boss });
     // back in the city at once; the server's answer can take its time
     if (r.mode === 'rift') {
       arena.visible = false;
       hooks.onExitRift?.();
     }
-    attachFx();
     dead = false; hp = maxHp; syncHud();
     let counted = null;
     if (r.runId) counted = await Promise.race([season?.finish(r.runId, { kills: r.kills, waves, boss: r.boss }).catch(() => null), new Promise((ok) => { setTimeout(() => ok(null), 5000); })]);
-    if (active) hooks.onRunEnd?.({ mode: r.mode, won, left: left && !won, waves, kills: r.kills, boss: r.boss, points, broken: r.broken.size, counted });
+    if (active) hooks.onRunEnd?.({ mode: r.mode, won, left: left && !won, waves, kills: r.kills, boss: r.boss, points, broken: r.broken.size, counted, tier: r.tier, unlocked: unlocked || 0, mutation: r.mut?.name || '' });
   }
 
   runBox.addEventListener('click', (e) => { if (e.target.closest('[data-leave]') && run) endRun(false, { left: true }); });
+
+  // ---------- what each Glitch does ----------
+  function fireOrb(e, dir, goal, speed = 7.5, dmg = e.dmg, life = 2.4) {
+    const p = e.group.position;
+    const m = box(0.36, 0.36, 0.36, 0xf5d0fe, 0xe879f9);
+    m.position.set(p.x + dir.x * 0.6, 1.2 + (e.T.fly || 0) * 0.4, p.z + dir.z * 0.6); rootFor().add(m);
+    shots.push({ m, v: dir.clone().multiplyScalar(speed), t: life, dmg, goal, color: 0xe879f9, trail: 0, orb: true });
+  }
+
+  // an attack begins: the windup, and the warning on the ground if it has one
+  function startAttack(e, kind, dur, goal) {
+    e.atk = kind; e.atkDur = dur; e.atkT = dur; e.goal = goal; e.hitDone = false; e.vol = 0;
+    const p = e.group.position;
+    e.tele?.end(); e.tele = null;
+    if (kind === 'pound') e.tele = vfx.warnCircle(p.x, p.z, POUND_R, 0xf59e0b);
+    if (kind === 'fuse') { e.tele = vfx.warnCircle(p.x, p.z, MITE_R, 0x22d3ee); fx.warn?.(); }
+    if (kind === 'slam') { e.tele = vfx.warnCircle(p.x, p.z, SLAM_R, 0xff1744); fx.warn?.(); }
+    if (kind === 'swipe') e.tele = vfx.warnCircle(p.x, p.z, e.T.reach * 1.3, 0xfb923c);
+    if (kind === 'pull') {
+      const { pos } = getPlayer();
+      const d = Math.hypot(pos.x - p.x, pos.z - p.z) || 1;
+      e.lane = { x: (pos.x - p.x) / d, z: (pos.z - p.z) / d, len: Math.min(16, d + 5) };
+      e.tele = vfx.warnLane(p.x, p.z, e.lane.x, e.lane.z, e.lane.len, 3.4, 0xff1744);
+      say('RUG PULL', 'Get out of the lane', 1.2); fx.warn?.();
+    }
+    if (kind === 'barrage') { say('FUD BARRAGE', 'Dash through the gaps', 1.4); fx.warn?.(); }
+  }
+
+  // the windup is over: the hit lands
+  function strike(e, dP) {
+    const p = e.group.position, goal = e.goal, onPlayer = goal === 'player';
+    const kind = e.atk;
+    e.tele?.end(); e.tele = null;
+    e.atk = null; e.strikeT = 0.2;
+    const enraged = e.T.boss && e.hp / e.max < 0.33;
+    e.cdT = e.T.cd * (enraged ? 0.7 : 1);
+    if (kind === 'bite') {
+      if (onPlayer) { if (dP < e.T.reach * 1.25) { hurtPlayer(e.dmg, e); vfx.slash(p.x, p.z, e.group.rotation.y, { range: 1.5, arc: 0.7, color: 0xfda4af, dur: 0.15, y: 0.5 }); } }
+      else if (Math.hypot(goal.x - p.x, goal.z - p.z) < e.T.reach + 1.5) hitStructure(goal, e.dmg);
+    } else if (kind === 'orb') {
+      const { pos } = getPlayer();
+      const tx = onPlayer ? pos.x : goal.x, tz = onPlayer ? pos.z : goal.z;
+      const base = Math.atan2(tx - p.x, tz - p.z);
+      const spread = onPlayer && (mutation()?.id === 'storm' || (run?.mode === 'rift' && run.tier >= 3)) ? [-0.3, 0, 0.3] : [0];
+      for (const off of spread) fireOrb(e, new THREE.Vector3(Math.sin(base + off), 0, Math.cos(base + off)), goal, onPlayer ? 7.5 : 9);
+      vfx.flash(p.x, 1.2 + (e.T.fly || 0) * 0.4, p.z, 0xe879f9, 1.3, 0.12);
+      fx.shot?.();
+    } else if (kind === 'pound') {
+      blast(p.x, p.z, POUND_R, e.dmg, 0xf59e0b, e);
+      if (!onPlayer && Math.hypot(goal.x - p.x, goal.z - p.z) < POUND_R + 0.8) hitStructure(goal, e.dmg);
+    } else if (kind === 'fuse') {
+      blast(p.x, p.z, MITE_R, e.dmg, 0x22d3ee, null);
+      if (!onPlayer && Math.hypot(goal.x - p.x, goal.z - p.z) < MITE_R + 0.8) hitStructure(goal, e.dmg);
+      e.hp = 0; kill(e, { quiet: true });
+    } else if (kind === 'slam') {
+      blast(p.x, p.z, SLAM_R, 26 + (run ? (run.tier - 1) * 6 : 0), 0xff1744, e);
+      for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283; vfx.pillar(p.x + Math.cos(a) * SLAM_R * 0.75, p.z + Math.sin(a) * SLAM_R * 0.75, 0xff1744, { h: 3, w: 0.6, dur: 0.35 }); }
+      trauma = Math.min(1, trauma + 0.3);
+    } else if (kind === 'swipe') {
+      vfx.slash(p.x, p.z, e.group.rotation.y, { range: e.T.reach * 1.35, arc: 1.3, color: 0xfb923c, dur: 0.22, y: 1.4 });
+      if (dP < e.T.reach * 1.3) hurtPlayer(e.dmg, e);
+    } else if (kind === 'pull') { // the windup ends, the charge begins
+      e.atk = 'charge'; e.atkDur = e.lane.len / 30; e.atkT = e.atkDur; e.hitDone = false; e.strikeT = 0;
+      fx.dash?.(); fx.boom?.();
+    } else if (kind === 'charge') {
+      vfx.ring(p.x, p.z, 0xff1744, 0.4, 3.5, 0.35); burst(p.x, 0.4, p.z, 0xb91c1c, 12);
+      trauma = Math.min(1, trauma + 0.3);
+      e.cdT = 0.9;
+    }
+  }
+
+  function bossThink(e, dP, edt) {
+    const frac = e.hp / e.max, enraged = frac < 0.33;
+    if (enraged && !e.enraged) { e.enraged = true; say('THE RUGGER IS ENRAGED', 'Faster, and it stops pulling its punches', 2); vfx.ring(e.group.position.x, e.group.position.z, 0xff1744, 0.5, 10, 0.6); trauma = Math.min(1, trauma + 0.5); fx.warn?.(); }
+    if ((frac < 0.66 && e.summoned === 0) || (frac < 0.33 && e.summoned === 1)) {
+      e.summoned++;
+      for (let i = 0; i < 3; i++) { const [sx, sz] = spawnPoint(); spawn('bug', sx, sz, { aggro: true, zone: 'run' }); }
+      say('THE RUGGER CALLS FOR HELP', '', 1.6);
+    }
+    e.specT -= edt;
+    if (e.specT <= 0 && e.cdT <= 0.4) { // its big moves, from any distance
+      e.specT = enraged ? 4.2 : 6.5;
+      const canBarrage = frac < 0.66;
+      if (canBarrage && (e.lastSpec === 'pull' || dP < 4)) { e.lastSpec = 'barrage'; startAttack(e, 'barrage', enraged ? 2.1 : 1.6, 'player'); }
+      else { e.lastSpec = 'pull'; startAttack(e, 'pull', enraged ? 0.75 : 0.95, 'player'); }
+      return true;
+    }
+    if (dP <= e.T.reach + 0.5 && e.cdT <= 0) {
+      if (Math.random() < 0.5) startAttack(e, 'slam', enraged ? 0.8 : 1, 'player');
+      else startAttack(e, 'swipe', 0.6, 'player');
+      return true;
+    }
+    return false;
+  }
 
   // ---------- the frame ----------
   function update(dt, t, { locked = false } = {}) {
     if (!active) return;
     animateLandmarks(t);
+    if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) banner.hidden = true; } // a banner fades also while a window is open
     if (locked) return; // a window is open: the fight waits
     clock += dt;
-    const { pos } = getPlayer();
-    if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) banner.hidden = true; }
+    const { pos, avatar } = getPlayer();
     cd = Math.max(0, cd - dt); dashCd = Math.max(0, dashCd - dt); iframes = Math.max(0, iframes - dt); swingT = Math.max(0, swingT - dt);
-    if (dashT > 0) dashT -= dt;
+    comboT = Math.max(0, comboT - dt); skillCd = Math.max(0, skillCd - dt);
+    if (dashT > 0) {
+      dashT -= dt; ghostT -= dt;
+      if (ghostT <= 0) { ghostT = 0.035; vfx.ghost(pos.x, pos.z, avatar?.group.rotation.y ?? 0, world.getCombatProfile().fxColor); }
+    }
     trauma = Math.max(0, trauma - dt * 1.6);
-    if (zapT > 0) { zapT -= dt; if (zapT <= 0) zapLine.visible = false; }
     if (holdAttack && !locked) attack();
 
     if (dead) {
@@ -620,6 +942,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     } else if (clock - lastHurt > REGEN_DELAY && hp < maxHp && !run) { hp = Math.min(maxHp, hp + REGEN_RATE * dt); }
 
     if (run) runDirector(dt); else quarryDirector(dt);
+    outbreakDirector(dt, t);
 
     // send quarry kills to the city goal in small batches
     killSendT -= dt;
@@ -629,6 +952,19 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     hitstop = Math.max(0, hitstop - dt);
     const edt = frozen ? 0 : dt;
     const camQ = cam.quaternion;
+    const frenzy = mutation()?.id === 'frenzy' ? 1.2 : 1;
+
+    for (const tm of [...timers]) {
+      tm.t -= edt;
+      tm.tele?.set(1 - Math.max(0, tm.t) / tm.dur);
+      if (tm.t <= 0) { tm.tele?.end(); timers.splice(timers.indexOf(tm), 1); tm.fn(); }
+    }
+    for (const hz of [...hazards]) {
+      hz.t -= edt; hz.tick -= edt;
+      if (hz.tick <= 0) { hz.tick = 0.5; if (!dead && Math.hypot(pos.x - hz.x, pos.z - hz.z) < hz.r) hurtPlayer(5, null); }
+      if (hz.t <= 0) hazards.splice(hazards.indexOf(hz), 1);
+    }
+
     for (const e of [...enemies]) {
       if (!enemies.includes(e)) continue; // the run ended, or the boss fell, while this loop was going
       const g = e.group, p = g.position;
@@ -636,66 +972,15 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
       g.scale.setScalar(1);
       e.barG.quaternion.copy(g.quaternion).invert().multiply(camQ); // faces you, whichever way the Glitch is turned
       e.bar.scale.x = Math.max(0.001, e.hp / e.max); e.bar.position.x = -(1 - e.bar.scale.x) / 2;
-      e.body.material.emissive.setHex(e.hitT > 0 ? 0xffffff : e.atkT > 0 ? 0x661111 : 0x220008);
+      const flash = e.hitT > 0;
+      if (flash !== e.flashed) { e.flashed = flash; for (const q of e.mats) q.m.emissive.setHex(flash ? 0xffffff : q.base); }
       e.hitT -= dt;
-      e.shard.position.y = e.T.size * 0.45 + Math.sin(t * 9 + p.x) * 0.08; // the glitch flicker
-      if (Math.random() < 0.02) e.shard.position.x = -e.shard.position.x;
-      if (e.T.fly) e.body.position.y = e.T.size * 0.45 + e.T.fly + Math.sin(t * 3 + p.z) * 0.2;
-      if (!edt) continue;
-
-      // what it goes for: in a Night Shift, structures (walls first) unless you're right there
-      let tx = pos.x, tz = pos.z, goal = 'player';
-      const dP = Math.hypot(pos.x - p.x, pos.z - p.z);
-      if (run?.mode === 'night' && dP > 4) {
-        let best = null, bd = Infinity;
-        const st = world.getPlotStructures().filter((s) => !s.broken && !run.broken.has(s.slot));
-        const walls = st.filter((s) => s.id === 'wall');
-        for (const s of (walls.length ? walls : st)) { const d = Math.hypot(s.x - p.x, s.z - p.z); if (d < bd) { bd = d; best = s; } }
-        if (best) { tx = best.x; tz = best.z; goal = best; }
-      }
-      if (!run && !e.aggro && dP < 9) e.aggro = true;
-      if (!run && !e.aggro) { p.x += Math.sin(t * 0.7 + p.z) * edt * 0.6; p.z += Math.cos(t * 0.6 + p.x) * edt * 0.6; continue; }
-      const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz) || 1;
-      g.rotation.y = Math.atan2(dx, dz);
-      const reach = e.T.reach + (goal === 'player' ? 0 : 0.9);
-      e.cdT -= edt;
-      if (e.atkT > 0) {
-        e.atkT -= edt;
-        e.body.scale.setScalar(1 + (1 - Math.min(1, e.atkT / e.T.windup)) * 0.25);
-        if (e.T.boss && e.slam) { slamRing.position.set(p.x, 0.05, p.z); slamRing.scale.setScalar(4.1 * (1 - Math.max(0, e.atkT)) + 0.3); }
-        if (e.atkT <= 0) {
-          e.body.scale.setScalar(1); e.cdT = e.T.cd;
-          if (e.T.boss && e.slam) { slamRing.visible = false; trauma = Math.min(1, trauma + 0.6); burst(p.x, 0.3, p.z, 0xff1744, 16); if (dP < 4.4) hurtPlayer(26, e); e.slam = false; }
-          else if (e.T.ranged) {
-            const dir = new THREE.Vector3(dx, 0, dz).normalize();
-            const m = box(0.35, 0.35, 0.35, 0xe879f9, 0xa21caf);
-            m.position.set(p.x, 1.2 + (e.T.fly || 0) * 0.5, p.z); rootFor().add(m);
-            shots.push({ m, v: dir.multiplyScalar(goal === 'player' ? 7.5 : 9), t: 2.4, dmg: e.dmg, goal });
-          } else if (goal === 'player') { if (dP < e.T.reach * 1.25) hurtPlayer(e.dmg, e); }
-          else if (Math.hypot(goal.x - p.x, goal.z - p.z) < reach + 0.6) {
-            const left = (run.sHp.get(goal.slot) || 0) - e.dmg;
-            run.sHp.set(goal.slot, left);
-            burst(goal.x, 1, goal.z, 0x94a3b8, 3, city.root);
-            if (left <= 0) breakStructure(goal.slot);
-          }
-        }
-        continue;
-      }
-      if (d > reach) {
-        const sp = e.T.speed * (run?.mode === 'rift' ? 1 + run.wave * 0.06 : 1);
-        p.x += (dx / d) * sp * edt; p.z += (dz / d) * sp * edt;
-        if (run?.mode === 'rift') { const r = Math.hypot(p.x, p.z); if (r > ARENA_R - 0.5) { p.x *= (ARENA_R - 0.5) / r; p.z *= (ARENA_R - 0.5) / r; } }
-      } else if (e.cdT <= 0) {
-        e.atkT = e.T.windup;
-        if (e.T.boss) {
-          e.slam = Math.random() < 0.45;
-          if (e.slam) { e.atkT = 1.0; attachFx(); slamRing.visible = true; fx.warn?.(); }
-          const frac = e.hp / e.max;
-          if ((frac < 0.66 && e.summoned === 0) || (frac < 0.33 && e.summoned === 1)) { e.summoned++; for (let i = 0; i < 3; i++) { const [sx, sz] = spawnPoint(); spawn('bug', sx, sz, { aggro: true }); } say('THE RUGGER CALLS FOR HELP', '', 1.6); }
-        }
-      }
-      // ranged ones keep their distance
-      if (e.T.ranged && goal === 'player' && dP < 5) { p.x -= (dx / d) * e.T.speed * 0.6 * edt; p.z -= (dz / d) * e.T.speed * 0.6 * edt; }
+      e.strikeT = Math.max(0, e.strikeT - dt);
+      if (e.crest) { e.crest.rotation.y = t * 2; e.crest.position.y = e.height + 0.25 + Math.sin(t * 3) * 0.1; }
+      e.moving = false;
+      if (edt) think(e, edt, t, pos, frenzy);
+      if (!enemies.includes(e)) continue;
+      if (!flash || e.type === 'mite') e.anim({ t, dt: edt, moving: e.moving, wind: e.atk && e.atk !== 'charge' ? 1 - Math.max(0, e.atkT) / e.atkDur : 0, kind: e.atk === 'charge' ? 'pull' : e.atk, strike: e.atk === 'charge' ? 1 : e.strikeT / 0.2, enraged: Boolean(e.enraged) });
     }
     if (bossBar && !bossBar.hidden) { const b = enemies.find((x) => x.T.boss); if (b) bossBar.querySelector('i').style.width = `${(b.hp / b.max) * 100}%`; }
 
@@ -703,24 +988,25 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
       if (!shots.includes(s)) continue;
       s.t -= dt;
       s.m.position.addScaledVector(s.v, dt);
-      let gone = s.t <= 0;
+      s.trail -= dt;
+      if (s.trail <= 0) { s.trail = s.orb ? 0.05 : 0.025; vfx.puff(s.m.position.x, s.m.position.y, s.m.position.z, s.color, s.orb ? 0.26 : 0.16, s.orb ? 0.35 : 0.2); }
+      if (s.orb) { s.m.rotation.x += dt * 6; s.m.rotation.y += dt * 8; s.m.scale.setScalar(1 + Math.sin(s.t * 18) * 0.18); }
+      let gone = s.t <= 0, hitAt = null;
       if (s.mine) {
         for (const e of enemies) {
           const ep = e.group.position;
-          if (Math.hypot(ep.x - s.m.position.x, ep.z - s.m.position.z) < e.T.size * 0.6 + 0.3) { hurtEnemy(e, s.dmg, { crit: s.crit, knock: s.turret ? 0 : 0.4, from: pos }); gone = true; break; }
+          if (e.spawnT <= 0.2 && Math.hypot(ep.x - s.m.position.x, ep.z - s.m.position.z) < e.T.size * 0.6 + 0.3) { hurtEnemy(e, s.dmg, { crit: s.crit, knock: s.turret ? 0 : 0.4, from: pos }); gone = true; break; }
         }
       } else if (s.goal === 'player') {
-        if (Math.hypot(pos.x - s.m.position.x, pos.z - s.m.position.z) < 0.7) { hurtPlayer(s.dmg, null); gone = true; }
+        if (Math.hypot(pos.x - s.m.position.x, pos.z - s.m.position.z) < 0.7) { hurtPlayer(s.dmg, null); gone = true; hitAt = s.m.position; }
       } else if (s.goal && Math.hypot(s.goal.x - s.m.position.x, s.goal.z - s.m.position.z) < 0.9 && run) {
-        const left = (run.sHp.get(s.goal.slot) || 0) - s.dmg; run.sHp.set(s.goal.slot, left); if (left <= 0) breakStructure(s.goal.slot); gone = true;
+        hitStructure(s.goal, s.dmg); gone = true; hitAt = s.m.position;
       }
+      if (hitAt) { vfx.flash(hitAt.x, hitAt.y, hitAt.z, s.color, 1.4, 0.15); burst(hitAt.x, hitAt.y, hitAt.z, s.color, 4); }
       if (gone) { s.m.parent?.remove(s.m); s.m.geometry.dispose(); s.m.material.dispose(); shots.splice(shots.indexOf(s), 1); }
     }
 
-    for (const b of [...bursts]) {
-      b.t -= dt; b.v.y -= 14 * dt; b.m.position.addScaledVector(b.v, dt); b.m.scale.setScalar(Math.max(0.01, b.t / 0.6));
-      if (b.t <= 0) { b.m.parent?.remove(b.m); bursts.splice(bursts.indexOf(b), 1); }
-    }
+    vfx.update(dt);
 
     const w = innerWidth, h = innerHeight;
     for (const n of nums) {
@@ -729,18 +1015,85 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
       tmp.copy(n.pos).project(cam);
       if (n.t <= 0 || tmp.z > 1) { n.el.style.opacity = '0'; continue; }
       n.el.style.opacity = String(Math.min(1, n.t * 2));
-      n.el.style.transform = `translate(${(tmp.x * 0.5 + 0.5) * w}px, ${(-tmp.y * 0.5 + 0.5) * h}px) translate(-50%, -50%)`;
+      const punch = n.t > 0.78 ? 1 + (n.t - 0.78) * 4 : 1; // numbers land big, then settle
+      n.el.style.transform = `translate(${(tmp.x * 0.5 + 0.5) * w}px, ${(-tmp.y * 0.5 + 0.5) * h}px) translate(-50%, -50%) scale(${punch.toFixed(2)})`;
     }
     if ((clock * 4 | 0) !== ((clock - dt) * 4 | 0)) syncHud();
   }
 
+  // one Glitch, one frame: where it goes, when it winds up, when the hit lands
+  function think(e, edt, t, pos, frenzy) {
+    const g = e.group, p = g.position, T = e.T;
+    // what it goes for: in a Night Shift, structures (walls first) unless you're right there
+    let tx = pos.x, tz = pos.z, goal = 'player';
+    const dP = Math.hypot(pos.x - p.x, pos.z - p.z);
+    if (run?.mode === 'night' && dP > 4) {
+      let best = null, bd = Infinity;
+      const st = world.getPlotStructures().filter((s) => !s.broken && !run.broken.has(s.slot));
+      const walls = st.filter((s) => s.id === 'wall');
+      for (const s of (walls.length ? walls : st)) { const d = Math.hypot(s.x - p.x, s.z - p.z); if (d < bd) { bd = d; best = s; } }
+      if (best) { tx = best.x; tz = best.z; goal = best; }
+    }
+    if (!run && !e.aggro && dP < 9) e.aggro = true;
+    if (!run && !e.aggro) { p.x += Math.sin(t * 0.7 + p.z) * edt * 0.6; p.z += Math.cos(t * 0.6 + p.x) * edt * 0.6; e.moving = true; return; }
+    const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz) || 1;
+    const clampArena = () => { if (run?.mode === 'rift') { const r = Math.hypot(p.x, p.z); if (r > ARENA_R - 0.5) { p.x *= (ARENA_R - 0.5) / r; p.z *= (ARENA_R - 0.5) / r; } } };
+    const reach = T.reach + (goal === 'player' ? 0 : 0.9);
+    e.cdT -= edt;
+
+    if (e.atk) {
+      e.atkT -= edt;
+      const k = 1 - Math.max(0, e.atkT) / e.atkDur;
+      e.tele?.set(k);
+      if (e.atk === 'fuse') { // still crawling at you while it blinks
+        g.rotation.y = Math.atan2(dx, dz);
+        if (d > 0.8) { p.x += (dx / d) * T.speed * 0.35 * edt; p.z += (dz / d) * T.speed * 0.35 * edt; clampArena(); }
+        e.tele?.move(p.x, p.z);
+      } else if (e.atk === 'charge') { // The Rugger runs down its lane
+        p.x += e.lane.x * 30 * edt; p.z += e.lane.z * 30 * edt; clampArena();
+        e.moving = true;
+        if (Math.random() < 0.6) vfx.ghost(p.x, p.z, g.rotation.y, 0xff1744);
+        if (!e.hitDone && dP < 2.1) { e.hitDone = true; hurtPlayer(24 + (run ? (run.tier - 1) * 6 : 0), e); }
+      } else if (e.atk === 'barrage') { // rings of orbs, each turned a little from the last
+        const volleys = e.enraged ? 3 : 2;
+        if (e.vol < volleys && k >= (e.vol + 0.6) / (volleys + 0.4)) {
+          const n = 10, off = e.vol * 0.31 + t;
+          for (let i = 0; i < n; i++) { const a = off + (i / n) * 6.283; fireOrb(e, new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), 'player', 6.5, 10 + (run ? (run.tier - 1) * 3 : 0), 2.8); }
+          vfx.ring(p.x, p.z, 0xe879f9, 0.5, 4, 0.3); fx.shot?.();
+          e.vol++;
+        }
+      } else if (e.atk !== 'pull') g.rotation.y = Math.atan2(dx, dz);
+      if (e.atkT <= 0) strike(e, dP);
+      return;
+    }
+
+    g.rotation.y = Math.atan2(dx, dz);
+    if (T.boss) { if (bossThink(e, dP, edt)) return; }
+    else if (d <= reach && e.cdT <= 0) { startAttack(e, T.atk, T.windup, goal); return; }
+
+    if (d > reach * (T.ranged ? 0.9 : 0.8)) {
+      const sp = T.speed * frenzy * (run?.mode === 'rift' ? 1 + run.wave * 0.06 : 1) * (e.enraged ? 1.35 : 1);
+      p.x += (dx / d) * sp * edt; p.z += (dz / d) * sp * edt;
+      e.moving = true;
+      clampArena();
+    }
+    // ranged ones back off when you get close, but slowly: a pickaxe can still catch them
+    if (T.ranged && goal === 'player' && dP < 3.5) { p.x -= (dx / d) * T.speed * 0.45 * edt; p.z -= (dz / d) * T.speed * 0.45 * edt; e.moving = true; clampArena(); }
+    // Glitches don't stand inside each other
+    for (const o of enemies) {
+      if (o === e || o.spawnT > 0) continue;
+      const ox = p.x - o.group.position.x, oz = p.z - o.group.position.z, od = Math.hypot(ox, oz), min = (T.size + o.T.size) * 0.55;
+      if (od > 0.001 && od < min) { const push = (min - od) * 0.5 * (T.boss ? 0 : 1); p.x += (ox / od) * push; p.z += (oz / od) * push; }
+    }
+  }
+
   return {
-    update, attack, dash, swapWeapon, heal, startNight, enterRift, endRun,
+    update, attack, skill, dash, swapWeapon, heal, startNight, enterRift, openGate, endRun,
     setActive(on) {
       active = on;
       bar.hidden = pad.hidden = !on;
       portal.visible = beacon.visible = on;
-      if (!on) { if (run) endRun(false); clearEnemies(); banner.hidden = true; }
+      if (!on) { if (run) endRun(false); clearEnemies(); vfx.clear(); banner.hidden = true; gate.hidden = true; obMark.visible = false; }
       else { maxHp = world.getCombatProfile().maxHp; hp = maxHp; syncHud(); }
     },
     refresh: syncHud,
@@ -761,7 +1114,9 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     get arenaRadius() { return ARENA_R - 0.8; },
     get presenceAct() { return run?.mode === 'rift' ? 3 : (enemies.some((e) => e.aggro) ? 2 : 0); },
     get quarryKills() { return quarryKills; },
-    ...(import.meta.env?.DEV && { _spawn: spawn, _pop: pop, _fx: burst, _hurt: hurtEnemy }), // local filming
-    get _debug() { return import.meta.env?.DEV ? { enemies, run, slamRing, hurtAll: (n) => { for (const e of [...enemies]) if (e.spawnT <= 0) hurtEnemy(e, n); } } : null; },
+    // this hour's outbreak, for the tracker and the map
+    get outbreak() { return ob ? { name: ob.name, x: ob.x, z: ob.z, endsAt: ob.endsAt, done: ob.phase === 'done', fighting: ob.phase === 'fight' } : null; },
+    ...(import.meta.env?.DEV && { _spawn: spawn, _pop: pop, _fx: burst, _hurt: hurtEnemy, _vfx: vfx }), // local filming
+    get _debug() { return import.meta.env?.DEV ? { enemies, run, shots, hazards, hurtAll: (n) => { for (const e of [...enemies]) if (e.spawnT <= 0) hurtEnemy(e, n); } } : null; },
   };
 }

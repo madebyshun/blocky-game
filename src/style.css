@@ -1674,12 +1674,58 @@ body > dialog.game-access[open] { display: grid; }
 .cb-row span { background: rgba(15, 20, 32, 0.8); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 4px; padding: 2px 6px; font-size: 10px; white-space: nowrap; }
 .cb-row .cb-cores { color: #f0abfc; }
 @keyframes cb-pulse { to { opacity: 0.6; } }
+.cb-row .cb-skill { color: #94a3b8; }
+.cb-row .cb-skill.ready { color: #fde047; border-color: rgba(253, 224, 71, 0.5); }
+.cb-run .cb-mut { color: #fda4af; font-size: 10px; }
+.cb-skillbtn.cooling { opacity: 0.55; }
+/* the Rift gate */
+.rg-card { width: min(420px, 100%); padding: 0 !important; overflow: hidden; }
+.rg-top { padding: 16px 16px 12px; text-align: center; background: linear-gradient(160deg, #2e1065, #86198f); }
+.rg-top small { display: block; font: 700 10px 'Silkscreen', Inter, sans-serif; color: #f5d0fe; letter-spacing: 0.08em; }
+.rg-top b { display: block; margin: 4px 0; font: 700 22px 'Silkscreen', Inter, sans-serif; color: #fff; }
+.rg-top span { font: 600 12px Inter, sans-serif; color: #e9d5ff; }
+.rg-mut { margin: 10px 14px 0; padding: 8px 10px; border-radius: 8px; background: rgba(244, 63, 94, 0.12); border: 1px solid rgba(244, 63, 94, 0.4); font: 600 12px Inter, sans-serif; color: #fecdd3; }
+.rg-mut b { display: block; font: 700 10px 'Silkscreen', Inter, sans-serif; color: #fda4af; margin-bottom: 2px; }
+.rg-tiers { display: grid; gap: 6px; padding: 10px 14px 4px; }
+.rg-tier { display: grid; grid-template-columns: 74px 1fr auto; align-items: center; gap: 8px; text-align: left; padding: 9px 10px; border-radius: 8px; border: 1px solid rgba(192, 38, 211, 0.45); background: rgba(192, 38, 211, 0.1); color: #fff; cursor: pointer; font: 600 12px Inter, sans-serif; }
+.rg-tier:hover:not(:disabled) { background: rgba(192, 38, 211, 0.28); }
+.rg-tier.top { border-color: #f0abfc; box-shadow: 0 0 0 1px rgba(240, 171, 252, 0.35) inset; }
+.rg-tier b { font: 700 12px 'Silkscreen', Inter, sans-serif; color: #f0abfc; }
+.rg-tier span { color: #cbd5e1; }
+.rg-tier em { font-style: normal; color: #fde047; font-size: 11px; white-space: nowrap; }
+.rg-tier.locked { opacity: 0.45; cursor: not-allowed; border-style: dashed; }
+.rg-card .rc-acts { padding: 8px 14px 14px; }
+.rc-unlock { color: #fde047 !important; font-weight: 700; }
+/* the tracker's outbreak row, the Tasks button's badge */
+.qt-ob { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; padding: 6px 8px; border-radius: 5px; background: rgba(255, 59, 92, 0.12); border: 1px solid rgba(255, 59, 92, 0.45); }
+.qt-ob b { display: block; font: 700 10px 'Silkscreen', Inter, sans-serif; color: #ff8a9b; }
+.qt-ob small { color: #e2e8f0; font: 600 11px Inter, sans-serif; }
+#play-quest.has-claim { position: relative; }
+#play-quest.has-claim::after { content: attr(data-claims); position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 99px; background: #2ee87a; color: #0b1220; font: 800 10px/16px Inter, sans-serif; text-align: center; box-shadow: 0 0 0 2px #0d0e11; }
+/* season: the raid, the invite */
+.ss-raid { border-color: rgba(56, 189, 248, 0.45); background: rgba(14, 116, 144, 0.14); }
+.ss-raid.down { border-color: rgba(46, 232, 122, 0.5); }
+.ss-meter.raid i { background: linear-gradient(90deg, #f43f5e, #fb923c); }
+.ss-mut b { color: #fda4af; }
+.ss-invite { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+/* Chip Fab: fight colours */
+.fab-h { margin: 14px 0 6px; font: 700 11px 'Silkscreen', Inter, sans-serif; color: #ffc83d; }
+.fab-h small { font: 500 11px Inter, sans-serif; color: #94a3b8; margin-left: 6px; }
+.fab-skins { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+.fab-skin { display: grid; justify-items: center; gap: 3px; padding: 8px 6px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.04); color: #fff; cursor: pointer; font: 600 11.5px Inter, sans-serif; }
+.fab-skin i { width: 26px; height: 26px; border-radius: 6px; box-shadow: 0 0 12px currentColor; }
+.fab-skin small { color: #94a3b8; font-size: 10.5px; }
+.fab-skin.on { border-color: #2ee87a; }
+.fab-skin:disabled { opacity: 0.45; cursor: not-allowed; }
+/* contract rows: the Claim button keeps its own size */
+.gm-tasks-modal .qt-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.gm-tasks-modal .qt-row .btn { flex: none; align-self: center; }
 .cb-banner { position: fixed; left: 50%; top: 26%; transform: translateX(-50%); z-index: 43; pointer-events: none; text-align: center; color: #fff; text-shadow: 0 3px 12px rgba(0, 0, 0, 0.8); }
 .cb-banner b { display: block; font: 700 clamp(26px, 5vw, 44px) 'Silkscreen', Inter, sans-serif; letter-spacing: 0.04em; color: #ffc83d; }
 .cb-banner span { display: block; margin-top: 4px; font: 700 14px Inter, sans-serif; }
 .cb-banner.in { animation: cb-in 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); }
 @keyframes cb-in { from { transform: translateX(-50%) scale(1.5); opacity: 0; } }
-.cb-boss { position: fixed; left: 50%; top: 108px; transform: translateX(-50%); width: min(460px, 80vw); z-index: 41; pointer-events: none; text-align: center; font: 700 12px 'Silkscreen', Inter, sans-serif; color: #ff8a9b; }
+.cb-boss { position: fixed; left: 50%; top: 126px; transform: translateX(-50%); width: min(460px, 80vw); z-index: 41; pointer-events: none; text-align: center; font: 700 12px 'Silkscreen', Inter, sans-serif; color: #ff8a9b; }
 .cb-boss div { height: 12px; margin-top: 3px; border: 1px solid #ff1744; background: rgba(15, 0, 6, 0.8); border-radius: 3px; overflow: hidden; }
 .cb-boss i { display: block; height: 100%; background: linear-gradient(90deg, #ff1744, #ffc83d); transition: width 0.12s; }
 .cb-run { position: fixed; right: 16px; top: 62px; z-index: 41; display: grid; gap: 2px; padding: 8px 10px; border-radius: 8px; background: rgba(20, 5, 46, 0.88); border: 1px solid rgba(192, 38, 211, 0.6); color: #fff; font: 700 11px Inter, sans-serif; pointer-events: auto; min-width: 120px; }
@@ -1700,10 +1746,10 @@ body > dialog.game-access[open] { display: grid; }
   .play-hud .play-prompt { bottom: calc(var(--high) + 262px); }
   .play-hud .gm-speed { bottom: calc(var(--high) + 300px); }
   .cb-row { justify-content: flex-start; flex-wrap: wrap; }
-  .cb-pad { position: fixed; right: var(--gap); bottom: calc(var(--high) + 148px); z-index: 42; display: grid; grid-template-columns: repeat(3, 44px); gap: 6px; pointer-events: auto; }
-  .cb-btn { width: 44px; height: 44px; padding: 0; font-size: 8px !important; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.22); background: rgba(15, 20, 32, 0.8); color: #fff; font: 700 10px 'Silkscreen', Inter, sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .cb-pad { position: fixed; right: var(--gap); bottom: calc(var(--high) + 148px); z-index: 42; display: grid; grid-template-columns: repeat(4, 41px); gap: 6px; pointer-events: auto; }
+  .cb-btn { width: 41px; height: 44px; padding: 0; font-size: 8px !important; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.22); background: rgba(15, 20, 32, 0.8); color: #fff; font: 700 10px 'Silkscreen', Inter, sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
   .cb-btn:active { transform: scale(0.94); background: rgba(0, 82, 255, 0.6); }
-  .cb-attack { grid-column: 1 / 4; width: 144px; height: 58px; background: rgba(220, 38, 38, 0.82); border-color: rgba(255, 180, 180, 0.6); font-size: 13px; }
+  .cb-attack { grid-column: 1 / 5; width: 182px; height: 58px; background: rgba(220, 38, 38, 0.82); border-color: rgba(255, 180, 180, 0.6); font-size: 13px; }
   .cb-run { top: auto; right: var(--gap); bottom: calc(var(--high) + 290px); }
   .cb-boss { top: calc(env(safe-area-inset-top) + 96px); }
   body.skate-park .cb-pad, body.skate-park .cb-bar { display: none; }

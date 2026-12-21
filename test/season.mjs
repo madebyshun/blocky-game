@@ -97,6 +97,34 @@ assert.ok((await call('GET', {})).players.some((p) => p.name === '@fresh_one'), 
 assert.equal((await call('GET', { pass: waitPass })).signedIn, false);
 assert.equal((await call('GET', { pass: 'made-up-pass-made-up-pass' })).me, null);
 
+// --- Rift tiers, the weekly raid, weekly crews ---
+assert.deepEqual(waveMix('rift', 3, 1), [6, 3, 1, 0], 'tier 1 has no mites');
+assert.ok(waveMix('rift', 3, 3)[3] > 0, 'higher tiers add Exploit Mites');
+assert.ok(maxKills('rift', 6, 3) > maxKills('rift', 6, 1));
+assert.equal(scoreRun({ mode: 'rift', kills: 10, waves: 2, durationMs: 60e3, tier: 3 }).points, (10 * 10 + 200) * 2, 'tier 3 doubles the points');
+assert.equal(scoreRun({ mode: 'night', kills: 10, waves: 2, durationMs: 60e3, tier: 5 }).points, 300, 'a Night Shift has no tier');
+{
+  const who = '0x' + 'c'.repeat(40);
+  const { token: t2 } = await openSession(who);
+  let q = await call('POST', { body: { action: 'start', mode: 'rift', tier: 2 }, token: t2, ip: '7.7.7.7' });
+  assert.equal(q.status, 403, 'tier 2 is closed until The Rugger falls on tier 1');
+  clock += 10e3;
+  q = await call('POST', { body: { action: 'start', mode: 'rift', tier: 1 }, token: t2, ip: '7.7.7.7' });
+  clock += 7 * 60e3;
+  const before = (await call('GET', {})).raid.hp;
+  q = await call('POST', { body: { action: 'finish', runId: q.runId, kills: full.kills, waves: 6, boss: true }, token: t2, ip: '7.7.7.7' });
+  assert.equal(q.unlocked, 2, 'beating the boss opens the next tier');
+  const view = await call('GET', { query: { address: who } });
+  assert.equal(view.me.tier, 2);
+  assert.equal(view.raid.hp, before - ok.points, 'every point is damage to the weekly raid');
+  assert.equal(view.me.raidDealt, ok.points);
+  assert.ok(view.mutation.name && Array.isArray(view.crewsWeek));
+  clock += 10e3;
+  q = await call('POST', { body: { action: 'start', mode: 'rift', tier: 2 }, token: t2, ip: '7.7.7.7' });
+  assert.ok(q.runId, 'tier 2 is open now'); assert.equal(q.tier, 2);
+  assert.equal((await call('GET', {})).crewsWeek[0]?.tag, 'BASE', 'this week\'s crew board');
+}
+
 // --- saves can't grow faster than play ---
 const prev = sanitizeState({ silicon: 100, chips: 50, cores: 2, xp: 1000, weapons: { blaster: 2 }, armorLv: 1 });
 prev.updatedAt = clock;
@@ -105,7 +133,7 @@ const next = sanitizeState({ silicon: 999999, chips: 60, cores: 500, xp: 1100, w
 assert.equal(next.silicon, 100 + 400 + 60, 'silicon capped to a minute of very fast play');
 assert.equal(next.chips, 60, 'normal gains pass');
 assert.equal(next.cores, 2 + 12 + 3);
-assert.equal(next.weapons.blaster, 2, 'weapon levels never drop'); assert.equal(next.weapons.arc, 3);
+assert.equal(next.weapons.blaster, 2, 'weapon levels never drop'); assert.equal(next.weapons.arc, 5, 'gear tops out at level 5');
 assert.equal(next.armorLv, 1);
 assert.deepEqual(next.plot.damaged, { 0: true }, 'only built tiles can be broken');
 assert.equal(next.consumables['patch-kit'], 0);

@@ -93,6 +93,7 @@ export function createTaskBoard({ onConnect, getName, toast }) {
         ${v.canPay ? `<button type="button" class="btn primary" data-pay="${esc(t.id)}" data-sub="${esc(s.id)}"${dis()}>Pick as winner and pay</button>` : ''}
       </div>`).join('')}
       ${v.mySub && !v.poster && t.status !== 'paid' && !v.canSettle ? '<small class="tb-note">Sent. The poster has until 3 days after the deadline to pick a winner.</small>' : ''}
+      ${t.status === 'paid' && t.payTxHash && t.winner && t.winner === me() ? `<a class="btn primary" target="_blank" rel="noopener" href="https://x.com/intent/post?text=${encodeURIComponent(`I got paid ${formatTaskReward(t)} for a task in BaseCity. The payment, on Base:`)}&url=${encodeURIComponent(scan(t.payTxHash))}">Share the payment on X</a>` : ''}
       ${v.canSettle ? `<button type="button" class="btn" data-settle="${esc(t.id)}"${dis()}>Review time is over: pay the first submitter</button>` : ''}
       ${v.canClose ? `<button type="button" class="btn" data-close="${esc(t.id)}"${dis()}>Close and take back ${esc(formatTaskReward(t))}</button>` : ''}
       <small class="tb-note">Posted by ${v.poster ? 'you' : esc(short(t.requester))}${t.escrowTxHash ? ` · <a href="${scan(t.escrowTxHash)}" target="_blank" rel="noopener">Locked reward</a>` : ''}${t.payTxHash ? ` · <a href="${scan(t.payTxHash)}" target="_blank" rel="noopener">Payment</a>` : ''}</small>
@@ -111,7 +112,7 @@ export function createTaskBoard({ onConnect, getName, toast }) {
     if (tab === 'mine' && !wallet) return '<p class="lp-desc">Connect your wallet to see the tasks you posted or worked on.</p><button type="button" class="btn primary" data-connect>Connect wallet</button>';
     const shown = tasks.filter((t) => { const v = taskView(t, me()); return tab === 'open' ? v.listed : tab === 'mine' ? v.mine : t.status === 'paid'; });
     if (shown.length) return `<div class="tm-list">${shown.map(card).join('')}</div>`;
-    if (tab === 'open') return '<p class="lp-desc">No open tasks right now. Need something done? Post the first one.</p><button type="button" class="btn primary" data-tab="post">Post a task</button>';
+    if (tab === 'open') return '<p class="lp-desc">No paid task is open right now. A task shows up here once someone has locked its USDC reward on Base, so every reward you see is really there. Need something done? Post the first one.</p><button type="button" class="btn primary" data-tab="post">Post a task</button>';
     return `<p class="lp-desc">${tab === 'mine' ? 'You have not posted or worked on a task yet.' : 'No task has been paid yet.'}</p>`;
   }
   function postForm() {

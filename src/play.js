@@ -167,6 +167,22 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     { id: 'myplot', flag: 'built', title: 'Build your first structure', hint: 'Claim your plot, select a tile and place a structure.' },
   ];
 
+  // after the First Shift: what to go for next, one step at a time, up to the Rift's higher tiers
+  const journeyStops = [
+    { id: 'beacon', done: (w) => w.stats.nightShifts >= 1, title: 'Hold a Night Shift', hint: 'Build a turret or two on your plot, then start the shift at the Defense Beacon. Hold 5 waves.' },
+    { id: 'rift', done: (w) => w.stats.riftBest > 0, title: 'Enter the Rift', hint: 'The purple tear in the west. Clear as many waves as you can: it pays far more than digging.' },
+    { id: 'rift', done: (w) => w.stats.bossKills >= 1, title: 'Beat The Rugger', hint: 'It waits on wave 6. Sharpen your pickaxe and make armor at the Chip Fab first. Red on the ground means move.' },
+    { id: 'outbreak', done: (w) => (w.stats.outbreaks || 0) >= 1, title: 'Clear an outbreak', hint: 'Every hour Glitches break out somewhere in the outer districts. A red beam marks the spot.' },
+    { id: 'rift', done: (w) => w.riftTier >= 3, title: 'Reach Rift Tier 3', hint: 'Beating The Rugger opens the next tier: tougher Glitches, more loot, more season points.' },
+  ];
+  function nextGoal() {
+    const p = world.getProgressionSummary();
+    const first = firstShiftStops.find(({ flag }) => !p.firstShift[flag]);
+    if (first) return { ...first, label: `FIRST SHIFT · ${firstShiftStops.indexOf(first) + 1}/${firstShiftStops.length}` };
+    const j = journeyStops.find((g) => !g.done(world));
+    return j ? { ...j, label: `NEXT GOAL · ${journeyStops.indexOf(j) + 1}/${journeyStops.length}` } : null;
+  }
+
   const world = createGameWorld({
     city,
     toast,
@@ -180,7 +196,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     onHeal: (n) => (n ? combat?.heal(n) : combat?.refresh()),
     onOpenAction: (act, arg) => {
       if (act === 'night-shift') { world.closeAll(); combat?.startNight(); return; }
-      if (act === 'rift') { world.closeAll(); combat?.enterRift(); return; }
+      if (act === 'rift') { world.closeAll(); combat?.openGate(); return; }
       if (act === 'skate-run') {
         enterSkatePark();
         return;
@@ -258,6 +274,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   }
 
   function routeFirstShift(id) {
+    if (id === 'outbreak') { const o = combat.outbreak; if (o && !modalOpen()) navigateTo(o.x, o.z, `Outbreak · ${o.name}`); return; }
     const node = GAME_NODES.find((entry) => entry.id === id);
     if (!node || modalOpen()) return;
     navigateTo(...node.enter, node.full);
@@ -267,15 +284,20 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     if (!trackerEl) return;
     const p = world.getProgressionSummary();
     const readyCount = p.dailies.filter((d) => d.ready).length;
-    const nextStop = firstShiftStops.find(({ flag }) => !p.firstShift[flag]);
+    const nextStop = nextGoal();
+    const ob = combat?.outbreak;
+    const obLeft = ob && !ob.done ? Math.max(1, Math.ceil((ob.endsAt - Date.now()) / 60000)) : 0;
+    if (questBtn) questBtn.classList.toggle('has-claim', readyCount > 0);
+    if (questBtn) questBtn.dataset.claims = readyCount ? String(readyCount) : '';
     trackerEl.classList.toggle('first-shift-active', Boolean(nextStop));
     trackerEl.innerHTML = `
       ${nextStop ? `<div class="first-shift">
-        <span>FIRST SHIFT · ${firstShiftStops.indexOf(nextStop) + 1}/${firstShiftStops.length}</span>
+        <span>${nextStop.label}</span>
         <strong>${nextStop.title}</strong>
         <p>${nextStop.hint}</p>
         <button type="button" class="btn primary" data-shift-go="${nextStop.id}">Set GPS</button>
       </div>` : ''}
+      ${obLeft && nextStop?.id !== 'outbreak' ? `<div class="qt-ob"><div><b>OUTBREAK</b><small>${esc(ob.name)} · ${obLeft}m left</small></div><button type="button" class="qt-claim" data-shift-go="outbreak">GPS</button></div>` : ''}
       <div class="qt-head" data-qt-toggle="1">
         ${itemIcon('quest-medal', 16)}
         <b>LV.${p.level} · ${esc(p.rankTitle)}</b>
@@ -566,7 +588,14 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
           ${itemSprite('arc-staff', 36)}
           <div>
             <b>3. Fight in the Rift</b>
-            <span>The purple Rift in the west sends 6 waves of Glitches, ending with The Rugger. Dodge its red ring, heal with <b>H</b>. Every run scores points on the season board.</span>
+            <span>The purple Rift in the west sends 6 waves of Glitches, ending with The Rugger. Red on the ground means move. Three swings make a spin, <b>G</b> is your weapon's big move, <b>H</b> heals. Beat The Rugger to open the next tier.</span>
+          </div>
+        </div>
+        <div class="gmw-step">
+          ${itemSprite('core', 36)}
+          <div>
+            <b>4. Play With the City</b>
+            <span>Every hour an <b>outbreak</b> hits an outer district: follow the red beam for a chest. Join a crew on the Season tab (<b>T</b>): every run is damage to this week's city raid.</span>
           </div>
         </div>
       </div>
@@ -576,6 +605,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         <span><b>V</b> Drive</span>
         <span><b>E</b> Interact</span>
         <span><b>F</b> Attack</span>
+        <span><b>G</b> Skill</span>
         <span><b>Q</b> Dash</span>
         <span><b>R</b> Swap weapon</span>
         <span><b>H</b> Patch Kit</span>
@@ -767,7 +797,8 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         pos.set(back.x, 0, back.z + 1.5);
         riftReturn = null;
       },
-      onRunEnd: (sum) => { showRunCard(sum); syncUserPill(); renderQuestTracker(); },
+      onRunEnd: (sum) => { showRunCard(sum); syncUserPill(); renderQuestTracker(); season.view(true).then(applySeason).catch(() => {}); },
+      onOutbreak: () => { syncUserPill(); renderQuestTracker(); },
     },
   });
   let savedFog = null;
@@ -844,8 +875,17 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   function checkCityGoal() {
     clearTimeout(goalTimer);
     if (!active) return;
-    season.view(true).then((v) => { world.setCityDefended(v.goal.cleared >= v.goal.target); if (v.me) setCrew(v.me.crew); }).catch(() => {});
+    season.view(true).then(applySeason).catch(() => {});
+    renderQuestTracker(); // the outbreak's clock
     goalTimer = setTimeout(checkCityGoal, 5 * 60e3);
+  }
+  // what the season board knows about you that the game should act on: your open tier, a raid reward waiting
+  function applySeason(v) {
+    if (!v) return;
+    world.setCityDefended(v.goal.cleared >= v.goal.target);
+    if (v.me) { setCrew(v.me.crew); world.syncRiftTier(v.me.tier); }
+    const dealt = v.me ? v.me.raidDealt : Number(localStorage.getItem(`basecity:raid:${v.raid.week}`) || 0);
+    if (v.raid.down && dealt > 0 && !world.raidClaimed.includes(v.raid.week)) { world.claimRaid(v.raid.week, v.raid.reward); syncUserPill(); }
   }
   async function renderSeason(force = false) {
     const body = tasksWrap.querySelector('#gm-tasks-body');
@@ -858,8 +898,12 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     if (tasksTab !== 'season' || tasksWrap.hidden) return;
     if (v.me && v.me.crew !== undefined && v.me.crew !== myCrew) setCrew(v.me.crew);
     const pct = Math.min(100, Math.round((v.goal.cleared / v.goal.target) * 100));
-    world.setCityDefended(v.goal.cleared >= v.goal.target);
+    applySeason(v);
     const left = v.season.endsAt - v.season.now;
+    const raidPct = Math.round(((v.raid.max - v.raid.hp) / v.raid.max) * 100);
+    const myDmg = v.me ? v.me.raidDealt : Number(localStorage.getItem(`basecity:raid:${v.raid.week}`) || 0);
+    const invite = `https://www.basecity.space/?crew=${encodeURIComponent(myCrew)}`;
+    const inviteShare = `https://x.com/intent/post?text=${encodeURIComponent(`Join my crew [${myCrew}] in BaseCity. We're taking down ${v.raid.name} this week 🟦`)}&url=${encodeURIComponent(invite)}`;
     const signed = season.signedIn; // a wallet, or the X sign-in that opened the game
     const session = world.account ? await world.getSessionToken() : null;
     body.innerHTML = `
@@ -867,6 +911,12 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         <div><b>CITY GOAL TODAY</b><span>${v.goal.cleared.toLocaleString()} / ${v.goal.target.toLocaleString()} Glitches cleared by everyone</span></div>
         <div class="ss-meter"><i style="width:${pct}%"></i></div>
         <small>${pct >= 100 ? 'Done. The city is defended: +25% silicon and loot for everyone today.' : 'Reach it together and everyone gets +25% silicon and loot for the rest of the day.'}</small>
+      </section>
+      <section class="ss-goal ss-raid${v.raid.down ? ' down' : ''}">
+        <div><b>CITY RAID THIS WEEK · ${esc(v.raid.name.toUpperCase())}</b><span>${v.raid.down ? 'Down. The city took it apart together.' : `${v.raid.hp.toLocaleString()} / ${v.raid.max.toLocaleString()} HP · one health bar for the whole city`}</span></div>
+        <div class="ss-meter raid"><i style="width:${100 - raidPct}%"></i></div>
+        <small>Every point anyone scores in a Rift or a Night Shift is damage. ${myDmg > 0 ? `You dealt ${myDmg.toLocaleString()}.` : 'Deal any damage to share the reward.'} Reward when it falls: ${v.raid.reward.silicon} Si · ${v.raid.reward.chips} Chips · ${v.raid.reward.cores} Cores.</small>
+        <small class="ss-mut"><b>Rift mutation this week · ${esc(v.mutation.name)}:</b> ${esc(v.mutation.desc)}. Your Rift tier: ${world.riftTier}.</small>
       </section>
       <section class="ss-me">
         ${v.me ? `<div><b>${esc(v.me.name)}</b>${v.me.crew ? ` <em>[${esc(v.me.crew)}]</em>` : ''}<span>Rank ${v.me.rank || '—'} · ${v.me.points.toLocaleString()} pts · today ${v.me.todayCounted.toLocaleString()} (best 3 of ${v.me.today.length})</span></div>`
@@ -876,7 +926,8 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       </section>
       <div class="ss-cols">
         <section><h4>PLAYERS</h4>${v.players.length ? v.players.slice(0, 20).map((p) => `<div class="ss-row${p.you ? ' you' : ''}"><i>${p.rank}</i><b>${esc(p.name)}${p.crew ? ` <em>[${esc(p.crew)}]</em>` : ''}</b><span>${p.points.toLocaleString()}</span></div>`).join('') : '<p class="gmu-muted">Nobody yet. Be first: enter the Rift.</p>'}</section>
-        <section><h4>CREWS</h4>${v.crews.length ? v.crews.slice(0, 10).map((c) => `<div class="ss-row${c.tag === myCrew ? ' you' : ''}"><i>${c.rank}</i><b>[${esc(c.tag)}] ${esc(c.name)}</b><span>${c.points.toLocaleString()}</span></div>`).join('') : '<p class="gmu-muted">No crews yet. Start one below.</p>'}
+        <section><h4>CREWS THIS WEEK</h4>${v.crewsWeek.length ? v.crewsWeek.slice(0, 5).map((c) => `<div class="ss-row${c.tag === myCrew ? ' you' : ''}"><i>${c.rank}</i><b>[${esc(c.tag)}] ${esc(c.name)}</b><span>${c.points.toLocaleString()}</span></div>`).join('') : '<p class="gmu-muted">No crew has scored this week yet.</p>'}
+          <h4 style="margin-top:10px">CREWS · SEASON</h4>${v.crews.length ? v.crews.slice(0, 10).map((c) => `<div class="ss-row${c.tag === myCrew ? ' you' : ''}"><i>${c.rank}</i><b>[${esc(c.tag)}] ${esc(c.name)}</b><span>${c.points.toLocaleString()}</span></div>`).join('') : '<p class="gmu-muted">No crews yet. Start one below.</p>'}
           <form class="ss-crew" id="ss-crew">
             <input name="tag" maxlength="5" placeholder="TAG" value="${esc(myCrew)}" autocomplete="off" />
             <input name="name" maxlength="18" placeholder="Crew name (new crews)" autocomplete="off" />
@@ -884,9 +935,10 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
             ${myCrew ? '<button class="btn" type="button" id="ss-leave">Leave</button>' : ''}
           </form>
           <small class="gmu-muted">Your points also count for your crew from the moment you join.</small>
+          ${myCrew ? `<div class="ss-invite"><a class="btn primary" href="${inviteShare}" target="_blank" rel="noopener">Invite on X</a><button class="btn" type="button" id="ss-copy">Copy invite link</button></div>` : ''}
         </section>
       </div>
-      <section><h4>LATELY IN THE CITY</h4>${v.feed.length ? v.feed.slice(0, 8).map((f) => `<div class="ss-feed">${esc(f.name)}${f.crew ? ` [${esc(f.crew)}]` : ''} ${f.boss ? 'took down The Rugger' : `cleared a ${f.mode === 'rift' ? 'Rift run' : 'Night Shift'}`} · ${f.points.toLocaleString()} pts</div>`).join('') : '<p class="gmu-muted">Big runs show up here.</p>'}</section>
+      <section><h4>LATELY IN THE CITY</h4>${v.feed.length ? v.feed.slice(0, 8).map((f) => `<div class="ss-feed">${esc(f.name)}${f.crew ? ` [${esc(f.crew)}]` : ''} ${f.boss ? `took down The Rugger${f.tier > 1 ? ` on Tier ${f.tier}` : ''}` : `cleared a ${f.mode === 'rift' ? 'Rift run' : 'Night Shift'}`} · ${f.points.toLocaleString()} pts</div>`).join('') : '<p class="gmu-muted">Big runs show up here.</p>'}</section>
       <div class="ss-acts">
         <button class="btn primary" type="button" data-go="rift">Go to the Rift</button>
         <button class="btn" type="button" data-go="beacon">Go to my Night Shift beacon</button>
@@ -894,6 +946,10 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       </div>`;
     body.querySelector('#ss-sign')?.addEventListener('click', async () => { await world.getSessionToken(true); renderSeason(true); });
     body.querySelector('#ss-refresh').onclick = () => renderSeason(true);
+    body.querySelector('#ss-copy')?.addEventListener('click', () => { navigator.clipboard?.writeText(invite).then(() => toast?.('CREW', 'Invite link copied', invite)).catch(() => toast?.('CREW', invite, '')); });
+    // came in through a crew invite: the tag is waiting in the form
+    const invited = (() => { try { return localStorage.getItem('basecity:crewInvite') || ''; } catch { return ''; } })();
+    if (invited && !myCrew) { const inp = body.querySelector('#ss-crew [name="tag"]'); if (inp) { inp.value = invited; toast?.('CREW INVITE', `You were invited to [${invited}]`, 'Press Join on the Season tab'); } }
     body.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => { const n = GAME_NODES.find((x) => x.id === b.dataset.go); tasksWrap.hidden = true; if (n) navigateTo(n.enter[0], n.enter[1], n.full); }; });
     const msg = (t) => toast?.('CREW', t, '');
     body.querySelector('#ss-crew').onsubmit = async (e) => {
@@ -921,14 +977,16 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       : !r.counted ? 'This run did not reach the season board. Your loot is safe.'
       : r.counted.counted ? `+${r.counted.added.toLocaleString()} on the season board`
       : r.counted.added === undefined ? 'Sign in on the Season tab so your next run counts' : 'Not in your best 3 today';
+    const tierTxt = r.tier > 1 ? ` Tier ${r.tier}` : '';
+    if (!season.signedIn && r.points > 0) { try { const k = `basecity:raid:${season.cached?.raid?.week ?? 0}`; localStorage.setItem(k, String(Number(localStorage.getItem(k) || 0) + r.points)); } catch { /* none */ } }
     const line = r.mode === 'rift'
-      ? `${r.boss ? 'I took down The Rugger' : `I cleared ${r.waves} waves`} in the BaseCity Rift: ${r.kills} Glitches, ${r.points.toLocaleString()} pts.`
+      ? `${r.boss ? `I took down The Rugger${tierTxt ? ` on${tierTxt}` : ''}` : `I cleared ${r.waves} waves`} in the BaseCity Rift${r.boss ? '' : tierTxt}: ${r.kills} Glitches, ${r.points.toLocaleString()} pts.`
       : `${r.won ? 'I held my plot through a Night Shift' : r.left ? 'I fought a Night Shift on my plot' : 'Glitches broke into my plot'} in BaseCity: ${r.kills} cleared, ${r.points.toLocaleString()} pts.`;
     const share = `https://x.com/intent/post?text=${encodeURIComponent(`${line}${myCrew ? ` [${myCrew}]` : ''} Come defend the city on Base 🟦`)}&url=${encodeURIComponent('https://www.basecity.space')}`;
     runCard.innerHTML = `
       <div class="td rc-card" role="dialog" aria-modal="true" aria-label="Run result">
         <div class="rc-top ${r.won || r.boss ? 'win' : 'lose'}">
-          <small>${r.mode === 'rift' ? 'THE RIFT' : 'NIGHT SHIFT'} · SEASON 1</small>
+          <small>${r.mode === 'rift' ? `THE RIFT${r.tier > 1 ? ` · TIER ${r.tier}` : ''}` : 'NIGHT SHIFT'} · SEASON 1</small>
           <b>${title}</b>
           <span>${esc(name)}${myCrew ? ` [${esc(myCrew)}]` : ''}</span>
         </div>
@@ -937,6 +995,8 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
           <div><b>${r.waves}</b><span>waves</span></div>
           <div><b>${r.kills}</b><span>Glitches</span></div>
         </div>
+        ${r.unlocked ? `<p class="rc-note rc-unlock">TIER ${r.unlocked} IS OPEN: tougher Glitches, ×${1 + (r.unlocked - 1) * 0.5} points, more loot.</p>` : ''}
+        ${r.points > 0 ? `<p class="rc-note">${r.points.toLocaleString()} damage to this week's city raid.</p>` : ''}
         ${r.mode === 'night' && r.broken ? `<p class="rc-note">${r.broken} structure${r.broken > 1 ? 's' : ''} broke. Repair in Plot Studio (P) to get the buffs back.</p>` : ''}
         ${counted ? `<p class="rc-note">${esc(counted)}</p>` : ''}
         <div class="rc-acts">
@@ -1178,6 +1238,12 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     // Spawn Builder & open Welcome Popup IMMEDIATELY (0ms) before async RPC checks
     spawnAvatar(makeDefaultBuilder());
     updateQuestHud();
+    try { // a crew invite link: keep the tag for the Season tab
+      const inv = new URLSearchParams(location.search).get('crew');
+      if (inv && /^[A-Za-z0-9]{2,5}$/.test(inv)) localStorage.setItem('basecity:crewInvite', inv.toUpperCase());
+      // a new player sees the guide once, on their own
+      if (!localStorage.getItem('basecity:welcomed') && !(world.stats.kills > 0)) { localStorage.setItem('basecity:welcomed', '1'); setTimeout(() => { if (active && !modalOpen()) openWelcome(); }, 600); }
+    } catch { /* none */ }
     syncModeButtons();
     syncUserPill();
     renderQuestTracker();
@@ -1404,6 +1470,18 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       }
     }
 
+    { // this hour's outbreak: a red pulse on the map until it is cleared
+      const ob = combat.outbreak;
+      if (ob && !ob.done && !combat.inRift) {
+        const [ox, oy] = worldToMap(ob.x, ob.z, W);
+        const pulse = 0.5 + Math.sin(performance.now() / 260) * 0.5;
+        g.fillStyle = `rgba(255, 59, 92, ${0.25 + pulse * 0.2})`;
+        g.beginPath(); g.arc(ox, oy, (large ? 13 : 7) + pulse * 3, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#ff3b5c';
+        g.beginPath(); g.arc(ox, oy, large ? 5 : 3, 0, Math.PI * 2); g.fill();
+        if (large) { g.font = '700 11px Inter, sans-serif'; g.fillStyle = '#fecdd3'; g.textAlign = 'center'; g.fillText('OUTBREAK', ox, oy - 18); }
+      }
+    }
     const [px, py] = worldToMap(pos.x, pos.z, W);
     if (navGoal) {
       const [gx, gy] = worldToMap(navGoal.x, navGoal.z, W);
@@ -1991,6 +2069,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       if (e.code === 'KeyK') skatePlaza.requestAirTrick('spin360');
     }
     if (e.code === 'KeyF') combat.attack();
+    if (e.code === 'KeyG') combat.skill();
     if (e.code === 'KeyQ') combat.dash();
     if (e.code === 'KeyR') combat.swapWeapon();
     if (e.code === 'KeyH') world.useConsumable('patch-kit');

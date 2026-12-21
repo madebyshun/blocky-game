@@ -18,18 +18,25 @@ export const MODES = {
   night: { waves: 5, bossWave: 0, label: 'Night Shift' },
 };
 
-// What a wave sends at you: [rug bugs, fud wisps, gas golems]. The boss wave adds The Rugger.
-export function waveMix(mode, wave) {
-  if (mode === 'night') return [2 + wave, wave >= 2 ? wave - 1 : 0, wave >= 3 ? wave - 2 : 0];
-  if (wave >= MODES.rift.bossWave) return [3, 2, 0];
-  return [3 + wave, wave >= 2 ? wave : 0, wave >= 3 ? wave - 2 : 0];
+// The Rift has tiers. Beating The Rugger on a tier opens the next one: tougher Glitches, Exploit Mites, more
+// loot and more season points. Tier 1 is the Rift as it always was.
+export const MAX_TIER = 5;
+export const cleanTier = (v) => Math.min(MAX_TIER, Math.max(1, Math.floor(Number(v) || 1)));
+export const tierPoints = (tier) => 1 + (cleanTier(tier) - 1) * 0.5; // x1, x1.5, x2, x2.5, x3
+
+// What a wave sends at you: [rug bugs, fud wisps, gas golems, exploit mites]. The boss wave adds The Rugger.
+export function waveMix(mode, wave, tier = 1) {
+  if (mode === 'night') return [2 + wave, wave >= 2 ? wave - 1 : 0, wave >= 3 ? wave - 2 : 0, 0];
+  const mites = tier >= 2 ? Math.min(6, tier - 1 + Math.floor(wave / 2)) : 0;
+  if (wave >= MODES.rift.bossWave) return [3, 2, 0, mites ? 2 : 0];
+  return [3 + wave, wave >= 2 ? wave : 0, wave >= 3 ? wave - 2 : 0, mites];
 }
 
-export function maxKills(mode, waves) {
+export function maxKills(mode, waves, tier = 1) {
   let n = 0;
   for (let w = 1; w <= waves; w++) {
-    const [a, b, c] = waveMix(mode, w);
-    n += a + b + c + (mode === 'rift' && w === MODES.rift.bossWave ? 1 + 9 : 0); // the boss and the bugs it calls
+    const [a, b, c, d] = waveMix(mode, w, tier);
+    n += a + b + c + d + (mode === 'rift' && w === MODES.rift.bossWave ? 1 + 9 : 0); // the boss and the bugs it calls
   }
   return n;
 }
@@ -37,18 +44,19 @@ export function maxKills(mode, waves) {
 export const MIN_WAVE_MS = 8000; // nobody clears a wave faster than this
 
 // Points for a run, and whether it could have happened in the time it took.
-export function scoreRun({ mode, kills = 0, waves = 0, boss = false, durationMs = 0 }) {
+export function scoreRun({ mode, kills = 0, waves = 0, boss = false, durationMs = 0, tier = 1 }) {
   const m = MODES[mode];
   if (!m) return { ok: false, reason: 'mode' };
   kills = Math.floor(Number(kills) || 0); waves = Math.floor(Number(waves) || 0);
   if (waves < 0 || waves > m.waves || kills < 0) return { ok: false, reason: 'range' };
-  if (kills > maxKills(mode, Math.min(m.waves, waves + 1))) return { ok: false, reason: 'kills' };
+  tier = mode === 'rift' ? cleanTier(tier) : 1;
+  if (kills > maxKills(mode, Math.min(m.waves, waves + 1), tier)) return { ok: false, reason: 'kills' };
   if (durationMs < waves * MIN_WAVE_MS) return { ok: false, reason: 'too fast' };
   if (kills > Math.max(4, durationMs / 700)) return { ok: false, reason: 'kill rate' };
   const bossDown = Boolean(boss) && mode === 'rift' && waves >= m.bossWave;
   if (boss && !bossDown) return { ok: false, reason: 'boss' };
-  const points = kills * 10 + waves * 100 + (bossDown ? 1000 : 0) + (waves >= m.waves ? 250 : 0);
-  return { ok: true, points, kills, waves, boss: bossDown };
+  const points = Math.round((kills * 10 + waves * 100 + (bossDown ? 1000 : 0) + (waves >= m.waves ? 250 : 0)) * tierPoints(tier));
+  return { ok: true, points, kills, waves, boss: bossDown, tier };
 }
 
 // The season total from each day's scores: the best `bestPerDay` of every day, added up.
@@ -63,5 +71,34 @@ export const cleanTag = (v) => {
 export const cleanName = (v) => String(v || '').replace(/[<>"'`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 18);
 
 // The whole city's daily goal: every glitch anyone clears counts.
-export const CITY_GOAL = 2500;
+export const CITY_GOAL = 800; // within reach of a handful of players in a day; raise it as the city fills up
 export const utcDay = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
+
+// ---------- things the whole city shares, worked out from the clock so every player sees the same ----------
+export const utcWeek = (t = Date.now()) => Math.floor((t - Date.UTC(2026, 11, 14)) / (7 * 86400e3)); // weeks turn over on Monday 00:00 UTC
+
+// This week's mutation in the Rift: the same for everyone, a new one every Monday.
+export const MUTATIONS = [
+  { id: 'frenzy', name: 'Frenzy', desc: 'Glitches move 20% faster' },
+  { id: 'storm', name: 'FUD Storm', desc: 'Wisps fire three orbs at once' },
+  { id: 'thick', name: 'Thick Skin', desc: 'Glitches have 25% more health' },
+  { id: 'volatile', name: 'Volatile', desc: 'Glitches burst when they fall: step back' },
+];
+export const weekMutation = (t = Date.now()) => MUTATIONS[((utcWeek(t) % MUTATIONS.length) + MUTATIONS.length) % MUTATIONS.length];
+
+// The weekly raid: one boss with one health bar for the whole city. Every point anyone scores in a run is damage.
+export const RAID = { name: 'The Whale', hp: 40000, reward: { silicon: 300, chips: 120, cores: 5 } };
+
+// An outbreak: every hour Glitches break out somewhere in the outer districts. Clear it for a chest.
+export const OUTBREAK_SPOTS = [ // street corners next to each place (lots sit 8 apart), so there is room to fight
+  { id: 'woods', name: 'West Woods', x: -36, z: 20 },
+  { id: 'field', name: 'the East Soccer Field', x: 36, z: -12 },
+  { id: 'park', name: 'Central Park', x: -12, z: 4 },
+  { id: 'south', name: 'the South Field', x: 36, z: 44 },
+  { id: 'westfield', name: 'the West Soccer Field', x: -52, z: 12 },
+];
+export function outbreakAt(t = Date.now()) {
+  const slot = Math.floor(t / 3600e3);
+  const spot = OUTBREAK_SPOTS[(slot * 7 + 3) % OUTBREAK_SPOTS.length];
+  return { slot, ...spot, endsAt: (slot + 1) * 3600e3 };
+}

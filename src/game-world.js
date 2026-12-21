@@ -52,7 +52,7 @@ export const SHOP_CATALOG = [
   { id: 'pickaxe-2', cat: 'tools', name: 'Obsidian Pickaxe Lv.2', desc: '+4 Silicon per mine at River Quarry', costSilicon: 30, costChips: 8, usdcPrice: 0, toolKey: 'pickaxeLv', toolVal: 2 },
   { id: 'pickaxe-3', cat: 'tools', name: 'Quantum Drill Lv.3', desc: '+9 Silicon per mine & lower energy cost (8 EN)', costSilicon: 75, costChips: 24, usdcPrice: 2, toolKey: 'pickaxeLv', toolVal: 3 },
   { id: 'battery-2', cat: 'tools', name: 'Solar Battery Pack', desc: '+40 Max Energy cap for longer mining sessions', costSilicon: 25, costChips: 10, usdcPrice: 1, toolKey: 'batteryLv', toolVal: 2 },
-  { id: 'chip-rig', cat: 'buildings', name: 'Mini Chip Rig', desc: 'Generates +4 / +7 / +11 AI Chips/hr on Plot (Max 3)', effect: '+4/7/11 Chips/hr', maxPlot: 3, buildSi: 12, buildChips: 4, costSilicon: 20, costChips: 12, usdcPrice: 2, color: 0x2ee87a, height: 2.2 },
+  { id: 'chip-rig', cat: 'buildings', name: 'Mini Chip Rig', desc: 'Generates +12 / +22 / +36 AI Chips/hr on Plot (Max 3)', effect: '+12/22/36 Chips/hr', maxPlot: 3, buildSi: 12, buildChips: 4, costSilicon: 20, costChips: 12, usdcPrice: 2, color: 0x2ee87a, height: 2.2 },
   { id: 'stock-tower', cat: 'buildings', name: 'Personal Stock Tower', desc: '+10% / +18% / +28% Chip & Mining Yield on Plot (Max 1)', effect: '+10/18/28% Yield', maxPlot: 1, buildSi: 18, buildChips: 8, costSilicon: 30, costChips: 18, usdcPrice: 3, color: 0x0052ff, height: 4.4 },
   { id: 'x402-booth', cat: 'buildings', name: 'x402 Research Booth', desc: '+15% / +28% / +45% Citizen XP on all actions (Max 1)', effect: '+15/28/45% XP', maxPlot: 1, buildSi: 16, buildChips: 6, costSilicon: 25, costChips: 15, usdcPrice: 2, color: 0xa855f7, height: 2.0 },
   { id: 'billboard', cat: 'buildings', name: 'Custom Neon Billboard', desc: 'Displays your Plot Name in 3D & +5/10/16% Silicon mine (Max 1)', effect: '+5/10/16% Silicon', maxPlot: 1, buildSi: 8, buildChips: 3, costSilicon: 15, costChips: 8, usdcPrice: 1, color: 0xffc83d, height: 2.8 },
@@ -72,12 +72,25 @@ export const SHOP_CATALOG = [
 export const FAB_RECIPES = [
   { id: 'chips', name: 'AI Chips ×4', desc: 'Refine raw silicon.', si: 10, chips: 0, cores: 0, sprite: 'chips' },
   { id: 'patch-kit', name: 'Patch Kit', desc: 'Heals 50 HP (H).', si: 8, chips: 2, cores: 0, sprite: 'patch-kit' },
-  { id: 'pickaxe', name: 'Pickaxe Edge', desc: 'Sharpen your pickaxe for fighting. Mining speed comes from the pickaxe tier.', levels: [null, { si: 30, chips: 12, cores: 1 }, { si: 90, chips: 45, cores: 5 }], sprite: 'pickaxe-2' },
-  { id: 'blaster', name: 'Chip Blaster', desc: 'Shoots from range. Each shot burns 1 silicon.', levels: [{ si: 30, chips: 12, cores: 0 }, { si: 60, chips: 30, cores: 2 }, { si: 120, chips: 60, cores: 6 }], sprite: 'blaster' },
-  { id: 'arc', name: 'Arc Staff', desc: 'Lightning that jumps between Glitches. Costs Energy.', levels: [{ si: 40, chips: 30, cores: 3 }, { si: 80, chips: 60, cores: 6 }, { si: 160, chips: 110, cores: 12 }], sprite: 'arc-staff' },
-  { id: 'armor', name: 'Plate Armor', desc: '+25 max HP each level.', levels: [{ si: 25, chips: 10, cores: 0 }, { si: 60, chips: 25, cores: 3 }, { si: 120, chips: 50, cores: 8 }], sprite: 'armor' },
+  { id: 'core', name: 'Core Forge', desc: 'Press spare silicon and chips into one Core.', si: 120, chips: 40, cores: 0, sprite: 'core' },
+  { id: 'pickaxe', name: 'Pickaxe Edge', desc: 'Sharpen your pickaxe for fighting. Skill: Quake (G).', levels: [null, { si: 30, chips: 12, cores: 1 }, { si: 90, chips: 45, cores: 5 }, { si: 260, chips: 120, cores: 10 }, { si: 600, chips: 260, cores: 18 }], sprite: 'pickaxe-2' },
+  { id: 'blaster', name: 'Chip Blaster', desc: 'Shoots from range. Each shot burns 1 silicon. Skill: Overcharge (G).', levels: [{ si: 30, chips: 12, cores: 0 }, { si: 60, chips: 30, cores: 2 }, { si: 120, chips: 60, cores: 6 }, { si: 300, chips: 140, cores: 11 }, { si: 650, chips: 280, cores: 18 }], sprite: 'blaster' },
+  { id: 'arc', name: 'Arc Staff', desc: 'Lightning that jumps between Glitches. Costs Energy. Skill: Storm (G).', levels: [{ si: 40, chips: 30, cores: 3 }, { si: 80, chips: 60, cores: 6 }, { si: 160, chips: 110, cores: 12 }, { si: 340, chips: 180, cores: 16 }, { si: 700, chips: 320, cores: 22 }], sprite: 'arc-staff' },
+  { id: 'armor', name: 'Plate Armor', desc: '+25 max HP each level.', levels: [{ si: 25, chips: 10, cores: 0 }, { si: 60, chips: 25, cores: 3 }, { si: 120, chips: 50, cores: 8 }, { si: 280, chips: 120, cores: 12 }, { si: 600, chips: 240, cores: 18 }], sprite: 'armor' },
 ];
-export const WEAPON_DMG = { pickaxe: [14, 20, 28], blaster: [8, 12, 17], arc: [24, 32, 44] };
+// Levels 4 and 5 are where spare silicon goes once the Rift's higher tiers open.
+export const WEAPON_DMG = { pickaxe: [14, 20, 28, 38, 50], blaster: [8, 12, 17, 23, 30], arc: [24, 32, 44, 58, 74] };
+export const MAX_GEAR_LV = 5;
+
+// The colour of your slash, your bolts and your dash. Looks only: it changes no number.
+export const FX_SKINS = [
+  { id: 'ice', name: 'Ice', color: 0xbfdbfe, si: 0, cores: 0 },
+  { id: 'gold', name: 'Gold Rush', color: 0xffc83d, si: 250, cores: 0 },
+  { id: 'toxic', name: 'Toxic', color: 0x4ade80, si: 250, cores: 0 },
+  { id: 'ember', name: 'Ember', color: 0xfb7185, si: 250, cores: 0 },
+  { id: 'rift', name: 'Rift Violet', color: 0xe879f9, si: 400, cores: 3 },
+  { id: 'base', name: 'Base Blue', color: 0x2e7dff, si: 600, cores: 5 },
+];
 
 export { itemSprite, itemIcon };
 
@@ -97,6 +110,7 @@ const CITY_CONTRACTS = [
   { id: 'craft', title: 'Fab Operator', desc: 'Make anything at the Chip Fab twice', target: 2, rewardSi: 15, rewardChips: 8, rewardXp: 60 },
   { id: 'night', title: 'Hold the Block', desc: 'Survive a Night Shift on your plot', target: 1, rewardSi: 25, rewardChips: 12, rewardXp: 100, rewardCores: 1 },
   { id: 'rift', title: 'Rift Runner', desc: 'Clear 3 waves in the Rift', target: 3, rewardSi: 30, rewardChips: 15, rewardXp: 120, rewardCores: 2 },
+  { id: 'outbreak', title: 'First Responder', desc: 'Clear this hour\'s outbreak in the outer districts', target: 1, rewardSi: 30, rewardChips: 15, rewardXp: 110, rewardCores: 1 },
 ];
 
 const BASE_ECO_BRIEFS = [
@@ -187,7 +201,8 @@ function defaultState() {
     weapons: { pickaxe: 1, blaster: 0, arc: 0 }, // 0: not made yet, then Lv.1 to Lv.3. Only the Chip Fab raises these: nothing that fights is sold
     armorLv: 0,
     weapon: 'pickaxe', // in hand
-    stats: { kills: 0, bossKills: 0, nightShifts: 0, riftBest: 0, deaths: 0 },
+    stats: { kills: 0, bossKills: 0, nightShifts: 0, riftBest: 0, deaths: 0, riftTier: 1, outbreaks: 0 }, // riftTier: the highest tier open to you
+    skin: 'ice', skins: ['ice'], raidClaimed: [],
     blueprints: [...STARTER_BLUEPRINTS],
     consumables: { 'gm-espresso': 2, 'overclock-core': 1, 'warp-beacon': 1, 'patch-kit': 2 },
     overdriveUntil: 0,
@@ -247,7 +262,7 @@ export function computePlotBuffs(placements = {}, damaged = {}) {
     const lv = p.lv;
     if (damaged?.[slot]) { broken++; continue; } // broken in a Night Shift: repair it to get its buff back
     plotScore += lv * 10;
-    if (p.id === 'chip-rig') rigChipsHr += lv === 3 ? 11 : lv === 2 ? 7 : 4;
+    if (p.id === 'chip-rig') rigChipsHr += lv === 3 ? 36 : lv === 2 ? 22 : 12;
     if (p.id === 'stock-tower') yieldBonus += lv === 3 ? 0.28 : lv === 2 ? 0.18 : 0.10;
     if (p.id === 'x402-booth') xpBonus += lv === 3 ? 0.45 : lv === 2 ? 0.28 : 0.15;
     if (p.id === 'billboard') siliconBonus += lv === 3 ? 0.16 : lv === 2 ? 0.10 : 0.05;
@@ -395,7 +410,9 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
         weapons: { ...defaultState().weapons, ...(saved.weapons || {}) },
         stats: { ...defaultState().stats, ...(saved.stats || {}) },
         cores: Math.max(0, Number(saved.cores) || 0),
-        armorLv: Math.min(3, Math.max(0, Number(saved.armorLv) || 0)),
+        armorLv: Math.min(MAX_GEAR_LV, Math.max(0, Number(saved.armorLv) || 0)),
+        skins: Array.isArray(saved.skins) && saved.skins.length ? saved.skins : ['ice'],
+        raidClaimed: Array.isArray(saved.raidClaimed) ? saved.raidClaimed : [],
         plot: {
           ...defaultState().plot,
           ...(saved.plot || {}),
@@ -550,13 +567,16 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     } else if (r.id === 'patch-kit') {
       state.consumables['patch-kit'] = Number(state.consumables['patch-kit'] || 0) + 1;
       msg = 'Patch Kit ready (H)';
+    } else if (r.id === 'core') {
+      state.cores += 1;
+      msg = '+1 Core';
     } else if (r.id === 'armor') {
       state.armorLv = lvNow + 1;
       msg = `Plate Armor Lv.${state.armorLv} · ${100 + state.armorLv * 25} max HP`;
     } else {
       state.weapons[r.id] = lvNow + 1;
-      if (lvNow === 0) state.weapon = r.id;
-      msg = `${r.name} Lv.${lvNow + 1} · R to switch weapons`;
+      // a new weapon stays in your pack until you pick it (R): the pickaxe costs nothing to swing
+      msg = lvNow === 0 && r.id !== 'pickaxe' ? `${r.name} made · press R to take it in hand` : `${r.name} Lv.${lvNow + 1}`;
     }
     bumpDaily('craft', 1);
     const xpGain = addXp(r.levels ? 40 : 14);
@@ -1023,8 +1043,17 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
           <span class="mc-bal-chip">${itemSprite('core', 20)}<b>${state.cores}</b> Cores</span>
         </div>
         <p class="gmu-muted" style="margin:0 0 8px">Cores only drop from Glitches: the quarry, Night Shifts and the Rift.</p>
-        <div class="gm-poi-list">${rows}</div>`;
+        <div class="gm-poi-list">${rows}</div>
+        <h4 class="fab-h">FIGHT COLOURS <small>the glow of your slash, bolts and dash · looks only</small></h4>
+        <div class="fab-skins">${FX_SKINS.map((k) => {
+          const own = state.skins.includes(k.id), on = state.skin === k.id;
+          const can = own || (state.silicon >= k.si && state.cores >= k.cores);
+          return `<button type="button" class="fab-skin${on ? ' on' : ''}" data-skin="${k.id}" ${can ? '' : 'disabled'}>
+            <i style="background:#${k.color.toString(16).padStart(6, '0')}"></i><b>${esc(k.name)}</b>
+            <small>${on ? 'In use' : own ? 'Use' : `${k.si} Si${k.cores ? ` · ${k.cores} Cores` : ''}`}</small></button>`;
+        }).join('')}</div>`;
       body.querySelectorAll('[data-fab]').forEach((btn) => { btn.onclick = () => { if (craftFab(btn.dataset.fab)) renderUserModal(); }; });
+      body.querySelectorAll('[data-skin]').forEach((btn) => { btn.onclick = () => { if (buySkin(btn.dataset.skin)) renderUserModal(); }; });
       return;
     }
 
@@ -1301,7 +1330,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     if (plotBuffs.rigChipsHr <= 0) return 0;
     const hrs = Math.max(0, (Date.now() - (state.plot.lastHarvestAt || Date.now())) / 3600000);
     const totalMult = buffs.chipMult * (1 + plotBuffs.yieldBonus);
-    return Math.min(120, Math.floor(hrs * plotBuffs.rigChipsHr * totalMult));
+    return Math.min(400, Math.floor(hrs * plotBuffs.rigChipsHr * totalMult));
   }
 
   function renderPlotStudio() {
@@ -1742,8 +1771,11 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
       bumpDaily('mine', 1);
       if (!state.questsDone.includes('first_shift_mine')) state.questsDone.push('first_shift_mine');
       saveState();
-      toast?.('SILICON MINED', `+${gain} Silicon · +${xpGain} XP`, `Total: ${state.silicon} Silicon · ${state.energy} Energy`);
-      onMined?.();
+      // a rich vein now and then: digging is one more way to a Core, not only fighting
+      const vein = Math.random() < 0.07;
+      if (vein) state.cores += 1;
+      toast?.(vein ? 'RICH VEIN · +1 CORE' : 'SILICON MINED', `+${gain} Silicon · +${xpGain} XP`, `Total: ${state.silicon} Silicon · ${state.energy} Energy`);
+      onMined?.({ vein });
       return;
     }
     if (node.kind === 'night-shift' || node.kind === 'rift') {
@@ -1821,7 +1853,9 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     rechargeEnergy();
     const qty = Number(state.consumables?.[id] || 0);
     if (qty <= 0) {
-      toast?.('OUT OF STOCK', 'Visit Supply Shop (B)', 'Craft or buy more consumables');
+      // there is no B key in Game Mode: point at where each one is really made
+      if (id === 'patch-kit') toast?.('NO PATCH KITS', 'Make more at the Chip Fab (U)', '8 Si · 2 Chips each');
+      else toast?.('OUT OF STOCK', 'Supply Shop: open your plot (P)', 'Browse Supply Shop');
       return false;
     }
     if (id === 'gm-espresso') {
@@ -1978,7 +2012,8 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
   function getCombatProfile() {
     return {
       weapon: state.weapons[state.weapon] || state.weapon === 'pickaxe' ? state.weapon : 'pickaxe',
-      weapons: { pickaxe: Math.min(3, Math.max(1, state.weapons.pickaxe || 1)), blaster: state.weapons.blaster || 0, arc: state.weapons.arc || 0 },
+      weapons: { pickaxe: Math.min(MAX_GEAR_LV, Math.max(1, state.weapons.pickaxe || 1)), blaster: state.weapons.blaster || 0, arc: state.weapons.arc || 0 },
+      fxColor: (FX_SKINS.find((k) => k.id === state.skin) || FX_SKINS[0]).color,
       maxHp: 100 + (state.armorLv || 0) * 25,
       kits: Number(state.consumables['patch-kit'] || 0),
       silicon: state.silicon,
@@ -2018,10 +2053,43 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     bumpDaily('glitch', n);
     scheduleSave();
   }
-  function recordRun({ mode, waves = 0, won = false, points = 0 }) {
+  // returns the tier this run opened, if it opened one
+  function recordRun({ mode, waves = 0, won = false, points = 0, tier = 1, boss = false }) {
+    let unlocked = 0;
     if (mode === 'night' && won) { state.stats.nightShifts += 1; bumpDaily('night', 1); }
-    if (mode === 'rift') { bumpDaily('rift', waves); state.stats.riftBest = Math.max(state.stats.riftBest || 0, points); }
+    if (mode === 'rift') {
+      bumpDaily('rift', waves); state.stats.riftBest = Math.max(state.stats.riftBest || 0, points);
+      const open = Math.max(1, state.stats.riftTier || 1);
+      if (boss && tier >= open && open < 5) { state.stats.riftTier = open + 1; unlocked = open + 1; }
+    }
     saveState(true);
+    return unlocked;
+  }
+  function recordOutbreak() { state.stats.outbreaks = (state.stats.outbreaks || 0) + 1; bumpDaily('outbreak', 1); saveState(true); }
+  // the server keeps the tier too (a signed-in player on a new browser): take the higher one
+  function syncRiftTier(t) { const n = Math.min(5, Math.max(1, Math.floor(Number(t) || 1))); if (n > (state.stats.riftTier || 1)) { state.stats.riftTier = n; saveState(); } }
+  // the weekly raid's reward, once a week, for anyone who dealt damage
+  function claimRaid(week, reward) {
+    if (state.raidClaimed.includes(week)) return false;
+    state.raidClaimed = [...state.raidClaimed.slice(-8), week];
+    state.silicon += reward.silicon; state.chips += reward.chips; state.cores += reward.cores;
+    addXp(200);
+    saveState(true);
+    toast?.('RAID REWARD', `+${reward.silicon} Si · +${reward.chips} Chips · +${reward.cores} Cores`, 'The Whale is down. Thank you for your damage.');
+    return true;
+  }
+  function buySkin(id) {
+    const k = FX_SKINS.find((x) => x.id === id);
+    if (!k) return false;
+    if (!state.skins.includes(id)) {
+      if (state.silicon < k.si || state.cores < k.cores) return false;
+      state.silicon -= k.si; state.cores -= k.cores;
+      state.skins = [...state.skins, id];
+    }
+    state.skin = id;
+    saveState(true);
+    onHeal?.();
+    return true;
   }
   function recordDeath() { state.stats.deaths += 1; const lost = Math.floor(state.silicon * 0.1); state.silicon -= lost; saveState(); return lost; }
   // where each structure on the plot stands in the world, for the Night Shift
@@ -2068,7 +2136,10 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     get account() { return getWallet().account || ''; },
     getCombatProfile, setWeapon, spendSilicon, spendEnergy, grantLoot, recordKills, recordRun, recordDeath,
     grantEnergy(n) { rechargeEnergy(); state.energy = Math.min(state.maxEnergy, state.energy + n); },
-    getPlotStructures, breakStructures, setCityDefended, craftFab,
+    getPlotStructures, breakStructures, setCityDefended, craftFab, recordOutbreak, syncRiftTier, claimRaid, buySkin,
+    get riftTier() { return Math.max(1, state.stats.riftTier || 1); },
+    get raidClaimed() { return [...state.raidClaimed]; },
+    get silicon() { return state.silicon; },
     get plotClaimed() { return state.plot.claimed; },
     get stats() { return { ...state.stats }; },
     refreshPortfolio,

@@ -1,6 +1,7 @@
 // Season board for Game Mode: runs (Rift / Night Shift), crews, the city's daily goal and a feed of big moments.
 //   GET  /api/season[?address=0x..]                 the season, top players, top crews, today's city goal, the feed, you
-//   POST { action: 'start', mode }                    a run id; the server keeps when it started
+//   POST { action: 'start', mode, tier }              a run id; the server keeps when it started. A Rift tier above 1
+//                                                     has to be opened first, by beating The Rugger on the tier below
 //   POST { action: 'finish', runId, kills, waves, boss, name }   scores it (src/season-rules.js) and, signed in, counts it
 //   POST { action: 'kills', n }                       glitches cleared outside a run (the quarry), for the city goal
 //   POST { action: 'crew', tag, name }                join or start a crew (signed in)
@@ -10,7 +11,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { kv, kvPipe, useKv, KEY_BASE, env } from './_store.js';
 import { sessionAddress } from './rpg-state.js';
 import { passPlayer } from './game-access.js';
-import { SEASON, MODES, scoreRun, dayTotal, cleanTag, cleanName, CITY_GOAL, utcDay } from '../src/season-rules.js';
+import { SEASON, MODES, scoreRun, dayTotal, cleanTag, cleanName, CITY_GOAL, utcDay, utcWeek, cleanTier, RAID, weekMutation } from '../src/season-rules.js';
 
 const K = `${KEY_BASE}:season:${SEASON.id}`;
 const sha = (s) => createHash('sha256').update(String(s)).digest('hex').slice(0, 24);
@@ -72,22 +73,32 @@ async function signedIn(req) {
 }
 
 export async function seasonView(addr = '', myName = '') {
-  const [top, crews, cleared, feedRaw] = await Promise.all([
+  const week = utcWeek();
+  const [top, crews, cleared, feedRaw, weekCrews, raidDmg] = await Promise.all([
     S.ztop(`${K}:board`, 50), S.ztop(`${K}:crews`, 20), S.get(`${KEY_BASE}:goal:${utcDay()}`), S.list(`${K}:feed`, 20),
+    S.ztop(`${K}:crewsweek:${week}`, 10), S.get(`${K}:raid:${week}`),
   ]);
   const infos = await S.hmget(`${K}:players`, top.map(([a]) => a));
   const players = top.map(([a, points], i) => { const p = parse(infos[i], {}); return { rank: i + 1, name: p.name || short(a), crew: p.crew || '', points, you: a === addr }; });
   const crewInfo = await S.hmget(`${K}:crewinfo`, crews.map(([t]) => t));
   const crewList = crews.map(([tag, points], i) => ({ rank: i + 1, tag, name: parse(crewInfo[i], {}).name || tag, points }));
+  const weekInfo = await S.hmget(`${K}:crewinfo`, weekCrews.map(([t]) => t));
+  const crewsWeek = weekCrews.map(([tag, points], i) => ({ rank: i + 1, tag, name: parse(weekInfo[i], {}).name || tag, points }));
   let me = null;
   if (addr) {
-    const [pos, info, today] = await Promise.all([S.zme(`${K}:board`, addr), playerOf(addr, myName), S.get(`${K}:day:${utcDay()}:${addr}`)]);
+    const [pos, info, today, tier, dealt] = await Promise.all([
+      S.zme(`${K}:board`, addr), playerOf(addr, myName), S.get(`${K}:day:${utcDay()}:${addr}`), S.hget(`${K}:tier`, addr), S.hget(`${K}:raidme:${week}`, addr),
+    ]);
     const scores = parse(today, []);
-    me = { points: pos?.points || 0, rank: pos?.rank || null, name: info.name, crew: info.crew, today: scores, todayCounted: dayTotal(scores) };
+    me = { points: pos?.points || 0, rank: pos?.rank || null, name: info.name, crew: info.crew, today: scores, todayCounted: dayTotal(scores), tier: cleanTier(tier), raidDealt: Number(dealt || 0) };
   }
+  const dmg = Math.min(RAID.hp, Number(raidDmg || 0));
   return {
     season: { ...SEASON, now: Date.now() },
-    players, crews: crewList,
+    players, crews: crewList, crewsWeek,
+    week, mutation: weekMutation(),
+    // one boss for the whole city each week: every point scored in a run is damage
+    raid: { name: RAID.name, week, max: RAID.hp, hp: RAID.hp - dmg, down: dmg >= RAID.hp, reward: RAID.reward },
     goal: { date: utcDay(), cleared: Number(cleared || 0), target: CITY_GOAL },
     feed: feedRaw.map((x) => parse(x, null)).filter(Boolean),
     me,
@@ -114,9 +125,12 @@ export default async function handler(req, res) {
       if (!MODES[b.mode]) return res.status(400).json({ error: 'Unknown mode.' });
       if (now > SEASON.endsAt) return res.status(409).json({ error: 'The season has ended.' });
       if (!(await S.setnx(`${K}:starting:${me}`, 8))) return res.status(429).json({ error: 'One run at a time.' });
+      // a tier is opened by beating the boss on the one below; a guest's run reaches no board, so it is not checked
+      const tier = b.mode === 'rift' ? cleanTier(b.tier) : 1;
+      if (tier > 1 && addr && tier > cleanTier(await S.hget(`${K}:tier`, addr))) return res.status(403).json({ error: `Beat The Rugger on Tier ${tier - 1} first.` });
       const runId = randomBytes(12).toString('hex');
-      await S.set(`${K}:run:${runId}`, JSON.stringify({ who: me, addr, name: myName, mode: b.mode, at: now }), 3600);
-      return res.status(200).json({ runId, startedAt: now, signedIn: Boolean(addr) });
+      await S.set(`${K}:run:${runId}`, JSON.stringify({ who: me, addr, name: myName, mode: b.mode, tier, at: now }), 3600);
+      return res.status(200).json({ runId, startedAt: now, signedIn: Boolean(addr), tier });
     }
 
     if (b.action === 'finish') {
@@ -125,11 +139,19 @@ export default async function handler(req, res) {
       const run = parse(await S.get(`${K}:run:${runId}`), null);
       if (!run || run.who !== me) return res.status(404).json({ error: 'No such run.' });
       await S.del(`${K}:run:${runId}`); // a run counts once
-      const result = scoreRun({ mode: run.mode, kills: b.kills, waves: b.waves, boss: b.boss, durationMs: now - run.at });
+      const result = scoreRun({ mode: run.mode, kills: b.kills, waves: b.waves, boss: b.boss, durationMs: now - run.at, tier: run.tier });
       if (!result.ok) return res.status(422).json({ error: `That run doesn't add up (${result.reason}).` });
       const cleared = await addGoal(result.kills);
-      const out = { ...result, mode: run.mode, counted: false, cityCleared: cleared };
+      const week = utcWeek(now);
+      // the weekly raid takes damage from every run, a guest's too
+      const raidDmg = result.points > 0 ? await S.incrby(`${K}:raid:${week}`, result.points, 21 * 86400) : Number(await S.get(`${K}:raid:${week}`) || 0);
+      const out = { ...result, mode: run.mode, counted: false, cityCleared: cleared, raid: { max: RAID.hp, hp: Math.max(0, RAID.hp - raidDmg), down: raidDmg >= RAID.hp } };
       if (run.addr) {
+        if (result.points > 0) await S.hset(`${K}:raidme:${week}`, run.addr, String(Number(await S.hget(`${K}:raidme:${week}`, run.addr) || 0) + result.points));
+        if (result.boss) { // beating The Rugger opens the next tier
+          const open = cleanTier(await S.hget(`${K}:tier`, run.addr));
+          if (result.tier >= open) { await S.hset(`${K}:tier`, run.addr, String(cleanTier(result.tier + 1))); out.unlocked = cleanTier(result.tier + 1); }
+        }
         const info = await playerOf(run.addr, run.name);
         // an X player shows as their @handle, which nobody else can claim; a wallet player picks a name
         const name = run.addr.startsWith('x:') ? run.name || info.name : cleanName(b.name) || info.name;
@@ -144,12 +166,12 @@ export default async function handler(req, res) {
         const delta = after - before;
         if (delta > 0) {
           await S.zincr(`${K}:board`, delta, run.addr);
-          if (info.crew) await S.zincr(`${K}:crews`, delta, info.crew);
+          if (info.crew) { await S.zincr(`${K}:crews`, delta, info.crew); await S.zincr(`${K}:crewsweek:${week}`, delta, info.crew); }
         }
         out.counted = delta > 0;
         out.added = delta;
         if (result.boss || result.points >= 1500) {
-          await S.push(`${K}:feed`, JSON.stringify({ at: now, name, crew: info.crew, mode: run.mode, points: result.points, boss: result.boss }), 20);
+          await S.push(`${K}:feed`, JSON.stringify({ at: now, name, crew: info.crew, mode: run.mode, points: result.points, boss: result.boss, tier: result.tier }), 20);
         }
       }
       return res.status(200).json(out);

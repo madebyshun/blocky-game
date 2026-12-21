@@ -145,6 +145,7 @@ export function createStreetAudio() {
     dash() { noiseHit(2600, 0.16, 0.14); },
     wave() { toneBurst(220, 440, 0.35, 'triangle', 0.14); setTimeout(() => toneBurst(330, 660, 0.4, 'triangle', 0.12), 180); },
     warn() { toneBurst(140, 120, 0.4, 'sawtooth', 0.08); },
+    boom() { toneBurst(110, 38, 0.38, 'sine', 0.2); noiseHit(240, 0.3, 0.22); },
   };
 
   return {

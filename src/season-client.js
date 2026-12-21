@@ -19,7 +19,7 @@ export function createSeasonClient({ getToken = async () => null, getAccount = (
 
   return {
     configure(o) { Object.assign(cfg, o); },
-    start: (mode) => post({ action: 'start', mode }),
+    start: (mode, tier = 1) => post({ action: 'start', mode, tier }),
     finish: (runId, run) => post({ action: 'finish', runId, ...run, name: cfg.getName() }),
     kills: (n) => post({ action: 'kills', n }),
     crew: (tag, name = '') => post({ action: 'crew', tag, name }, true),
