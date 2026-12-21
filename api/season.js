@@ -11,14 +11,14 @@ import { createHash, randomBytes } from 'node:crypto';
 import { kv, kvPipe, useKv, KEY_BASE, env } from './_store.js';
 import { sessionAddress } from './rpg-state.js';
 import { passPlayer } from './game-access.js';
-import { SEASON, MODES, scoreRun, dayTotal, cleanTag, cleanName, CITY_GOAL, utcDay, utcWeek, cleanTier, RAID, weekMutation } from '../src/season-rules.js';
+import { SEASON, MODES, scoreRun, dayTotal, cleanTag, cleanName, CITY_GOAL, utcDay, utcWeek, cleanTier, RAID, weekMutation, raidState, goalStage } from '../src/season-rules.js';
 
 const K = `${KEY_BASE}:season:${SEASON.id}`;
 const sha = (s) => createHash('sha256').update(String(s)).digest('hex').slice(0, 24);
 
 // ---------- storage: Upstash in production, this process's memory for `npm run dev` ----------
 const mem = { kv: new Map(), z: new Map(), h: new Map(), l: new Map() };
-export function resetMemory() { for (const m of Object.values(mem)) m.clear(); }
+export function resetMemory() { for (const m of Object.values(mem)) m.clear(); shared = null; }
 const live = (k) => { const e = mem.kv.get(k); if (e && e.exp && e.exp < Date.now()) { mem.kv.delete(k); return null; } return e?.v ?? null; };
 const S = {
   async get(k) { return useKv() ? kv('GET', k) : live(k); },
@@ -40,11 +40,16 @@ const S = {
     return { points: z.get(m), rank: [...z.values()].filter((v) => v > z.get(m)).length + 1 };
   },
   async hget(k, f) { if (useKv()) return kv('HGET', k, f); return mem.h.get(k)?.get(f) ?? null; },
+  async hincr(k, f, n) { if (useKv()) return Number(await kv('HINCRBY', k, f, String(n))); const h = mem.h.get(k) || new Map(); h.set(f, String(Number(h.get(f) || 0) + n)); mem.h.set(k, h); return Number(h.get(f)); },
   async hset(k, f, v) { if (useKv()) return kv('HSET', k, f, v); const h = mem.h.get(k) || new Map(); h.set(f, v); mem.h.set(k, h); return 1; },
   async hmget(k, fs) { if (!fs.length) return []; if (useKv()) return kv('HMGET', k, ...fs); return fs.map((f) => mem.h.get(k)?.get(f) ?? null); },
   async push(k, v, keep) { if (useKv()) return kvPipe([['LPUSH', k, v], ['LTRIM', k, '0', String(keep - 1)]]); const l = mem.l.get(k) || []; l.unshift(v); mem.l.set(k, l.slice(0, keep)); return 1; },
   async list(k, n) { if (useKv()) return (await kv('LRANGE', k, '0', String(n - 1))) || []; return (mem.l.get(k) || []).slice(0, n); },
 };
+
+// how many store commands this instance has sent (test/sim-crowd.mjs reads it to size the bill for a busy city)
+export const storeOps = { n: 0 };
+for (const k of Object.keys(S)) { const f = S[k]; S[k] = (...a) => { storeOps.n++; return f(...a); }; }
 
 function who(req, addr) {
   if (addr) return addr;
@@ -72,18 +77,44 @@ async function signedIn(req) {
   return x ? { addr: x.id, name: x.name } : { addr: null, name: '' };
 }
 
-export async function seasonView(addr = '', myName = '') {
+// The part of the board everyone sees is the same for everyone, so a busy city reads it from the store once every
+// few seconds per server instance instead of once per player. A write on this instance clears it at once.
+const SHARED_MS = 5000;
+let shared = null;
+const dropShared = () => { shared = null; };
+async function sharedView() {
+  const now = Date.now();
+  if (shared && now - shared.at < SHARED_MS && now >= shared.at) return shared.v;
+  const v = await readShared();
+  shared = { at: now, v };
+  return v;
+}
+async function readShared() {
   const week = utcWeek();
   const [top, crews, cleared, feedRaw, weekCrews, raidDmg] = await Promise.all([
     S.ztop(`${K}:board`, 50), S.ztop(`${K}:crews`, 20), S.get(`${KEY_BASE}:goal:${utcDay()}`), S.list(`${K}:feed`, 20),
     S.ztop(`${K}:crewsweek:${week}`, 10), S.get(`${K}:raid:${week}`),
   ]);
   const infos = await S.hmget(`${K}:players`, top.map(([a]) => a));
-  const players = top.map(([a, points], i) => { const p = parse(infos[i], {}); return { rank: i + 1, name: p.name || short(a), crew: p.crew || '', points, you: a === addr }; });
+  const players = top.map(([a, points], i) => { const p = parse(infos[i], {}); return { rank: i + 1, name: p.name || short(a), crew: p.crew || '', points, a }; });
   const crewInfo = await S.hmget(`${K}:crewinfo`, crews.map(([t]) => t));
   const crewList = crews.map(([tag, points], i) => ({ rank: i + 1, tag, name: parse(crewInfo[i], {}).name || tag, points }));
   const weekInfo = await S.hmget(`${K}:crewinfo`, weekCrews.map(([t]) => t));
   const crewsWeek = weekCrews.map(([tag, points], i) => ({ rank: i + 1, tag, name: parse(weekInfo[i], {}).name || tag, points }));
+  const raid = raidState(raidDmg);
+  const goal = goalStage(Number(cleared || 0));
+  return {
+    players, crews: crewList, crewsWeek, week, mutation: weekMutation(),
+    // one boss for the whole city each week: every point scored in a run is damage. It returns a level stronger each time it falls
+    raid: { name: RAID.name, week, level: raid.level, max: raid.max, hp: raid.hp, cleared: raid.cleared, down: raid.cleared > 0, reward: RAID.reward },
+    goal: { date: utcDay(), cleared: Number(cleared || 0), target: goal.target, stage: goal.stage, bonus: goal.bonus },
+    feed: feedRaw.map((x) => parse(x, null)).filter(Boolean),
+  };
+}
+
+export async function seasonView(addr = '', myName = '') {
+  const week = utcWeek();
+  const sv = await sharedView();
   let me = null;
   if (addr) {
     const [pos, info, today, tier, dealt] = await Promise.all([
@@ -92,17 +123,7 @@ export async function seasonView(addr = '', myName = '') {
     const scores = parse(today, []);
     me = { points: pos?.points || 0, rank: pos?.rank || null, name: info.name, crew: info.crew, today: scores, todayCounted: dayTotal(scores), tier: cleanTier(tier), raidDealt: Number(dealt || 0) };
   }
-  const dmg = Math.min(RAID.hp, Number(raidDmg || 0));
-  return {
-    season: { ...SEASON, now: Date.now() },
-    players, crews: crewList, crewsWeek,
-    week, mutation: weekMutation(),
-    // one boss for the whole city each week: every point scored in a run is damage
-    raid: { name: RAID.name, week, max: RAID.hp, hp: RAID.hp - dmg, down: dmg >= RAID.hp, reward: RAID.reward },
-    goal: { date: utcDay(), cleared: Number(cleared || 0), target: CITY_GOAL },
-    feed: feedRaw.map((x) => parse(x, null)).filter(Boolean),
-    me,
-  };
+  return { season: { ...SEASON, now: Date.now() }, ...sv, players: sv.players.map(({ a, ...p }) => ({ ...p, you: a === addr })), me };
 }
 
 export default async function handler(req, res) {
@@ -117,6 +138,7 @@ export default async function handler(req, res) {
     }
     if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
     const b = body(req);
+    dropShared(); // what follows may change the board
     const { addr, name: myName } = await signedIn(req);
     const me = who(req, addr);
     const now = Date.now();
@@ -145,9 +167,10 @@ export default async function handler(req, res) {
       const week = utcWeek(now);
       // the weekly raid takes damage from every run, a guest's too
       const raidDmg = result.points > 0 ? await S.incrby(`${K}:raid:${week}`, result.points, 21 * 86400) : Number(await S.get(`${K}:raid:${week}`) || 0);
-      const out = { ...result, mode: run.mode, counted: false, cityCleared: cleared, raid: { max: RAID.hp, hp: Math.max(0, RAID.hp - raidDmg), down: raidDmg >= RAID.hp } };
+      const rs = raidState(raidDmg);
+      const out = { ...result, mode: run.mode, counted: false, cityCleared: cleared, raid: { level: rs.level, max: rs.max, hp: rs.hp, cleared: rs.cleared, down: rs.cleared > 0 } };
       if (run.addr) {
-        if (result.points > 0) await S.hset(`${K}:raidme:${week}`, run.addr, String(Number(await S.hget(`${K}:raidme:${week}`, run.addr) || 0) + result.points));
+        if (result.points > 0) await S.hincr(`${K}:raidme:${week}`, run.addr, result.points);
         if (result.boss) { // beating The Rugger opens the next tier
           const open = cleanTier(await S.hget(`${K}:tier`, run.addr));
           if (result.tier >= open) { await S.hset(`${K}:tier`, run.addr, String(cleanTier(result.tier + 1))); out.unlocked = cleanTier(result.tier + 1); }

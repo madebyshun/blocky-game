@@ -22,6 +22,7 @@ import { PROJECTS } from './projects.js';
 import { createGameWorld, GAME_NODES } from './game-world.js';
 import { createSkatePlaza, createSkateRoom, makeSkateboardMesh, getPlazaSurface, isInsideSkatePlaza, SKATE_PLAZA } from './skate-plaza.js';
 import { createTaskBoard } from './task-board.js';
+import { goalStage, raidShares, RAID_SHARE } from './season-rules.js';
 import { itemSprite, itemIcon, poiSpriteId, rarityGemId } from './items.js';
 
 const v3 = () => new THREE.Vector3();
@@ -300,7 +301,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       ${obLeft && nextStop?.id !== 'outbreak' ? `<div class="qt-ob"><div><b>OUTBREAK</b><small>${esc(ob.name)} · ${obLeft}m left</small></div><button type="button" class="qt-claim" data-shift-go="outbreak">GPS</button></div>` : ''}
       <div class="qt-head" data-qt-toggle="1">
         ${itemIcon('quest-medal', 16)}
-        <b>LV.${p.level} · ${esc(p.rankTitle)}</b>
+        <b>LV.${p.level} · ${esc(p.rankTitle)}${world.trophies ? ` ★${world.trophies}` : ''}</b>
         ${readyCount ? `<span class="qt-dot">${readyCount}</span>` : ''}
         <span class="qt-tog">${trackerCollapsed ? '+' : '-'}</span>
       </div>
@@ -882,10 +883,11 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   // what the season board knows about you that the game should act on: your open tier, a raid reward waiting
   function applySeason(v) {
     if (!v) return;
-    world.setCityDefended(v.goal.cleared >= v.goal.target);
+    world.setCityDefended(goalStage(v.goal.cleared).bonus);
     if (v.me) { setCrew(v.me.crew); world.syncRiftTier(v.me.tier); }
     const dealt = v.me ? v.me.raidDealt : Number(localStorage.getItem(`basecity:raid:${v.raid.week}`) || 0);
-    if (v.raid.down && dealt > 0 && !world.raidClaimed.includes(v.raid.week)) { world.claimRaid(v.raid.week, v.raid.reward); syncUserPill(); }
+    const shares = raidShares(v.raid.cleared || 0, dealt);
+    if (shares > 0 && world.claimRaid(v.raid.week, v.raid.reward, shares)) syncUserPill();
   }
   async function renderSeason(force = false) {
     const body = tasksWrap.querySelector('#gm-tasks-body');
@@ -897,7 +899,8 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     }
     if (tasksTab !== 'season' || tasksWrap.hidden) return;
     if (v.me && v.me.crew !== undefined && v.me.crew !== myCrew) setCrew(v.me.crew);
-    const pct = Math.min(100, Math.round((v.goal.cleared / v.goal.target) * 100));
+    const gs = goalStage(v.goal.cleared);
+    const pct = Math.min(100, Math.round((v.goal.cleared / gs.target) * 100));
     applySeason(v);
     const left = v.season.endsAt - v.season.now;
     const raidPct = Math.round(((v.raid.max - v.raid.hp) / v.raid.max) * 100);
@@ -908,14 +911,14 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     const session = world.account ? await world.getSessionToken() : null;
     body.innerHTML = `
       <section class="ss-goal">
-        <div><b>CITY GOAL TODAY</b><span>${v.goal.cleared.toLocaleString()} / ${v.goal.target.toLocaleString()} Glitches cleared by everyone</span></div>
+        <div><b>CITY GOAL TODAY</b><span>${v.goal.cleared.toLocaleString()} / ${gs.target.toLocaleString()} Glitches cleared by everyone</span></div>
         <div class="ss-meter"><i style="width:${pct}%"></i></div>
-        <small>${pct >= 100 ? 'Done. The city is defended: +25% silicon and loot for everyone today.' : 'Reach it together and everyone gets +25% silicon and loot for the rest of the day.'}</small>
+        <small>${gs.stage ? `Stage ${gs.stage} reached: +${Math.round((gs.bonus - 1) * 100)}% silicon and loot for everyone today.${gs.next ? ` Next stage at ${gs.next.at.toLocaleString()}: +${Math.round((gs.next.bonus - 1) * 100)}%.` : ''}` : 'Reach it together and everyone gets +25% silicon and loot for the rest of the day. Then the city can push on to +35% and +50%.'}</small>
       </section>
-      <section class="ss-goal ss-raid${v.raid.down ? ' down' : ''}">
-        <div><b>CITY RAID THIS WEEK · ${esc(v.raid.name.toUpperCase())}</b><span>${v.raid.down ? 'Down. The city took it apart together.' : `${v.raid.hp.toLocaleString()} / ${v.raid.max.toLocaleString()} HP · one health bar for the whole city`}</span></div>
+      <section class="ss-goal ss-raid">
+        <div><b>CITY RAID THIS WEEK · ${esc(v.raid.name.toUpperCase())} LV.${v.raid.level || 1}</b><span>${v.raid.hp.toLocaleString()} / ${v.raid.max.toLocaleString()} HP · one health bar for the whole city</span></div>
         <div class="ss-meter raid"><i style="width:${100 - raidPct}%"></i></div>
-        <small>Every point anyone scores in a Rift or a Night Shift is damage. ${myDmg > 0 ? `You dealt ${myDmg.toLocaleString()}.` : 'Deal any damage to share the reward.'} Reward when it falls: ${v.raid.reward.silicon} Si · ${v.raid.reward.chips} Chips · ${v.raid.reward.cores} Cores.</small>
+        <small>Every point anyone scores in a Rift or a Night Shift is damage. ${v.raid.cleared ? `It has fallen ${v.raid.cleared} time${v.raid.cleared > 1 ? 's' : ''} this week and came back stronger. ` : ''}You dealt ${myDmg.toLocaleString()}. Each time it falls you get a share for every ${RAID_SHARE.toLocaleString()} damage you dealt: ${v.raid.reward.silicon} Si · ${v.raid.reward.chips} Chips · ${v.raid.reward.cores} Cores.</small>
         <small class="ss-mut"><b>Rift mutation this week · ${esc(v.mutation.name)}:</b> ${esc(v.mutation.desc)}, from Tier 2 up. Your Rift tier: ${world.riftTier}.</small>
       </section>
       <section class="ss-me">
@@ -973,6 +976,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     const title = r.mode === 'rift' ? (r.boss ? 'THE RUGGER IS DOWN' : r.won ? 'RIFT CLEARED' : r.left ? 'LEFT THE RIFT' : 'RUGGED IN THE RIFT') : (r.won ? 'PLOT HELD' : r.left ? 'SHIFT CALLED OFF' : 'THE PLOT FELL');
     // the board shows an X player by handle, so the card does too
     const name = gameHandle() ? `@${gameHandle()}` : playerCharacter?.name || customAvatar.name || 'A builder';
+    const stars = world.trophies ? ` ★${world.trophies}` : '';
     const counted = !season.signedIn ? 'Sign in with X to put your runs on the season board'
       : !r.counted ? 'This run did not reach the season board. Your loot is safe.'
       : r.counted.counted ? `+${r.counted.added.toLocaleString()} on the season board`
@@ -988,7 +992,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         <div class="rc-top ${r.won || r.boss ? 'win' : 'lose'}">
           <small>${r.mode === 'rift' ? `THE RIFT${r.tier > 1 ? ` · TIER ${r.tier}` : ''}` : 'NIGHT SHIFT'} · SEASON 1</small>
           <b>${title}</b>
-          <span>${esc(name)}${myCrew ? ` [${esc(myCrew)}]` : ''}</span>
+          <span>${esc(name)}${stars}${myCrew ? ` [${esc(myCrew)}]` : ''}</span>
         </div>
         <div class="rc-stats">
           <div><b>${r.points.toLocaleString()}</b><span>points</span></div>

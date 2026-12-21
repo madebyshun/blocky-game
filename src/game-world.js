@@ -73,14 +73,20 @@ export const FAB_RECIPES = [
   { id: 'chips', name: 'AI Chips ×4', desc: 'Refine raw silicon.', si: 10, chips: 0, cores: 0, sprite: 'chips' },
   { id: 'patch-kit', name: 'Patch Kit', desc: 'Heals 50 HP (H).', si: 8, chips: 2, cores: 0, sprite: 'patch-kit' },
   { id: 'core', name: 'Core Forge', desc: 'Press spare silicon and chips into one Core.', si: 120, chips: 40, cores: 0, sprite: 'core' },
-  { id: 'pickaxe', name: 'Pickaxe Edge', desc: 'Sharpen your pickaxe for fighting. Skill: Quake (G).', levels: [null, { si: 30, chips: 12, cores: 1 }, { si: 90, chips: 45, cores: 5 }, { si: 260, chips: 120, cores: 10 }, { si: 600, chips: 260, cores: 18 }], sprite: 'pickaxe-2' },
-  { id: 'blaster', name: 'Chip Blaster', desc: 'Shoots from range. Each shot burns 1 silicon. Skill: Overcharge (G).', levels: [{ si: 30, chips: 12, cores: 0 }, { si: 60, chips: 30, cores: 2 }, { si: 120, chips: 60, cores: 6 }, { si: 300, chips: 140, cores: 11 }, { si: 650, chips: 280, cores: 18 }], sprite: 'blaster' },
-  { id: 'arc', name: 'Arc Staff', desc: 'Lightning that jumps between Glitches. Costs Energy. Skill: Storm (G).', levels: [{ si: 40, chips: 30, cores: 3 }, { si: 80, chips: 60, cores: 6 }, { si: 160, chips: 110, cores: 12 }, { si: 340, chips: 180, cores: 16 }, { si: 700, chips: 320, cores: 22 }], sprite: 'arc-staff' },
-  { id: 'armor', name: 'Plate Armor', desc: '+25 max HP each level.', levels: [{ si: 25, chips: 10, cores: 0 }, { si: 60, chips: 25, cores: 3 }, { si: 120, chips: 50, cores: 8 }, { si: 280, chips: 120, cores: 12 }, { si: 600, chips: 240, cores: 18 }], sprite: 'armor' },
+  { id: 'pickaxe', name: 'Pickaxe Edge', desc: 'Sharpen your pickaxe for fighting. Skill: Quake (G).', levels: [null, { si: 30, chips: 12, cores: 1 }, { si: 90, chips: 45, cores: 5 }, { si: 800, chips: 350, cores: 28 }, { si: 3000, chips: 1200, cores: 80 }], sprite: 'pickaxe-2' },
+  { id: 'blaster', name: 'Chip Blaster', desc: 'Shoots from range. Each shot burns 1 silicon. Skill: Overcharge (G).', levels: [{ si: 30, chips: 12, cores: 0 }, { si: 60, chips: 30, cores: 2 }, { si: 120, chips: 60, cores: 6 }, { si: 850, chips: 380, cores: 28 }, { si: 3000, chips: 1200, cores: 80 }], sprite: 'blaster' },
+  { id: 'arc', name: 'Arc Staff', desc: 'Lightning that jumps between Glitches. Costs Energy. Skill: Storm (G).', levels: [{ si: 40, chips: 30, cores: 3 }, { si: 80, chips: 60, cores: 6 }, { si: 160, chips: 110, cores: 12 }, { si: 950, chips: 450, cores: 34 }, { si: 3400, chips: 1400, cores: 90 }], sprite: 'arc-staff' },
+  { id: 'armor', name: 'Plate Armor', desc: '+25 max HP each level.', levels: [{ si: 25, chips: 10, cores: 0 }, { si: 60, chips: 25, cores: 3 }, { si: 120, chips: 50, cores: 8 }, { si: 800, chips: 350, cores: 28 }, { si: 3000, chips: 1200, cores: 80 }], sprite: 'armor' },
+  { id: 'trophy', name: 'City Trophy', desc: 'A star by your name on every run card. Looks only. Each one costs more.', trophy: true, sprite: 'core' },
 ];
 // Levels 4 and 5 are where spare silicon goes once the Rift's higher tiers open.
 export const WEAPON_DMG = { pickaxe: [14, 20, 28, 38, 50], blaster: [8, 12, 17, 23, 30], arc: [24, 32, 44, 58, 74] };
 export const MAX_GEAR_LV = 5;
+
+// Once the gear is maxed, spare silicon, chips and cores go into City Trophies: a star by your name, nothing more.
+// Each one costs more than the last, so there is always something left to work toward.
+export const RIG_CAP = 240; // chips the rigs hold before you collect
+export const trophyCost = (owned = 0) => ({ si: 400 + 150 * owned, chips: 180 + 70 * owned, cores: 8 + 3 * owned });
 
 // The colour of your slash, your bolts and your dash. Looks only: it changes no number.
 export const FX_SKINS = [
@@ -202,7 +208,7 @@ function defaultState() {
     armorLv: 0,
     weapon: 'pickaxe', // in hand
     stats: { kills: 0, bossKills: 0, nightShifts: 0, riftBest: 0, deaths: 0, riftTier: 1, outbreaks: 0 }, // riftTier: the highest tier open to you
-    skin: 'ice', skins: ['ice'], raidClaimed: [],
+    skin: 'ice', skins: ['ice'], raidClaimed: [], trophies: 0,
     blueprints: [...STARTER_BLUEPRINTS],
     consumables: { 'gm-espresso': 2, 'overclock-core': 1, 'warp-beacon': 1, 'patch-kit': 2 },
     overdriveUntil: 0,
@@ -305,8 +311,8 @@ function makeBillboardLabel(text) {
 
 export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenTier, getMemeItem, getCustomAvatar, onEquipMemeItem, onOpenAction, onTravelTo, onTeleportTo, onOpenLocker, onStateChange, getCombatBlock, getRunning, onMined, onHeal }) {
   // the whole city cleared its daily Glitch goal: everyone's mining and loot is up for the rest of the day
-  let cityDefended = false;
-  const cityBonus = () => (cityDefended ? 1.25 : 1);
+  let cityMult = 1; // today's city goal: x1.25, x1.35 or x1.5 once the city reaches a stage
+  const cityBonus = () => cityMult;
   let state = defaultState();
   let stateKey = 'basecity:rpg:visitor';
   let walletStocks = [];
@@ -410,6 +416,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
         weapons: { ...defaultState().weapons, ...(saved.weapons || {}) },
         stats: { ...defaultState().stats, ...(saved.stats || {}) },
         cores: Math.max(0, Number(saved.cores) || 0),
+        trophies: Math.max(0, Math.floor(Number(saved.trophies) || 0)),
         armorLv: Math.min(MAX_GEAR_LV, Math.max(0, Number(saved.armorLv) || 0)),
         skins: Array.isArray(saved.skins) && saved.skins.length ? saved.skins : ['ice'],
         raidClaimed: Array.isArray(saved.raidClaimed) ? saved.raidClaimed : [],
@@ -552,7 +559,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     if (!r) return false;
     const lvNow = r.id === 'armor' ? state.armorLv : r.levels ? (state.weapons[r.id] || 0) : 0;
     if (r.levels && lvNow >= r.levels.length) return false;
-    const cost = r.levels ? r.levels[lvNow] : r;
+    const cost = r.trophy ? trophyCost(state.trophies) : r.levels ? r.levels[lvNow] : r;
     if (state.silicon < cost.si || state.chips < cost.chips || state.cores < (cost.cores || 0)) return false;
     state.silicon -= cost.si;
     state.chips -= cost.chips;
@@ -570,6 +577,9 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     } else if (r.id === 'core') {
       state.cores += 1;
       msg = '+1 Core';
+    } else if (r.trophy) {
+      state.trophies += 1;
+      msg = `City Trophy ★${state.trophies}`;
     } else if (r.id === 'armor') {
       state.armorLv = lvNow + 1;
       msg = `Plate Armor Lv.${state.armorLv} · ${100 + state.armorLv * 25} max HP`;
@@ -1023,11 +1033,11 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     if (userTab === 'inventory') {
       const rows = FAB_RECIPES.map((r) => {
         const lvNow = r.id === 'armor' ? state.armorLv : r.levels ? (state.weapons[r.id] || 0) : null;
-        const cost = r.levels ? r.levels[lvNow] : r;
+        const cost = r.trophy ? trophyCost(state.trophies) : r.levels ? r.levels[lvNow] : r;
         const maxed = r.levels && lvNow >= r.levels.length;
         const can = !maxed && state.silicon >= cost.si && state.chips >= cost.chips && state.cores >= (cost.cores || 0);
         const label = r.levels ? (maxed ? 'MAX LEVEL' : lvNow ? `Upgrade to Lv.${lvNow + 1}` : 'Make it') : r.id === 'chips' ? (state.overclockReady ? 'Refine ×2 (Overclock)' : 'Refine') : 'Make one';
-        const have = r.id === 'patch-kit' ? ` · you have ${state.consumables['patch-kit'] || 0}` : r.levels && lvNow ? ` · Lv.${lvNow}` : '';
+        const have = r.trophy ? (state.trophies ? ` · ★${state.trophies}` : '') : r.id === 'patch-kit' ? ` · you have ${state.consumables['patch-kit'] || 0}` : r.levels && lvNow ? ` · Lv.${lvNow}` : '';
         return `<div class="gm-poi-card fab-row">
           <div class="gm-poi-top">${itemSprite(r.sprite, 38)}<div><b>${esc(r.name)}<small style="color:#ffc83d;margin-left:6px">${have}</small></b><small>${esc(r.desc)}</small></div></div>
           <div class="gm-poi-acts">
@@ -1042,7 +1052,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
           <span class="mc-bal-chip">${itemSprite('chips', 20)}<b>${state.chips}</b> Chips</span>
           <span class="mc-bal-chip">${itemSprite('core', 20)}<b>${state.cores}</b> Cores</span>
         </div>
-        <p class="gmu-muted" style="margin:0 0 8px">Cores only drop from Glitches: the quarry, Night Shifts and the Rift.</p>
+        <p class="gmu-muted" style="margin:0 0 8px">Cores drop from Glitches, from rich veins in the quarry, and from the Core Forge.</p>
         <div class="gm-poi-list">${rows}</div>
         <h4 class="fab-h">FIGHT COLOURS <small>the glow of your slash, bolts and dash · looks only</small></h4>
         <div class="fab-skins">${FX_SKINS.map((k) => {
@@ -1330,7 +1340,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     if (plotBuffs.rigChipsHr <= 0) return 0;
     const hrs = Math.max(0, (Date.now() - (state.plot.lastHarvestAt || Date.now())) / 3600000);
     const totalMult = buffs.chipMult * (1 + plotBuffs.yieldBonus);
-    return Math.min(400, Math.floor(hrs * plotBuffs.rigChipsHr * totalMult));
+    return Math.min(RIG_CAP, Math.floor(hrs * plotBuffs.rigChipsHr * totalMult));
   }
 
   function renderPlotStudio() {
@@ -2069,13 +2079,16 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
   // the server keeps the tier too (a signed-in player on a new browser): take the higher one
   function syncRiftTier(t) { const n = Math.min(5, Math.max(1, Math.floor(Number(t) || 1))); if (n > (state.stats.riftTier || 1)) { state.stats.riftTier = n; saveState(); } }
   // the weekly raid's reward, once a week, for anyone who dealt damage
-  function claimRaid(week, reward) {
-    if (state.raidClaimed.includes(week)) return false;
-    state.raidClaimed = [...state.raidClaimed.slice(-8), week];
-    state.silicon += reward.silicon; state.chips += reward.chips; state.cores += reward.cores;
-    addXp(200);
+  function claimRaid(week, reward, shares = 1) {
+    // one share each time The Whale fell this week, as far as your own damage carries (src/season-rules.js)
+    const had = state.raidClaimed.filter((k) => String(k).split(':')[0] === String(week)).length;
+    const n = Math.min(20, shares) - had;
+    if (n <= 0) return false;
+    state.raidClaimed = [...state.raidClaimed.slice(-40), ...Array.from({ length: n }, (_, i) => `${week}:${had + i + 1}`)];
+    state.silicon += reward.silicon * n; state.chips += reward.chips * n; state.cores += reward.cores * n;
+    addXp(200 * n);
     saveState(true);
-    toast?.('RAID REWARD', `+${reward.silicon} Si · +${reward.chips} Chips · +${reward.cores} Cores`, 'The Whale is down. Thank you for your damage.');
+    toast?.('THE WHALE IS DOWN', `Your share${n > 1 ? ` ×${n}` : ''}: +${reward.silicon * n} Si · +${reward.chips * n} Chips · +${reward.cores * n} Cores`, 'The city took it apart together');
     return true;
   }
   function buySkin(id) {
@@ -2111,7 +2124,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     saveState(true);
     rebuildPlot3D();
   }
-  function setCityDefended(on) { cityDefended = Boolean(on); }
+  function setCityDefended(mult) { cityMult = Math.min(1.5, Math.max(1, Number(mult) || 1)); }
 
   function recordSkateRun({ score = 0 } = {}) {
     const baseXp = Math.min(60, Math.max(15, Math.round(15 + (Number(score) || 0) / 160)));
@@ -2140,6 +2153,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     get riftTier() { return Math.max(1, state.stats.riftTier || 1); },
     get raidClaimed() { return [...state.raidClaimed]; },
     get silicon() { return state.silicon; },
+    get trophies() { return state.trophies || 0; },
     get plotClaimed() { return state.plot.claimed; },
     get stats() { return { ...state.stats }; },
     refreshPortfolio,

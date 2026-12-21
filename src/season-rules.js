@@ -23,6 +23,7 @@ export const MODES = {
 export const MAX_TIER = 5;
 export const cleanTier = (v) => Math.min(MAX_TIER, Math.max(1, Math.floor(Number(v) || 1)));
 export const tierPoints = (tier) => 1 + (cleanTier(tier) - 1) * 0.5; // x1, x1.5, x2, x2.5, x3
+export const tierLoot = (tier) => 1 + (cleanTier(tier) - 1) * 0.2; // loot: x1, x1.2, x1.4, x1.6, x1.8
 
 // What a wave sends at you: [rug bugs, fud wisps, gas golems, exploit mites]. The boss wave adds The Rugger.
 export function waveMix(mode, wave, tier = 1) {
@@ -72,6 +73,13 @@ export const cleanName = (v) => String(v || '').replace(/[<>"'`]/g, '').replace(
 
 // The whole city's daily goal: every glitch anyone clears counts.
 export const CITY_GOAL = 800; // within reach of a handful of players in a day; raise it as the city fills up
+// Past the first goal the city can push on: more players, higher stages, a bigger bonus for everyone that day.
+export const GOAL_STAGES = [{ at: 800, bonus: 1.25 }, { at: 3000, bonus: 1.35 }, { at: 10000, bonus: 1.5 }];
+export function goalStage(cleared = 0) {
+  const done = GOAL_STAGES.filter((g) => cleared >= g.at);
+  const next = GOAL_STAGES[done.length] || null;
+  return { stage: done.length, bonus: done.length ? done[done.length - 1].bonus : 1, next, target: (next || GOAL_STAGES[GOAL_STAGES.length - 1]).at };
+}
 export const utcDay = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
 
 // ---------- things the whole city shares, worked out from the clock so every player sees the same ----------
@@ -88,6 +96,17 @@ export const weekMutation = (t = Date.now()) => MUTATIONS[((utcWeek(t) % MUTATIO
 
 // The weekly raid: one boss with one health bar for the whole city. Every point anyone scores in a run is damage.
 export const RAID = { name: 'The Whale', hp: 40000, reward: { silicon: 300, chips: 120, cores: 5 } };
+// The Whale comes back stronger each time the city takes it down in a week, so the raid fits five players or five
+// thousand: level L has hp x1.5^(L-1). `cleared` is how many times it has fallen this week.
+export function raidState(damage = 0) {
+  let left = Math.max(0, Math.floor(Number(damage) || 0)), level = 1, max = RAID.hp;
+  while (left >= max && level < 60) { left -= max; level++; max = Math.round(RAID.hp * 1.5 ** (level - 1)); }
+  return { level, max, hp: max - left, cleared: level - 1 };
+}
+// A share of the reward for each time it fell, as far as your own damage carries: one share per 1,000 dealt.
+export const RAID_SHARE = 1000;
+export const raidShares = (cleared, dealt) => Math.max(0, Math.min(cleared, Math.floor((Number(dealt) || 0) / RAID_SHARE)));
+
 
 // An outbreak: every hour Glitches break out somewhere in the outer districts. Clear it for a chest.
 export const OUTBREAK_SPOTS = [ // street corners next to each place (lots sit 8 apart), so there is room to fight

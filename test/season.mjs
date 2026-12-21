@@ -138,4 +138,18 @@ assert.equal(next.armorLv, 1);
 assert.deepEqual(next.plot.damaged, { 0: true }, 'only built tiles can be broken');
 assert.equal(next.consumables['patch-kit'], 0);
 Date.now = realNow;
+// --- a crowd: the raid comes back stronger, the goal has stages, a share needs your own damage ---
+{
+  const { raidState, raidShares, goalStage, RAID, tierLoot } = await import('../src/season-rules.js');
+  assert.deepEqual(raidState(0), { level: 1, max: RAID.hp, hp: RAID.hp, cleared: 0 });
+  assert.equal(raidState(RAID.hp).level, 2, 'it falls and returns a level up');
+  assert.equal(raidState(RAID.hp).max, RAID.hp * 1.5);
+  assert.equal(raidState(RAID.hp + 10).hp, RAID.hp * 1.5 - 10);
+  assert.equal(raidShares(3, 2500), 2, 'one share per 1,000 dealt');
+  assert.equal(raidShares(1, 99999), 1, 'never more shares than times it fell');
+  assert.equal(raidShares(5, 200), 0, 'a token hit earns no share');
+  assert.equal(goalStage(799).bonus, 1); assert.equal(goalStage(800).bonus, 1.25); assert.equal(goalStage(1e6).bonus, 1.5);
+  assert.equal(tierLoot(1), 1); assert.equal(tierLoot(5), 1.8);
+}
+
 console.log('season ok');

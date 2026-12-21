@@ -8,7 +8,7 @@
 // health, waves and the combat HUD. Numbers are tuned constants at the top.
 import * as THREE from 'three';
 import { WEAPON_DMG } from './game-world.js';
-import { MODES, waveMix, scoreRun, weekMutation, outbreakAt, cleanTier, MAX_TIER, tierPoints } from './season-rules.js';
+import { MODES, waveMix, scoreRun, weekMutation, outbreakAt, cleanTier, MAX_TIER, tierPoints, tierLoot } from './season-rules.js';
 import { makeGlitch } from './glitch-models.js';
 import { createCombatFx } from './combat-fx.js';
 
@@ -291,7 +291,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     const prof = world.getCombatProfile();
     const [s0, s1, c0, c1, coreP] = e.T.loot;
     const tier = run?.mode === 'rift' ? run.tier : 1;
-    const mult = prof.lootMult * (run?.mode === 'rift' ? 1.3 * (1 + (tier - 1) * 0.35) : 1) * (e.elite ? 4 : 1);
+    const mult = prof.lootMult * (run?.mode === 'rift' ? 1.3 * tierLoot(tier) : 1) * (e.elite ? 4 : 1);
     const loot = { silicon: irnd(s0, s1) * mult, chips: irnd(c0, c1) * mult, cores: e.T.boss ? 3 + (tier - 1) * 2 : e.elite ? 1 : Math.random() < coreP ? 1 : 0, xp: e.T.xp * (e.elite ? 4 : 1) };
     world.grantLoot(loot);
     world.grantEnergy(KILL_ENERGY);
@@ -693,7 +693,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
       rows.push(`<button type="button" class="rg-tier${locked ? ' locked' : ''}${t === open ? ' top' : ''}" data-tier="${t}" ${locked ? 'disabled' : ''}>
         <b>TIER ${t}</b>
         <span>${locked ? `Beat The Rugger on Tier ${t - 1}` : t === 1 ? 'The Rift as you know it' : `Glitches +${Math.round((t - 1) * 45)}% health · Exploit Mites`}</span>
-        <em>×${tierPoints(t)} points${t > 1 ? ` · +${Math.round((t - 1) * 35)}% loot` : ''}</em>
+        <em>×${tierPoints(t)} points${t > 1 ? ` · +${Math.round((tierLoot(t) - 1) * 100)}% loot` : ''}</em>
       </button>`);
     }
     gate.innerHTML = `
