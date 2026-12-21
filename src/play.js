@@ -298,7 +298,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         <p>${nextStop.hint}</p>
         <button type="button" class="btn primary" data-shift-go="${nextStop.id}">Set GPS</button>
       </div>` : ''}
-      ${obLeft && nextStop?.id !== 'outbreak' ? `<div class="qt-ob"><div><b>OUTBREAK</b><small>${esc(ob.name)} · ${obLeft}m left</small></div><button type="button" class="qt-claim" data-shift-go="outbreak">GPS</button></div>` : ''}
+      ${obLeft && nextStop?.id !== 'outbreak' ? `<div class="qt-ob"><div><b>OUTBREAK</b><small>${ob.fighting ? `${ob.left} Glitch${ob.left === 1 ? '' : 'es'} left · red bars show through walls` : `${esc(ob.name)} · ${obLeft}m left`}</small></div><button type="button" class="qt-claim" data-shift-go="outbreak">GPS</button></div>` : ''}
       <div class="qt-head" data-qt-toggle="1">
         ${itemIcon('quest-medal', 16)}
         <b>LV.${p.level} · ${esc(p.rankTitle)}${world.trophies ? ` ★${world.trophies}` : ''}</b>
@@ -332,6 +332,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   }
 
   function showInspect({ eyebrow, title, sub = '', pfp = '', rows = [], desc = '', gps = null, primaryLbl = '', onPrimary = null, link = null }) {
+    if (combat?.running) return; // no city cards over a Rift or a Night Shift
     if (!inspectEl) return;
     const rowsHtml = rows.length ? `<dl class="gmi-dl">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : '';
     const descHtml = desc ? `<p class="gmi-desc">${esc(desc)}</p>` : '';

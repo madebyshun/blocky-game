@@ -18,11 +18,12 @@ function P(w, h, d, color, { emissive = 0, opacity = 1 } = {}) {
 const at = (m, x, y, z) => { m.position.set(x, y, z); return m; };
 
 function healthBar(y, scale, boss) {
-  const barBg = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.12), new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.75, depthWrite: false }));
-  // the fill is drawn after its dark backing, or the backing would cover it
-  const bar = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.12), new THREE.MeshBasicMaterial({ color: boss ? 0xffc83d : 0xff3b5c, transparent: true, depthWrite: false }));
+  const barBg = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.12), new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.75, depthWrite: false, depthTest: false }));
+  // the fill is drawn after its dark backing, or the backing would cover it. Neither is hidden by buildings:
+  // out in the city a Glitch behind a wall still shows where it is
+  const bar = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.12), new THREE.MeshBasicMaterial({ color: boss ? 0xffc83d : 0xff3b5c, transparent: true, depthWrite: false, depthTest: false }));
   bar.position.z = 0.02;
-  barBg.renderOrder = 4; bar.renderOrder = 5;
+  barBg.renderOrder = 998; bar.renderOrder = 999;
   const barG = new THREE.Group(); barG.add(barBg, bar);
   barG.position.y = y; barG.scale.setScalar(scale);
   return { bar, barG };

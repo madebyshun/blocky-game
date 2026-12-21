@@ -1072,7 +1072,8 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     if (T.boss) { if (bossThink(e, dP, edt)) return; }
     else if (d <= reach && e.cdT <= 0) { startAttack(e, T.atk, T.windup, goal); return; }
 
-    if (d > reach * (T.ranged ? 0.9 : 0.8)) {
+    // out in the city a ranged Glitch comes in close, so it is on the street with you and not behind a building
+    if (d > reach * (T.ranged ? (run ? 0.9 : 0.55) : 0.8)) {
       const sp = T.speed * frenzy * (run?.mode === 'rift' ? 1 + run.wave * 0.06 : 1) * (e.enraged ? 1.35 : 1);
       p.x += (dx / d) * sp * edt; p.z += (dz / d) * sp * edt;
       e.moving = true;
@@ -1116,7 +1117,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     get presenceAct() { return run?.mode === 'rift' ? 3 : (enemies.some((e) => e.aggro) ? 2 : 0); },
     get quarryKills() { return quarryKills; },
     // this hour's outbreak, for the tracker and the map
-    get outbreak() { return ob ? { name: ob.name, x: ob.x, z: ob.z, endsAt: ob.endsAt, done: ob.phase === 'done', fighting: ob.phase === 'fight' } : null; },
+    get outbreak() { return ob ? { name: ob.name, x: ob.x, z: ob.z, endsAt: ob.endsAt, done: ob.phase === 'done', fighting: ob.phase === 'fight', left: ob.phase === 'fight' ? ob.queue.length + enemies.filter((e) => e.zone === 'outbreak').length : 0 } : null; },
     ...(import.meta.env?.DEV && { _spawn: spawn, _pop: pop, _fx: burst, _hurt: hurtEnemy, _vfx: vfx }), // local filming
     get _debug() { return import.meta.env?.DEV ? { enemies, run, shots, hazards, hurtAll: (n) => { for (const e of [...enemies]) if (e.spawnT <= 0) hurtEnemy(e, n); } } : null; },
   };
