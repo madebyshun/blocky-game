@@ -1236,6 +1236,8 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     world.setVisible(true);
     combat.setActive(true);
     checkCityGoal();
+    setTimeout(renderQuestTracker, 1500); // this hour's outbreak is known a frame after the fight layer wakes
+
     founderAvatar.group.visible = true;
     skatePlaza.setVisible(false);
     city.root.visible = true;

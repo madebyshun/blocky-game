@@ -31,12 +31,13 @@ const POUND_R = 3.0; // the golem's ground pound
 const MITE_R = 2.5; // the mite's blast
 const SLAM_R = 4.4; // The Rugger's slam
 const WEAPONS = {
-  pickaxe: { label: 'Pickaxe', cd: 0.42, range: 2.5, arc: 1.15, skill: { name: 'Quake', energy: 20, cd: 8 } },
+  pickaxe: { label: 'Pickaxe', cd: 0.42, range: 2.5, arc: 1.15, skill: { name: 'Quake', cd: 8 } }, // Quake runs on its cooldown alone: mining must not leave you without your one big move
   blaster: { label: 'Blaster', cd: 0.3, range: 16, ammo: 1, skill: { name: 'Overcharge', ammo: 8, cd: 8 } },
   arc: { label: 'Arc Staff', cd: 0.85, range: 12, energy: 5, chain: 3, skill: { name: 'Storm', energy: 30, cd: 10 } },
 };
 const KILL_ENERGY = 4; // fighting keeps the Arc Staff and the dash going
 const DASH = { energy: 12, time: 0.17, speed: 26, iframes: 0.32, cd: 0.6 };
+const LUNGE = { see: 7.5, max: 5.4, stop: 1.7, cd: 0.9 }; // the pickaxe's free step toward a Glitch that stands off
 const touchy = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -55,7 +56,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
   const nums = [];
   let active = false;
   let hp = 100, maxHp = 100, lastHurt = -99, iframes = 0, dead = false, respawnT = 0;
-  let cd = 0, dashT = 0, dashCd = 0, swingT = 0, trauma = 0, hitstop = 0, clock = 0;
+  let cd = 0, lungeCd = 0, dashT = 0, dashCd = 0, swingT = 0, trauma = 0, hitstop = 0, clock = 0;
   const dashDir = new THREE.Vector2();
   let quarryCd = 2, quarryKills = 0, killBatch = 0, killSendT = 0;
   let run = null; // { mode, wave, kills, startedAt, runId, waveT, spawnQueue, boss, between, structures }
@@ -447,6 +448,18 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
       const spin = comboN >= 3;
       if (spin) comboN = 0;
       cd = spin ? 0.55 : W.cd; swingT = spin ? 0.3 : 0.22; fx.swing?.();
+      // a Glitch just out of reach: step in and hit it, so a pickaxe is never left swinging at air
+      const far = lungeCd <= 0 && dashT <= 0 ? target(LUNGE.see, 3.2) : null;
+      const gap = far ? Math.hypot(far.group.position.x - pos.x, far.group.position.z - pos.z) - far.T.size * 0.4 : 0;
+      if (far && gap > W.range) {
+        faceTo(far);
+        const face = avatar?.group.rotation.y ?? 0;
+        const time = Math.min(LUNGE.max, gap - LUNGE.stop) / DASH.speed;
+        dashDir.set(Math.sin(face), Math.cos(face)); dashT = time; ghostT = 0; lungeCd = LUNGE.cd;
+        fx.dash?.();
+        later(time, () => { if (!dead) swingPickaxe(lv, { spin }); });
+        return;
+      }
       swingPickaxe(lv, { spin });
       return;
     }
@@ -495,7 +508,6 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     const { pos, avatar } = getPlayer();
     const face = avatar?.group.rotation.y ?? 0;
     if (wid === 'pickaxe') { // Quake: slam the ground, everything near you is thrown back
-      if (!world.spendEnergy(S.energy)) { toast?.('OUT OF ENERGY', `Quake costs ${S.energy} Energy`, ''); return; }
       const R = 4.6;
       swingT = 0.3; trauma = Math.min(1, trauma + 0.55); hitstop = 0.08;
       vfx.ring(pos.x, pos.z, prof.fxColor, 0.4, R, 0.4); vfx.ring(pos.x, pos.z, 0xffffff, 0.3, R * 0.6, 0.28); later(0.08, () => vfx.ring(pos.x, pos.z, prof.fxColor, 0.4, R * 0.85, 0.35));
@@ -928,7 +940,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     if (locked) return; // a window is open: the fight waits
     clock += dt;
     const { pos, avatar } = getPlayer();
-    cd = Math.max(0, cd - dt); dashCd = Math.max(0, dashCd - dt); iframes = Math.max(0, iframes - dt); swingT = Math.max(0, swingT - dt);
+    cd = Math.max(0, cd - dt); lungeCd = Math.max(0, lungeCd - dt); dashCd = Math.max(0, dashCd - dt); iframes = Math.max(0, iframes - dt); swingT = Math.max(0, swingT - dt);
     comboT = Math.max(0, comboT - dt); skillCd = Math.max(0, skillCd - dt);
     if (dashT > 0) {
       dashT -= dt; ghostT -= dt;
@@ -1073,7 +1085,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     else if (d <= reach && e.cdT <= 0) { startAttack(e, T.atk, T.windup, goal); return; }
 
     // out in the city a ranged Glitch comes in close, so it is on the street with you and not behind a building
-    if (d > reach * (T.ranged ? (run ? 0.9 : 0.55) : 0.8)) {
+    if (d > reach * (T.ranged ? (run ? 0.72 : 0.55) : 0.8)) {
       const sp = T.speed * frenzy * (run?.mode === 'rift' ? 1 + run.wave * 0.06 : 1) * (e.enraged ? 1.35 : 1);
       p.x += (dx / d) * sp * edt; p.z += (dz / d) * sp * edt;
       e.moving = true;
