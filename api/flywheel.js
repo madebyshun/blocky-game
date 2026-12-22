@@ -155,7 +155,7 @@ export default async function handler(req, res) {
   const fw = CONFIG.flywheel || {};
   const fwContract = env.FLYWHEEL_CONTRACT || fw.contract ? getAddress(env.FLYWHEEL_CONTRACT || fw.contract) : '';
   const bcToken = getAddress(fw.basecityToken);
-  const blockyToken = getAddress(CONFIG.tokenAddress || '0xE72A0C42b584a3E7A4503a82D1337dEB52adE885');
+  const blockyToken = getAddress('0xE72A0C42b584a3E7A4503a82D1337dEB52adE885'); // retired: still reported while the vault holds some
   const split = fw.split || { holders: 45, buyback: 35, treasury: 20 };
   const tokens = tokenMetaMap(bcToken, blockyToken);
 

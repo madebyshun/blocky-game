@@ -10,7 +10,7 @@ Object.assign(process.env, {
   USD_PER_BLOCKY: '10', UNLOCK_USD: '50', CITIZEN_DAYS: '1', TEAM_RESERVE_COUNT: '0', TEAM_GRANTS: '0',
   CACHE_MS: '0', LAUNCH_TIME_MS: String(Date.now() - 30 * 86400e3),
 });
-const TOKEN = '0xe72a0c42b584a3e7a4503a82d1337deb52ade885';
+const TOKEN = '0xb200000000000000000000a2408e76ace2ad63fd'; // $BASECITY, the token the city counts
 const { client } = await import('../api/_store.js');
 const colony = (await import('../api/colony.js')).default;
 

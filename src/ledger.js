@@ -86,6 +86,47 @@ export function allowance(a, citizens = 0) {
   return grant + Math.min(earned, citizens + covered);
 }
 
+// The city changes the token it counts (from $BLOCKY to $BASECITY). Every Blocky in the city at that moment
+// stays for good, whatever its wallet does with the old token: it joins the wallet's grant, the part the
+// hold rule never touches. The wallet's buys, token amounts and balance start again from zero, so only the
+// new token earns and keeps Blockies from here on. Wallets still owed Blockies for the old token lose that
+// claim. A ledger with no token on record counted `legacy`. True if it switched (the caller then starts a
+// fresh trade feed and balance check).
+export function switchToken(L, token, at, legacy = '') {
+  const to = String(token || '').toLowerCase(), from = String(L.token || legacy || '').toLowerCase();
+  if (!to) return false;
+  if (!from || from === to) { if (L.token !== to) { L.token = to; return false; } return false; }
+  for (const a of Object.values(L.acct)) {
+    a.grant = a.ids.length;
+    a.credits = 0; a.tin = 0; a.tout = 0; a.bal = null;
+  }
+  L.waiting = [];
+  L.token = to; L.switchedAt = at; L.switchedFrom = from;
+  delete L.decimals;
+  return true;
+}
+
+// Wallets that already held the token when the city began to count it: each is credited as if it had
+// bought what it holds, at the price of that day, so it earns Blockies for it and keeps them only while it
+// holds (the same hold rule as a buy). holders: [[wallet, tokens]]; usdPerToken: the price used. Applied
+// once per `id`. Returns how many Blockies arrived.
+export function seedHolders(L, id, holders, usdPerToken, at, cfg, source = at) {
+  L.seeded ||= [];
+  if (!id || L.seeded.some((x) => x.id === id) || !(usdPerToken > 0)) return 0;
+  const touched = [];
+  for (const [wallet, tokens] of holders || []) {
+    if (!wallet || !(tokens > 0)) continue;
+    const wi = indexOf(L, wallet), a = account(L, wi), usd = tokens * usdPerToken;
+    a.usd += usd; a.credits = (a.credits || 0) + usd / cfg.per; a.tin += tokens; a.bal = (a.bal || 0) + tokens;
+    touched.push(String(wi));
+  }
+  const before = L.blockies.length;
+  rebalance(L, at, cfg, touched, source);
+  const blockies = L.blockies.length - before;
+  L.seeded.push({ id, at, wallets: touched.length, blockies, usdPerToken });
+  return blockies;
+}
+
 // Trading opens once `unlockUsd` has been bought (0: at the first update). True if it just did.
 export function openTrading(L, at, cfg) {
   if (L.openedAt != null || !(L.bought >= (cfg.unlockUsd ?? Infinity))) return false;

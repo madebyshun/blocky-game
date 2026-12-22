@@ -1,7 +1,7 @@
 // Edit this file to rebrand the game. Everything else reads from here.
 export const CONFIG = {
-  name: 'BLOCKY',
-  ticker: '$BLOCKY',
+  name: 'BASECITY',
+  ticker: '$BASECITY',
   // false: the site never names or sells the token (no buy buttons, price, chart, contract address or
   // swap tab). Claims, the ledger and every contract keep working as before.
   showToken: false,
@@ -122,12 +122,12 @@ export const CONFIG = {
   pollMs: 15000,
 
   // Token on Base
-  tokenAddress: '0xE72A0C42b584a3E7A4503a82D1337dEB52adE885',
-  poolId: '0x61ccc84e302c1a95fb66435a285e95581134bfc2a11d4fbb88ed07e68ca2e4c0', // BLOCKY/NVDAc: trades and the market (POOL_ID on the API)
+  tokenAddress: '0xB200000000000000000000A2408e76AcE2AD63FD', // $BASECITY ($BLOCKY, 0xE72A…E885, is retired)
+  poolId: '0xb88479a0ae0e7e036257bdac66a2661eb1a03a90b4106565797457e6e62be808', // BASECITY/WETH: trades and the market (POOL_ID on the API)
 
   // Links for the CTA buttons. Leave empty to hide.
-  buyUrl: 'https://app.uniswap.org/swap?chain=base&outputCurrency=0xE72A0C42b584a3E7A4503a82D1337dEB52adE885',
-  chartUrl: 'https://dexscreener.com/base/0xE72A0C42b584a3E7A4503a82D1337dEB52adE885',
+  buyUrl: 'https://app.uniswap.org/swap?chain=base&outputCurrency=0xB200000000000000000000A2408e76AcE2AD63FD',
+  chartUrl: 'https://dexscreener.com/base/0xB200000000000000000000A2408e76AcE2AD63FD',
   xHandle: '', // without @; empty: no X account is named anywhere
 
   // Billboards around the city (Town Square + rooftops) rotate through this list plus one "YOUR PROJECT

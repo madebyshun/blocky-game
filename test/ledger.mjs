@@ -1,7 +1,7 @@
 // The Blocky ledger's rules (src/ledger.js): $ per Blocky per wallet, the hold rule, the waitlist,
 // whales, incremental snapshots, fair rarity seeds, opening day and citizens. Run: npm test
 import assert from 'node:assert/strict';
-import { newLedger, applyTrade, applyBalances, snapshot, walletBlockies, rollSeed, citizenAt, citizensOf, openTrading, applyGrants, teamOrigin } from '../src/ledger.js';
+import { newLedger, applyTrade, applyBalances, snapshot, walletBlockies, rollSeed, citizenAt, citizensOf, openTrading, applyGrants, teamOrigin, switchToken, seedHolders } from '../src/ledger.js';
 import { rarityOf } from '../src/sim.js';
 
 const cfg = { per: 5, supply: 10000, whaleUsd: 1000 };
@@ -176,6 +176,43 @@ for (let n = 1; n <= 100000; n++) {
 assert.ok(Math.abs(count.legendary / 1000 - 1) < 0.15, `legendary ${count.legendary / 1000}%`);
 assert.ok(Math.abs(count.rare / 1000 - 7) < 0.4, `rare ${count.rare / 1000}%`);
 assert.ok(Math.abs(count.uncommon / 1000 - 22) < 0.6, `uncommon ${count.uncommon / 1000}%`);
+// the city changes the token it counts: everyone in the city stays for good, the old token stops counting
+{
+  const c = { per: 10, supply: 100, whaleUsd: 1e9, unlockUsd: 0, citizenDays: 1 };
+  const L = newLedger(0);
+  const have = (w) => L.acct[L.wallets.indexOf(w)].ids.length;
+  applyTrade(L, { who: '0xa', kind: 'buy', usd: 30, tokens: 300, at: 1000 }, c); // 3 newcomers
+  applyTrade(L, { who: '0xb', kind: 'buy', usd: 20, tokens: 200, at: 2000 }, c); // 2 newcomers
+  assert.equal(switchToken(L, '0xOLD', 2500, '0xold'), false, 'same token: nothing changes');
+  assert.equal(L.token, '0xold');
+  assert.equal(switchToken(L, '0xNEW', 3000, '0xold'), true);
+  assert.equal(switchToken(L, '0xNEW', 3500, '0xold'), false, 'only once');
+  assert.equal(L.token, '0xnew'); assert.equal(L.switchedAt, 3000);
+  applyBalances(L, { '0xa': 0, '0xb': 0 }, 4000, c); // none of the new token: nobody leaves
+  assert.equal(have('0xa'), 3); assert.equal(have('0xb'), 2);
+  assert.equal(L.departures.length, 0);
+  applyTrade(L, { who: '0xa', kind: 'buy', usd: 20, tokens: 1000, at: 5000 }, c); // the new token earns 2 more
+  assert.equal(have('0xa'), 5);
+  applyTrade(L, { who: '0xa', kind: 'sell', usd: 20, tokens: 1000, at: 6000 }, c); // and selling it costs those 2 only
+  assert.equal(have('0xa'), 3);
+  const R = JSON.parse(JSON.stringify(L)); assert.equal(switchToken(R, '0xnew', 7000, '0xold'), false, 'survives KV');
+}
+
+// wallets that already held the new token are credited once for what they hold, and keep it only while they hold
+{
+  const c = { per: 10, supply: 100, whaleUsd: 1e9, unlockUsd: 0, citizenDays: 1 };
+  const L = newLedger(0);
+  const have = (w) => L.acct[L.wallets.indexOf(w)]?.ids.length ?? 0;
+  assert.equal(seedHolders(L, 'snap-1', [['0xA', 1000], ['0xB', 90], ['0xC', 250]], 0.1, 1000, c), 12); // $100, $9, $25
+  assert.equal(have('0xa'), 10); assert.equal(have('0xb'), 0); assert.equal(have('0xc'), 2);
+  assert.equal(seedHolders(L, 'snap-1', [['0xA', 1000]], 0.1, 2000, c), 0, 'once per id');
+  applyBalances(L, { '0xa': 500 }, 3000, c); // sold half before becoming citizens: half leave
+  assert.equal(have('0xa'), 5);
+  applyTrade(L, { who: '0xb', kind: 'buy', usd: 1, tokens: 10, at: 4000 }, c); // $9 held + $1 bought = one Blocky
+  assert.equal(have('0xb'), 1);
+  assert.equal(JSON.parse(JSON.stringify(L)).seeded[0].blockies, 12);
+}
+
 console.log('ledger: all checks pass');
 
 // 6. team grants: once each, at the next numbers, never sent away, citizens a hold after arriving

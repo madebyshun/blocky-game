@@ -28,7 +28,8 @@
 
 import { erc20Abi, parseAbi, getAddress } from 'viem';
 import { base } from 'viem/chains';
-import { applyTrade, applyBalances, applyGrants, openTrading, snapshot, holders } from '../src/ledger.js';
+import { applyTrade, applyBalances, applyGrants, openTrading, snapshot, holders, switchToken, seedHolders } from '../src/ledger.js';
+import { HOLDER_SEED } from './_basecity-holders.js';
 import { env, TOKEN, LEDGER, LAUNCH, GRANTS, client, kv, useKv, KEY_BASE, loadLedger, saveLedger } from './_store.js';
 import { namesFor } from './_names.js';
 import { fetchMarket } from '../src/market.js';
@@ -38,7 +39,7 @@ const MODE = env.COUNT_MODE || 'buys';
 const FEE_PER = Number(env.FEE_PER_CITIZEN || LEDGER.per); // fee mode: USD of fees per Blocky
 const SUPPLY = LEDGER.supply;
 const MIN_BUY = Number(env.MIN_BUY_USD || 1);
-const POOL = env.POOL_ID || CONFIG.poolId; // BLOCKY/NVDAc
+const POOL = env.POOL_ID || CONFIG.poolId; // BASECITY/WETH
 const OFFSET = Number(env.FEES_OFFSET_USD || 0);
 const KEY = KEY_BASE; // fee mode state
 const EXTRA_TOKENS = (env.FEE_TOKENS || '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -49,6 +50,7 @@ const STALE_MS = 10 * 60 * 1000; // on errors, keep serving the last good answer
 const HOLD_CHECK_MS = Number(env.HOLD_CHECK_MINUTES || 15) * 60000;
 const RESOLVE = env.RESOLVE_WALLETS !== '0';
 
+const LEGACY_TOKEN = '0xe72a0c42b584a3e7a4503a82d1337deb52ade885'; // $BLOCKY: what the ledger counted before it had a token on record
 const WETH = '0x4200000000000000000000000000000000000006';
 const USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
 const ETH_USD_FEED = '0x71041dddad3595F9CEd3DcCFBe3D1F4b0a16Bb70'; // Chainlink ETH/USD on Base
@@ -177,9 +179,7 @@ async function inBatches(list, size, fn) {
 
 // Tokens moved away count as sold: read every holder's balance (Multicall3, 500 per call). Citizens
 // stay whatever their wallets do; newcomers leave if the $BLOCKY no longer covers them.
-async function checkBalances(L) {
-  const wallets = holders(L);
-  if (!wallets.length) return;
+async function balancesOf(L, wallets) {
   L.decimals ??= Number(await client.readContract({ address: TOKEN, abi: erc20Abi, functionName: 'decimals' }));
   const balances = {};
   for (let i = 0; i < wallets.length; i += 500) {
@@ -187,6 +187,12 @@ async function checkBalances(L) {
     const res = await client.multicall({ allowFailure: true, contracts: chunk.map((w) => ({ address: TOKEN, abi: erc20Abi, functionName: 'balanceOf', args: [w] })) });
     res.forEach((r, k) => { if (r.status === 'success') balances[chunk[k]] = Number(r.result) / 10 ** L.decimals; });
   }
+  return balances;
+}
+async function checkBalances(L) {
+  const wallets = holders(L);
+  if (!wallets.length) return;
+  const balances = await balancesOf(L, wallets);
   const head = await client.getBlock().catch(() => null);
   applyBalances(L, balances, Date.now(), LEDGER, head?.hash);
 }
@@ -208,9 +214,12 @@ async function computeBuys() {
 async function updateLedger() {
   const now = Date.now();
   const { ledger: L, fresh: created } = await loadLedger();
-  const seen = new Set(L.seen);
   let changed = created;
-  const fresh = (await recentTrades()).filter((t) => t.at >= L.start && !seen.has(t.id));
+  // the token the city counts changed: everyone in the city stays, and counting starts again with the new one
+  if (created) L.token = TOKEN; // a new city has no old token to leave behind
+  if (switchToken(L, TOKEN, now, LEGACY_TOKEN)) { L.seen = []; L.checkedAt = now; changed = true; console.warn(`[colony] now counting ${TOKEN} (was ${L.switchedFrom})`); }
+  const seen = new Set(L.seen);
+  const fresh = (await recentTrades()).filter((t) => t.at >= L.start && t.at >= (L.switchedAt || 0) && !seen.has(t.id));
   const wallets = await inBatches(fresh, 6, realWallet);
   // a trade whose wallet isn't known yet waits, and every later one with it: the order decides numbers
   const wait = wallets.indexOf(null);
@@ -220,6 +229,18 @@ async function updateLedger() {
     if (t.kind === 'buy' && t.usd < MIN_BUY) return; // dust buys don't count; every sell does
     applyTrade(L, { ...t, ...wallets[i] }, LEDGER);
   });
+  // wallets that held $BASECITY before the city counted it: credited once, for the smaller of what they held at
+  // the snapshot and what they hold now, so a bag sold since earns nothing and one bought since isn't counted twice
+  if (HOLDER_SEED.token === TOKEN && !(L.seeded || []).some((x) => x.id === HOLDER_SEED.id)) {
+    try {
+      const [head, held] = await Promise.all([client.getBlock(), balancesOf(L, HOLDER_SEED.holders.map((h) => h[0]))]);
+      const list = HOLDER_SEED.holders.filter(([w]) => held[w] != null).map(([w, t]) => [w, Math.min(t, held[w])]);
+      if (list.length < HOLDER_SEED.holders.length * 0.98) throw new Error(`only ${list.length} of ${HOLDER_SEED.holders.length} balances read`);
+      const n = seedHolders(L, HOLDER_SEED.id, list, HOLDER_SEED.usdPerToken, now, LEDGER, head.hash);
+      console.warn(`[colony] ${list.length} holders credited: ${n} Blockies`);
+      changed = true;
+    } catch (e) { console.warn('[colony] holder credit waits for the next run:', e.shortMessage || e.message); }
+  }
   if (now - (L.checkedAt || 0) > HOLD_CHECK_MS) {
     try { await checkBalances(L); changed = true; } catch (e) { console.warn('[colony] balance check skipped:', e.shortMessage || e.message); }
     L.checkedAt = now;

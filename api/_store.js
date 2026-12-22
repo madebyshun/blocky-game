@@ -10,7 +10,7 @@ import { CONFIG } from '../src/config.js';
 
 export const env = process.env;
 export const RPC = env.BASE_RPC_URL || 'https://mainnet.base.org';
-export const TOKEN = (env.TOKEN_ADDRESS || '0xE72A0C42b584a3E7A4503a82D1337dEB52adE885').toLowerCase();
+export const TOKEN = (env.TOKEN_ADDRESS || CONFIG.tokenAddress).toLowerCase(); // the token the city counts: $BASECITY
 export const LEDGER = {
   per: Number(env.USD_PER_BLOCKY || CONFIG.usdPerBlocky), // USD of $BLOCKY per Blocky
   supply: Number(env.MAX_SUPPLY || 10000),
