@@ -4,16 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="robots" content="noindex" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Claim your Blockies · BaseCity</title>
-    <meta name="description" content="Connect the wallet that brought your Blocky to BaseCity. Held %HELD%, it is yours to claim as an NFT on Base, free to trade. Only 10,000 will ever exist." />
+    <title>Mint your BaseCity Blockies NFT · BaseCity</title>
+    <meta name="description" content="Hold $BASECITY for %HELD% and mint a BaseCity Blockies NFT on Base, free to trade. Only 10,000 will ever exist." />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="BaseCity" />
     <meta property="og:url" content="%SITE%/claim.html" />
     <meta property="og:title" content="Claim your Blockies · BaseCity" />
-    <meta property="og:description" content="A Blocky held %HELD% is a citizen of BaseCity. Claim it as an NFT on Base. Only 10,000 will ever exist." />
+    <meta property="og:description" content="Hold $BASECITY for %HELD% and mint a BaseCity Blockies NFT on Base. Only 10,000 will ever exist." />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Claim your Blockies · BaseCity" />
-    <meta name="twitter:description" content="A Blocky held %HELD% is a citizen of BaseCity. Claim it as an NFT on Base. Only 10,000 will ever exist." />
+    <meta name="twitter:description" content="Hold $BASECITY for %HELD% and mint a BaseCity Blockies NFT on Base. Only 10,000 will ever exist." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -23,21 +23,22 @@
     <meta property="og:image" content="https://basecity.space/og-white/claim.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Claim your Blocky. Your citizen. Your NFT. On Base." />
+    <meta property="og:image:alt" content="Mint your BaseCity Blockies NFT on Base." />
     <meta name="twitter:image" content="https://basecity.space/og-white/claim.jpg" />
-    <meta name="twitter:image:alt" content="Claim your Blocky. Your citizen. Your NFT. On Base." />
+    <meta name="twitter:image:alt" content="Mint your BaseCity Blockies NFT on Base." />
   </head>
   <body>
     <header class="top">
-      <h1>Claim your Blockies</h1>
-      <p class="lede">A Blocky held %HELD% becomes a citizen: an NFT on Base its wallet claims itself, free to trade at once. <b>Only <span class="supply">10,000</span> will ever exist</b>, first come, first claimed. You send the claim and pay the gas, a few cents.</p>
+      <h1>Mint your Blockies NFT</h1>
+      <p class="lede">Every $10 of $BASECITY your wallet holds earns one BaseCity Blockies NFT. Hold for %HELD%, then mint it here, free to trade at once. <b>Only <span class="supply">10,000</span> will ever exist</b>, first come, first minted. You send the mint and pay the gas, a few cents.</p>
+      <p class="mint-cta"><a class="btn primary" id="buy-token" target="_blank" rel="noopener" hidden>Buy $BASECITY</a> <a class="btn" href="/">Play the game</a></p>
     </header>
     <main class="wrap claim">
       <div id="status" class="note" role="status"></div>
       <section class="deal" id="deal" hidden></section>
 
       <section class="panel connect" id="connect">
-        <h2>Connect the wallet you bought with</h2>
+        <h2>Connect the wallet that holds $BASECITY</h2>
         <div class="wallets" id="wallets"></div>
         <form class="lookup" id="lookup">
           <label for="addr">or check any wallet or Basename</label>
@@ -52,7 +53,7 @@
         </div>
         <div class="stats-row" id="mystats"></div>
         <div class="claim-row">
-          <button class="btn primary big" id="claim" type="button" disabled>Claim</button>
+          <button class="btn primary big" id="claim" type="button" disabled>Mint</button>
           <button class="btn big" id="list-all" type="button" hidden>List on OpenSea</button>
           <div class="claim-msg" id="claim-msg" aria-live="polite"></div>
         </div>
@@ -75,8 +76,8 @@
           <div class="agent-pane" data-pane="board" hidden><section id="work-board" class="work-board" aria-label="Research jobs"></section></div>
           <p class="agent-foot" id="agent-foot"></p>
         </section>
-        <details class="collection-drawer"><summary>Your collection · view Blockies & listings</summary>        <div class="tiles" id="tiles"></div>
-        <h3 class="gone-title" id="gone-title" hidden>Left the city</h3>
+        <details class="collection-drawer"><summary>Your collection · view NFTs & listings</summary>        <div class="tiles" id="tiles"></div>
+        <h3 class="gone-title" id="gone-title" hidden>No longer earned</h3>
         <div class="tiles" id="gone"></div>
 
 </details>
@@ -85,12 +86,11 @@
       <section class="panel rules">
         <h2>How it works</h2>
         <ol>
-          <li><b>Blockies arrive.</b> Each one belongs to the wallet that brought it to the city, numbered in order. At most <span class="supply">10,000</span> live in the city.</li>
-          <li><b>Hold %HELD%.</b> A new Blocky is a newcomer: sell the tokens that brought it and newcomers leave the city, newest first, their places going to the next buyers.</li>
-          <li><b>Citizen for good.</b> A Blocky held %HELD% is a citizen: it never leaves, whatever you do with your tokens afterwards.</li>
-          <li><b>Claim and trade.</b> Connect that wallet and claim your citizens: they're minted to it as BaseCity Blockies (BCB) NFTs, free to trade on OpenSea at once. You pay the gas. 5% royalty. Only <span class="supply">10,000</span> can ever be minted: when they're gone, the collection is complete.</li>
+          <li><b>Buy $BASECITY.</b> Every $10 your wallet buys or already holds earns one NFT, numbered in order. At most <span class="supply">10,000</span> will ever exist.</li>
+          <li><b>Hold %HELD%.</b> Sell before then and the NFTs you had not locked in yet go to the next buyers, newest first.</li>
+          <li><b>Yours for good.</b> After %HELD% the NFT is locked in: it stays yours to mint, whatever you do with your tokens afterwards.</li>
+          <li><b>Mint and trade.</b> Connect that wallet and mint: BaseCity Blockies (BCB) NFTs go straight to it, free to trade on OpenSea at once. You pay the gas. 5% royalty. Only <span class="supply">10,000</span> can ever be minted: when they're gone, the collection is complete.</li>
         </ol>
-        <p><a href="/about.html">All the rules →</a></p>
       </section>
     </main>
     <dialog class="list-dlg" id="list-dlg">

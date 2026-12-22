@@ -5,6 +5,9 @@ export const CONFIG = {
   // false: the site never names or sells the token (no buy buttons, price, chart, contract address or
   // swap tab). Claims, the ledger and every contract keep working as before.
   showToken: false,
+  // true: the NFT mint page (/mint) names the token and links to buy it, and the game links to the page.
+  // The rest of the site still follows showToken.
+  showMint: true,
   // false: Base Live (the /base page, its district, panel and polling) is off; its lots are woods
   showBaseLive: false,
   cityName: 'BaseCity', // shown as the game title; e.g. 'BaseLand'

@@ -27,7 +27,8 @@ const when = (ms) => new Date(ms).toLocaleString('en-US', { month: 'short', day:
 const until = (ms) => { const h = (ms - Date.now()) / 3600e3; return h > 48 ? `${Math.ceil(h / 24)}d` : h >= 1 ? `${Math.ceil(h)}h` : `${Math.max(1, Math.ceil(h * 60))}m`; };
 const dollars = (v) => `$${Math.round(v).toLocaleString('en-US')}`;
 const held = () => holdText(info.citizenDays);
-const tokenText = () => (CONFIG.showToken ? CONFIG.ticker : 'the tokens that brought them');
+const SHOW_TOKEN = CONFIG.showToken || CONFIG.showMint; // this page names the token: holding it is how an NFT is earned
+const tokenText = () => (SHOW_TOKEN ? CONFIG.ticker : 'your tokens');
 let provider = null; // the connected wallet
 let account = null; // its address
 let viewing = null; // the address on screen (connected or looked up)
@@ -45,10 +46,10 @@ function deal() {
   if (el.hidden) return;
   const usd = (v) => (m?.ethUsd ? `~$${Math.round(v * m.ethUsd)}` : '');
   el.innerHTML = [
-    !CONFIG.showToken ? '' : `<div class="d"><span class="k">Earn a Blocky</span><b>$${m?.perUsd ?? CONFIG.usdPerBlocky} of ${CONFIG.ticker}</b><small>hold it ${held()}, claim for a few cents of gas. You keep the tokens.</small></div>`,
-    m?.floor ? `<div class="d"><span class="k">Floor on OpenSea</span><b>${eth(m.floor)}</b><small>${usd(m.floor)} for the cheapest Blocky listed</small></div>`
+    !SHOW_TOKEN ? '' : `<div class="d"><span class="k">Earn an NFT</span><b>$${m?.perUsd ?? CONFIG.usdPerBlocky} of ${CONFIG.ticker}</b><small>hold it ${held()}, mint for a few cents of gas. You keep the tokens.</small></div>`,
+    m?.floor ? `<div class="d"><span class="k">Floor on OpenSea</span><b>${eth(m.floor)}</b><small>${usd(m.floor)} for the cheapest one listed</small></div>`
       : `<div class="d"><span class="k">Floor on OpenSea</span><b>No floor yet</b><small>the first listings set the price</small></div>`,
-    m?.topOffer ? `<div class="d"><span class="k">Sell instantly</span><b>${eth(m.topOffer)}</b><small>${usd(m.topOffer)}, the best offer for any Blocky</small></div>` : '',
+    m?.topOffer ? `<div class="d"><span class="k">Sell instantly</span><b>${eth(m.topOffer)}</b><small>${usd(m.topOffer)}, the best offer for any of them</small></div>` : '',
   ].join('');
 }
 
@@ -62,13 +63,13 @@ function status() {
   } else if (info.open) {
     s.className = 'note ok';
     s.innerHTML = info.openedAt
-      ? `${count()}<b>Claims are open.</b> Every Blocky held ${held()} is a citizen: claim it here as an NFT, free to trade at once. You pay the gas, a few cents on Base. ${sea}`
+      ? `${count()}<b>Minting is open.</b> Every NFT your wallet has earned and held ${held()} is ready: mint it here, free to trade at once. You pay the gas, a few cents on Base. ${sea}`
       : info.bought != null && info.bought < info.unlockUsd
-        ? `<b>Trading opens at ${dollars(info.unlockUsd)}${CONFIG.showToken ? ` of ${CONFIG.ticker}` : ''} bought: ${dollars(info.bought)} so far.</b> Then every Blocky held ${held()} becomes an NFT you claim here, free to trade at once. Until then, hold: sellers' Blockies leave the city.`
-        : `<b>Claims open in a minute or so</b>, at the ledger's next update. Every Blocky held ${held()} becomes an NFT you claim here, free to trade at once.`;
+        ? `<b>Trading opens at ${dollars(info.unlockUsd)}${SHOW_TOKEN ? ` of ${CONFIG.ticker}` : ''} bought: ${dollars(info.bought)} so far.</b> Then every NFT earned and held ${held()} can be minted here, free to trade at once. Until then, hold: selling gives up the ones not locked in.`
+        : `<b>Minting opens in a minute or so</b>, at the ledger's next update. Every NFT earned and held ${held()} can be minted here, free to trade at once.`;
   } else {
     s.className = 'note';
-    s.textContent = `Claims open soon. Every Blocky your wallet brings is saved in the ledger: keep holding ${tokenText()} while they're newcomers, and claim your citizens here when the contract goes live.`;
+    s.textContent = `Minting opens soon. Every NFT your wallet earns is saved in the ledger: keep holding ${tokenText()}, and mint here when the contract goes live.`;
   }
 }
 
@@ -147,7 +148,7 @@ async function show(address) {
   $('who').textContent = address;
   $('who').href = basescan(`address/${address}`);
   $('claim').disabled = true;
-  $('claim').textContent = 'Claim';
+  $('claim').textContent = 'Mint';
   say('Loading…');
   try {
     let j = null;
@@ -187,7 +188,7 @@ async function show(address) {
     mine = j;
     render(j);
     if (j.onchainFallback) {
-      say(`Read directly from Base Mainnet: ${j.blockies.length} claimed Blocky NFT${j.blockies.length === 1 ? '' : 's'} in this wallet.`, 'ok');
+      say(`Read directly from Base Mainnet: ${j.blockies.length} minted Blockies NFT${j.blockies.length === 1 ? '' : 's'} in this wallet.`, 'ok');
     }
     refreshAgent().catch(() => {});
   } catch (e) {
@@ -214,7 +215,7 @@ function priceLine(entry) {
       : `<div class="mk ok">Listed ${eth(entry.listed)}${usdOf(entry.listed)} ${link('View ↗')}</div>`;
   }
   if (entry.claimed) return `<div class="mk">Suggested ${eth(entry.suggested)}${usdOf(entry.suggested)} ${mineNow() ? `<button class="mk-act mk-list" type="button" data-n="${entry.n}">List</button>` : link('List ↗')}</div>`;
-  return citizenNow(entry) ? `<div class="mk dim">Worth ~${eth(entry.suggested)} once claimed</div>` : '';
+  return citizenNow(entry) ? `<div class="mk dim">Worth ~${eth(entry.suggested)} once minted</div>` : '';
 }
 
 function tile(entry, gone) {
@@ -224,7 +225,7 @@ function tile(entry, gone) {
   el.innerHTML = `<a class="tile-link" href="/collection.html#${b.id}"><div class="pic"><img alt="${esc(b.name)}" width="256" height="256" /></div>
     <div class="info"><div class="name">${esc(b.name)}</div>
     <div class="sub"><span class="rarity ${b.rarity.id}">${b.rarity.label}</span><span>${b.trait ? esc(TRAIT_LABEL[b.trait]) : ''}</span></div></div>
-    <span class="flag ${gone ? 'gone' : entry.claimed ? 'ok' : citizenNow(entry) ? 'claim' : ''}">${gone ? 'Left' : entry.claimed ? 'Claimed ' : citizenNow(entry) ? 'To claim' : entry.citizenAt == null ? 'Newcomer' : `Citizen in ${until(entry.citizenAt)}`}</span></a>${gone ? '' : priceLine(entry)}`;
+    <span class="flag ${gone ? 'gone' : entry.claimed ? 'ok' : citizenNow(entry) ? 'claim' : ''}">${gone ? 'Not earned' : entry.claimed ? 'Minted ' : citizenNow(entry) ? 'Ready to mint' : entry.citizenAt == null ? 'Holding' : `Citizen in ${until(entry.citizenAt)}`}</span></a>${gone ? '' : priceLine(entry)}`;
   lazyPortrait(el.querySelector('img'), b);
   return el;
 }
@@ -240,13 +241,13 @@ function render(j) {
   const price = j?.price || CONFIG.usdPerBlocky, usd = j?.boughtUsd || 0;
   const toNext = j?.toNext ?? price;
   $('mystats').innerHTML = !j ? '' : [
-    [`${CONFIG.citizenPlural} in the city`, fmt(list.length)],
-    ['Newcomers', newcomers.length ? `${fmt(newcomers.length)} <small class="line">${Number.isFinite(nextCitizen) ? `next citizen ${when(nextCitizen)}` : (j.openedAt ? 'next citizen soon' : 'NFTs when claims open')}</small>` : '0'],
-    ['Claimed', fmt(claimed)],
-    ['To claim', fmt(claimable)],
-    ...(j.waiting ? [['Waiting for a place', fmt(j.waiting)]] : []),
-    ...(left.length ? [['Left the city', fmt(left.length)]] : []),
-    ...(!CONFIG.showToken ? [] : [['Bought', `$${usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <small class="line">next ${CONFIG.citizen} in $${toNext.toFixed(2)}</small>`]]),
+    ['NFTs earned', fmt(list.length)],
+    ['Still holding', newcomers.length ? `${fmt(newcomers.length)} <small class="line">${Number.isFinite(nextCitizen) ? `next one ready ${when(nextCitizen)}` : (j.openedAt ? 'next one ready soon' : 'ready when minting opens')}</small>` : '0'],
+    ['Minted', fmt(claimed)],
+    ['Ready to mint', fmt(claimable)],
+    ...(j.waiting ? [['Waiting for supply', fmt(j.waiting)]] : []),
+    ...(left.length ? [['Given up by selling', fmt(left.length)]] : []),
+    ...(!SHOW_TOKEN ? [] : [['Bought', `$${usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <small class="line">next NFT in $${toNext.toFixed(2)}</small>`]]),
   ].map(([k, v]) => `<div class="stat"><span class="k">${k}</span><span class="v">${v}</span></div>`).join('');
 
   const tiles = $('tiles'), gone = $('gone');
@@ -255,7 +256,7 @@ function render(j) {
   for (const x of list) tiles.appendChild(tile(x, false));
   for (const x of left) gone.appendChild(tile(x, true));
   $('gone-title').hidden = !left.length;
-  if (j && !list.length) tiles.innerHTML = `<p class="empty-mine">No ${CONFIG.citizenPlural} for this wallet yet.${CONFIG.showToken ? ` Every $${price} of ${CONFIG.ticker} it buys brings one${CONFIG.buyUrl ? `: <a href="${CONFIG.buyUrl}" target="_blank" rel="noopener">buy ${CONFIG.ticker}</a>` : ''}.` : ''}</p>`;
+  if (j && !list.length) tiles.innerHTML = `<p class="empty-mine">No NFTs earned by this wallet yet.${SHOW_TOKEN ? ` Every $${price} of ${CONFIG.ticker} it holds earns one${CONFIG.buyUrl ? `: <a href="${CONFIG.buyUrl}" target="_blank" rel="noopener">buy ${CONFIG.ticker}</a>` : ''}.` : ''}</p>`;
 
   const toList = list.filter((x) => x.claimed && x.listed == null && x.suggested != null);
   const all = $('list-all');
@@ -266,16 +267,16 @@ function render(j) {
   const btn = $('claim');
   const isMine = mineNow();
   const n = Math.min(50, claimable);
-  btn.textContent = n ? `Claim ${n} ${n > 1 ? CONFIG.citizenPlural : CONFIG.citizen}` : 'Claim';
+  btn.textContent = n ? `Mint ${n} NFT${n > 1 ? 's' : ''}` : 'Mint';
   btn.disabled = busy || !j || !info.open || !isMine || !n;
   if (!j) return;
   if (!info.open) say('Claims open soon: these Blockies stay saved for this wallet while it holds.');
   else if (!n && newcomers.length) say(Number.isFinite(nextCitizen)
-    ? `${claimed ? 'Every citizen claimed ' : ''}Next citizen ${when(nextCitizen)}: keep holding ${tokenText()} until then, or newcomers leave the city.`
-    : `Your Blockies become NFTs when claims open, in a minute or so. Keep holding ${tokenText()}: sellers' Blockies leave the city.`);
+    ? `${claimed ? 'Everything ready is minted. ' : ''}Next NFT ready ${when(nextCitizen)}: keep holding ${tokenText()} until then, or you give it up.`
+    : `Your NFTs can be minted when minting opens, in a minute or so. Keep holding ${tokenText()}: selling gives up the ones not locked in.`);
   else if (!n && lowListed) say(`${fmt(lowListed)} of your listings ${lowListed > 1 ? 'are' : 'is'} well under what ${lowListed > 1 ? 'they are' : 'it is'} worth at today's floor. Raise the price on OpenSea before someone buys cheap.`, 'bad');
-  else if (!n) say(list.length ? `All claimed Suggested prices follow the OpenSea floor and each Blocky's rarity. List for ${market?.days ?? 7} days: an old price expires instead of getting sniped. ${info.contract ? `<a href="${opensea(info.contract)}" target="_blank" rel="noopener">See the collection ↗</a>` : ''}` : '', list.length ? 'ok' : '');
-  else if (!isMine) say('Connect this wallet to claim. Only the wallet that brought a Blocky can claim it.');
+  else if (!n) say(list.length ? `All minted. Suggested prices follow the OpenSea floor and each NFT's rarity. List for ${market?.days ?? 7} days: an old price expires instead of getting sniped. ${info.contract ? `<a href="${opensea(info.contract)}" target="_blank" rel="noopener">See the collection ↗</a>` : ''}` : '', list.length ? 'ok' : '');
+  else if (!isMine) say('Connect this wallet to mint. Only the wallet that earned an NFT can mint it.');
   else say(claimable > 50 ? `Claims go 50 at a time: ${fmt(claimable)} to claim.` : 'Ready. You pay the gas.');
 }
 
@@ -291,11 +292,11 @@ async function claim() {
     const data = encodeFunctionData({ abi: CLAIM_ABI, functionName: 'claim', args: [j.ids.map(BigInt), BigInt(j.deadline), j.signature] });
     say('Confirm in your wallet…');
     const hash = await sendTx(provider, { from: account, to: j.contract, data });
-    say(`Claiming ${j.ids.length} ${j.ids.length > 1 ? CONFIG.citizenPlural : CONFIG.citizen}… <a href="${basescan(`tx/${hash}`)}" target="_blank" rel="noopener">View on Basescan ↗</a>`);
+    say(`Minting ${j.ids.length} NFT${j.ids.length > 1 ? 's' : ''}… <a href="${basescan(`tx/${hash}`)}" target="_blank" rel="noopener">View on Basescan ↗</a>`);
     const done = await waitTx(hash, provider);
     busy = false;
     await show(account);
-    if (done.ok) say(`Claimed ${j.ids.length} ${j.ids.length > 1 ? CONFIG.citizenPlural : CONFIG.citizen}! ${j.more ? `${fmt(j.more)} more to claim. ` : ''}Hold them, or list them at the suggested prices: <b>List on OpenSea</b>.`, 'ok');
+    if (done.ok) say(`Minted ${j.ids.length} NFT${j.ids.length > 1 ? 's' : ''}! ${j.more ? `${fmt(j.more)} more to mint. ` : ''}Hold them, or list them at the suggested prices: <b>List on OpenSea</b>.`, 'ok');
     else if (done.ok === false) say(`The transaction failed. <a href="${basescan(`tx/${hash}`)}" target="_blank" rel="noopener">Details ↗</a>`, 'bad');
     else say(`Still confirming. <a href="${basescan(`tx/${hash}`)}" target="_blank" rel="noopener">Check Basescan ↗</a>`);
   } catch (e) {
@@ -306,6 +307,7 @@ async function claim() {
   }
 }
 $('claim').onclick = claim;
+{ const b = $('buy-token'); if (b && SHOW_TOKEN && CONFIG.buyUrl) { b.href = CONFIG.buyUrl; b.textContent = `Buy ${CONFIG.ticker}`; b.hidden = false; } }
 
 // ---------- Blocky Agent (src/blockyagent.js, api/agent.js) ----------
 // Only a claimed Blocky can switch its agent on: the NFT is the proof of citizenship, and the server
@@ -350,7 +352,7 @@ function renderAgent() {
   const el = $('agent');
   if (!el) return;
   const claimed = (mine?.blockies || []).filter((x) => x.claimed);
-  if ($('to-agents')) $('to-agents').hidden = !claimed.length || QUICK;
+  if ($('to-agents')) $('to-agents').hidden = true; // the agent pages are closed
   el.hidden = !claimed.length || !QUICK;
   if (!claimed.length) return;
   $('agent-list').innerHTML = agentHtml();

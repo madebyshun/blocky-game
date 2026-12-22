@@ -12,7 +12,7 @@ import { PITCH } from './sim.js';
 import { esc } from './names.js';
 import { BASE_USDC, fetchBaseStocks, getWalletStockBalances, getTokenBalanceRaw, getNativeEthBalance } from './swap-base.js';
 import { fetchCityTasks } from './city-tasks.js';
-import { toBase } from './wallet.js';
+import { toBase, restoreWallet, browserWallets, smartWallet, connect, sendTx, waitTx, rejected } from './wallet.js';
 import { itemSprite, itemIcon } from './items.js';
 import { renderPfp } from './pfp.js';
 
@@ -96,6 +96,10 @@ export const FX_SKINS = [
   { id: 'ember', name: 'Ember', color: 0xfb7185, si: 250, cores: 0 },
   { id: 'rift', name: 'Rift Violet', color: 0xe879f9, si: 400, cores: 3 },
   { id: 'base', name: 'Base Blue', color: 0x2e7dff, si: 600, cores: 5 },
+  // Paid for in $BASECITY (`usd` worth at the pool's price, sent to the Flywheel vault). Looks only, like the rest.
+  { id: 'prism', name: 'City Prism', color: 0x22e6ff, usd: 2 },
+  { id: 'solar', name: 'Solar Flare', color: 0xff8a1f, usd: 2 },
+  { id: 'mintgreen', name: 'Mint Condition', color: 0x7cffcb, usd: 5 },
 ];
 
 export { itemSprite, itemIcon };
@@ -1057,13 +1061,22 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
         <h4 class="fab-h">FIGHT COLOURS <small>the glow of your slash, bolts and dash · looks only</small></h4>
         <div class="fab-skins">${FX_SKINS.map((k) => {
           const own = state.skins.includes(k.id), on = state.skin === k.id;
-          const can = own || (state.silicon >= k.si && state.cores >= k.cores);
-          return `<button type="button" class="fab-skin${on ? ' on' : ''}" data-skin="${k.id}" ${can ? '' : 'disabled'}>
+          const can = own || (k.usd ? CONFIG.showMint : state.silicon >= k.si && state.cores >= k.cores);
+          if (k.usd && !own && !CONFIG.showMint) return '';
+          return `<button type="button" class="fab-skin${on ? ' on' : ''}${k.usd ? ' token' : ''}" data-skin="${k.id}" ${can ? '' : 'disabled'}>
             <i style="background:#${k.color.toString(16).padStart(6, '0')}"></i><b>${esc(k.name)}</b>
-            <small>${on ? 'In use' : own ? 'Use' : `${k.si} Si${k.cores ? ` · ${k.cores} Cores` : ''}`}</small></button>`;
-        }).join('')}</div>`;
+            <small>${on ? 'In use' : own ? 'Use' : k.usd ? `$${k.usd} in $BASECITY` : `${k.si} Si${k.cores ? ` · ${k.cores} Cores` : ''}`}</small></button>`;
+        }).join('')}</div>
+        <p class="gmu-muted fab-pay" id="fab-pay" ${payNote ? '' : 'hidden'}>${payNote}</p>
+        <div class="fab-wallets" id="fab-wallets" hidden></div>`;
       body.querySelectorAll('[data-fab]').forEach((btn) => { btn.onclick = () => { if (craftFab(btn.dataset.fab)) renderUserModal(); }; });
-      body.querySelectorAll('[data-skin]').forEach((btn) => { btn.onclick = () => { if (buySkin(btn.dataset.skin)) renderUserModal(); }; });
+      body.querySelectorAll('[data-skin]').forEach((btn) => {
+        btn.onclick = () => {
+          const k = FX_SKINS.find((x) => x.id === btn.dataset.skin);
+          if (k?.usd && !state.skins.includes(k.id)) { buySkinWithToken(k, body); return; }
+          if (buySkin(btn.dataset.skin)) renderUserModal();
+        };
+      });
       return;
     }
 
@@ -2091,10 +2104,72 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     toast?.('THE WHALE IS DOWN', `Your share${n > 1 ? ` ×${n}` : ''}: +${reward.silicon * n} Si · +${reward.chips * n} Chips · +${reward.cores * n} Cores`, 'The city took it apart together');
     return true;
   }
+  // ---------- cosmetics paid for in $BASECITY ----------
+  // The player's own wallet sends the tokens to the Flywheel vault; the skin is theirs once Base confirms it.
+  let payNote = '', paying = false;
+  const TOKEN_ADDR = CONFIG.flywheel?.basecityToken || CONFIG.tokenAddress;
+  async function tokenPrice() {
+    const r = await fetch(`${CONFIG.apiUrl}?since=99999999&dsince=99999999`, { cache: 'no-store' });
+    const p = Number((await r.json())?.market?.priceUsd);
+    if (!(p > 0)) throw new Error('The $BASECITY price is not available right now. Try again in a minute.');
+    return p;
+  }
+  function askWallet(body) {
+    return new Promise((done) => {
+      const box = body.querySelector('#fab-wallets');
+      if (!box) { done(null); return; }
+      const list = [...browserWallets(), { id: 'smart', name: 'Coinbase Smart Wallet', smart: true }];
+      box.innerHTML = `<b>Pay with which wallet?</b>${list.map((w, i) => `<button type="button" class="btn" data-w="${i}">${esc(w.name)}</button>`).join('')}<button type="button" class="btn" data-w="x">Cancel</button>`;
+      box.hidden = false;
+      box.onclick = async (e) => {
+        const v = e.target.closest('[data-w]')?.dataset.w;
+        if (v == null) return;
+        box.hidden = true; box.onclick = null;
+        if (v === 'x') { done(null); return; }
+        try {
+          const w = list[+v], provider = w.smart ? await smartWallet(CONFIG.cityName) : w.provider;
+          const account = await connect(provider, { id: w.id, name: w.name, rdns: w.rdns || '' });
+          done({ provider, account });
+        } catch { done(null); }
+      };
+    });
+  }
+  async function buySkinWithToken(k, body) {
+    if (paying) return;
+    paying = true;
+    const note = (t) => { payNote = t; const el = body.querySelector('#fab-pay'); if (el) { el.hidden = !t; el.innerHTML = t; } };
+    try {
+      note('Reading the $BASECITY price…');
+      const price = await tokenPrice();
+      const tokens = Math.ceil(k.usd / price);
+      let w = await restoreWallet().catch(() => null);
+      if (!w?.provider || !(w.address || w.account)) { note('Choose the wallet that holds your $BASECITY.'); w = await askWallet(body); }
+      const account = w?.address || w?.account;
+      if (!w?.provider || !account) { note(''); return; }
+      note(`Confirm in your wallet: ${tokens.toLocaleString('en-US')} $BASECITY (about $${k.usd}) for ${esc(k.name)}.`);
+      const data = encodeFunctionData({ abi: ERC20_TRANSFER_ABI, functionName: 'transfer', args: [FLYWHEEL_VAULT, parseUnits(String(tokens), 18)] });
+      const hash = await sendTx(w.provider, { from: account, to: TOKEN_ADDR, data });
+      note('Sent. Waiting for Base to confirm…');
+      const done = await waitTx(hash, w.provider);
+      if (done.ok !== true) { note(done.ok === false ? 'The payment failed on Base, so nothing was unlocked.' : `Base is slow to confirm. If it goes through, open this again: <a href="https://basescan.org/tx/${hash}" target="_blank" rel="noopener">view the payment</a>.`); return; }
+      state.skins = [...new Set([...state.skins, k.id])];
+      state.skin = k.id;
+      state.tokenReceipts = [...(state.tokenReceipts || []), { id: k.id, hash, tokens, usd: k.usd, at: Date.now() }].slice(-40);
+      saveState(true);
+      onHeal?.();
+      payNote = `${esc(k.name)} is yours. Paid ${tokens.toLocaleString('en-US')} $BASECITY to the Flywheel.`;
+      toast?.('NEW FIGHT COLOUR', k.name, 'Paid in $BASECITY');
+      renderUserModal();
+    } catch (e) {
+      note(rejected(e) ? '' : esc(e?.shortMessage || e?.message || 'The payment did not go through.'));
+    } finally { paying = false; }
+  }
+
   function buySkin(id) {
     const k = FX_SKINS.find((x) => x.id === id);
     if (!k) return false;
     if (!state.skins.includes(id)) {
+      if (k.usd) return false; // bought with $BASECITY (buySkinWithToken)
       if (state.silicon < k.si || state.cores < k.cores) return false;
       state.silicon -= k.si; state.cores -= k.cores;
       state.skins = [...state.skins, id];

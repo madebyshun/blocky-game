@@ -113,6 +113,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   const charBtn = document.getElementById('play-char-btn');
   const mapBtn = document.getElementById('play-map-btn');
   const questBtn = document.getElementById('play-quest');
+  { const m = document.getElementById('play-mint'); if (m) m.hidden = !CONFIG.showMint; } // the NFT mint page
   const rankBtn = document.getElementById('play-rank-btn');
   const speedEl = document.getElementById('play-speed');
   const emoteBar = document.getElementById('play-emotes');
