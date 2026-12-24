@@ -1933,6 +1933,11 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       avatar.arms[1].rotation.x = 0.35;
       avatar.arms[0].rotation.z = 0.45;
       avatar.arms[1].rotation.z = -0.45;
+    } else if (combat.lunging) { // running at a Glitch, pickaxe raised for the hit
+      avatar.arms[0].rotation.x = -2.3;
+      avatar.arms[1].rotation.x = sw;
+      avatar.arms[0].rotation.z = 0;
+      avatar.arms[1].rotation.z = 0;
     } else if (combat.swing > 0) {
       const k = combat.swing / 0.22;
       avatar.arms[0].rotation.x = heldNow === held.blaster ? -1.57 - k * 0.25 : -2.6 * k + 0.2; // aim, or a chop from overhead

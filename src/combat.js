@@ -37,7 +37,7 @@ const WEAPONS = {
 };
 const KILL_ENERGY = 4; // fighting keeps the Arc Staff and the dash going
 const DASH = { energy: 12, time: 0.17, speed: 26, iframes: 0.32, cd: 0.6 };
-const LUNGE = { see: 7.5, max: 5.4, stop: 1.7, cd: 0.9 }; // the pickaxe's free step toward a Glitch that stands off
+const LUNGE = { see: 7.5, max: 5.4, stop: 1.7, cd: 0.9, speed: 11.5 }; // a run you can follow with your eyes, not a blink // the pickaxe's free step toward a Glitch that stands off
 const touchy = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 // A swarm: the small Glitches of a wave come as a pack. A pack is worth what one Glitch was (health, damage, loot,
 // the kill it counts for are shared out), so the screen fills up and the fight, the score and the loot stay the same.
@@ -65,6 +65,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
   let hp = 100, maxHp = 100, lastHurt = -99, iframes = 0, dead = false, respawnT = 0;
   let cd = 0, lungeCd = 0, dashT = 0, dashCd = 0, swingT = 0, trauma = 0, hitstop = 0, clock = 0;
   const dashDir = new THREE.Vector2();
+  let lunge = null; // { e, lv, spin }: running at a Glitch to hit it
   let quarryCd = 2, quarryKills = 0, killBatch = 0, killSendT = 0, killAcc = 0, heat = 0, lowShown = -1;
   let run = null; // { mode, wave, kills, startedAt, runId, waveT, spawnQueue, boss, between, structures }
   const tmp = new THREE.Vector3();
@@ -406,7 +407,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
   }
 
   function die() {
-    hp = 0; dead = true; respawnT = 3;
+    hp = 0; dead = true; respawnT = 3; lunge = null; dashT = 0;
     world.getCombatProfile();
     if (run?.mode === 'rift') { say('YOU GOT RUGGED', 'The Rift spits you out', 3); endRun(false); return; }
     const lost = world.recordDeath();
@@ -496,19 +497,20 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
       comboN = comboT > 0 ? comboN + 1 : 1; comboT = 0.95;
       const spin = comboN >= 3;
       if (spin) comboN = 0;
-      cd = spin ? 0.55 : W.cd; swingT = spin ? 0.3 : 0.22; fx.swing?.();
+      cd = spin ? 0.55 : W.cd;
       // a Glitch just out of reach: step in and hit it, so a pickaxe is never left swinging at air
       const far = lungeCd <= 0 && dashT <= 0 ? target(LUNGE.see, 3.2) : null;
       const gap = far ? Math.hypot(far.group.position.x - pos.x, far.group.position.z - pos.z) - far.T.size * 0.4 : 0;
       if (far && gap > W.range) {
         faceTo(far);
         const face = avatar?.group.rotation.y ?? 0;
-        const time = Math.min(LUNGE.max, gap - LUNGE.stop) / DASH.speed;
+        const time = Math.min(LUNGE.max, gap - LUNGE.stop) / LUNGE.speed;
         dashDir.set(Math.sin(face), Math.cos(face)); dashT = time; ghostT = 0; lungeCd = LUNGE.cd;
-        fx.dash?.();
-        later(time, () => { if (!dead) swingPickaxe(lv, { spin }); });
+        lunge = { e: far, lv, spin };
+        cd += time; swingT = 0; // the swing comes when you get there
         return;
       }
+      swingT = spin ? 0.3 : 0.22; fx.swing?.();
       swingPickaxe(lv, { spin });
       return;
     }
@@ -607,7 +609,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     const { avatar, pos } = getPlayer();
     const face = avatar?.group.rotation.y ?? 0;
     dashDir.set(Math.sin(face), Math.cos(face));
-    dashT = DASH.time; dashCd = DASH.cd; iframes = DASH.iframes; ghostT = 0;
+    lunge = null; dashT = DASH.time; dashCd = DASH.cd; iframes = DASH.iframes; ghostT = 0;
     vfx.ring(pos.x, pos.z, 0x60a5fa, 0.3, 1.6, 0.25);
     fx.dash?.();
     syncHud();
@@ -1013,7 +1015,18 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     comboT = Math.max(0, comboT - dt); skillCd = Math.max(0, skillCd - dt);
     if (dashT > 0) {
       dashT -= dt; ghostT -= dt;
-      if (ghostT <= 0) { ghostT = 0.035; vfx.ghost(pos.x, pos.z, avatar?.group.rotation.y ?? 0, world.getCombatProfile().fxColor); }
+      if (lunge) { // run at it: keep turning toward it, kick up dust, and swing on arrival
+        const e = lunge.e, alive = enemies.includes(e) && e.hp > 0;
+        const ex = alive ? e.group.position.x - pos.x : 0, ez = alive ? e.group.position.z - pos.z : 0;
+        const gap = alive ? Math.hypot(ex, ez) - e.T.size * 0.4 : 0;
+        if (alive && gap > 0.01) { dashDir.set(ex, ez).normalize(); if (avatar) avatar.group.rotation.y = Math.atan2(ex, ez); }
+        if (ghostT <= 0) { ghostT = 0.07; vfx.puff(pos.x, 0.15, pos.z, 0xe2e8f0, 0.3, 0.3); }
+        if (dashT <= 0 || !alive || gap <= LUNGE.stop || dead) {
+          const { lv, spin } = lunge;
+          lunge = null; dashT = 0;
+          if (!dead) { swingT = spin ? 0.3 : 0.22; fx.swing?.(); swingPickaxe(lv, { spin }); }
+        }
+      } else if (ghostT <= 0) { ghostT = 0.035; vfx.ghost(pos.x, pos.z, avatar?.group.rotation.y ?? 0, world.getCombatProfile().fxColor); }
     }
     trauma = Math.max(0, trauma - dt * 1.6);
     if (holdAttack && !locked) attack();
@@ -1207,7 +1220,8 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
       return n ? `${n} Glitch${n > 1 ? 'es' : ''} on you` : null;
     },
     get dashing() { return dashT > 0; },
-    get dashVel() { return dashT > 0 ? { x: dashDir.x * DASH.speed, z: dashDir.y * DASH.speed } : null; },
+    get dashVel() { const sp = lunge ? LUNGE.speed : DASH.speed; return dashT > 0 ? { x: dashDir.x * sp, z: dashDir.y * sp } : null; },
+    get lunging() { return Boolean(lunge) && dashT > 0; },
     get swing() { return swingT; },
     get shake() { return trauma * trauma; },
     get heat() { return heat; },
