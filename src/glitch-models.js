@@ -7,12 +7,31 @@
 // just after the hit lands), enraged }.
 import * as THREE from 'three';
 
+// Every block is shaded by hand: a bright top, sides that darken toward the ground, a dark underside. It reads as
+// depth between the blocks (what a voxel model gets from baked ambient occlusion) for no cost at draw time.
+function shade(geo) {
+  const pos = geo.attributes.position, nor = geo.attributes.normal;
+  const col = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const ny = nor.getY(i);
+    const v = ny > 0.5 ? 1.16 : ny < -0.5 ? 0.5 : pos.getY(i) > 0 ? 1 : 0.68;
+    col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = v;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return geo;
+}
 function P(w, h, d, color, { emissive = 0, opacity = 1 } = {}) {
   const m = new THREE.Mesh(
-    new THREE.BoxGeometry(w, h, d),
-    new THREE.MeshLambertMaterial({ color, emissive, transparent: opacity < 1, opacity }),
+    shade(new THREE.BoxGeometry(w, h, d)),
+    new THREE.MeshLambertMaterial({ color, emissive, transparent: opacity < 1, opacity, vertexColors: true }),
   );
   m.castShadow = opacity === 1;
+  return m;
+}
+// a soft square of light in front of an eye or a vent: the part of a Glitch you find first in a crowd
+function halo(size, color, opacity = 0.5) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  m.userData.halo = opacity;
   return m;
 }
 const at = (m, x, y, z) => { m.position.set(x, y, z); return m; };
@@ -36,9 +55,14 @@ function bug(s) {
   const shell = P(s * 1.05, s * 0.42, s * 1.25, 0x9f1239, { emissive: 0x2a0410 });
   body.add(shell);
   for (let i = -1; i <= 1; i++) body.add(at(P(s * 1.08, s * 0.07, s * 0.16, i ? 0xfbbf24 : 0xf472b6, { emissive: i ? 0x3a2a00 : 0x4a0a2a }), 0, s * 0.2, i * s * 0.38));
+  // the shell is stepped, like a rolled rug seen end-on: three layers, each smaller and darker
+  body.add(at(P(s * 0.82, s * 0.16, s * 1.0, 0x881337, { emissive: 0x2a0410 }), 0, s * 0.29, -s * 0.04));
+  body.add(at(P(s * 0.52, s * 0.13, s * 0.66, 0x6b0f2a, { emissive: 0x2a0410 }), 0, s * 0.43, -s * 0.08));
+  for (const sx of [-1, 1]) { const sp = at(P(s * 0.13, s * 0.3, s * 0.13, 0xfbbf24, { emissive: 0x3a2a00 }), sx * s * 0.3, s * 0.18, -s * 0.66); sp.rotation.x = -0.7; body.add(sp); }
   const head = at(P(s * 0.62, s * 0.34, s * 0.4, 0x4c0519), 0, -s * 0.03, s * 0.8);
   body.add(head);
   for (const sx of [-1, 1]) head.add(at(P(s * 0.15, s * 0.15, 0.05, 0xfde047, { emissive: 0xfde047 }), sx * s * 0.17, s * 0.05, s * 0.2));
+  head.add(at(halo(s * 0.7, 0xfde047, 0.4), 0, s * 0.05, s * 0.235));
   const jaws = [-1, 1].map((sx) => { const j = at(P(s * 0.1, s * 0.1, s * 0.34, 0xf8fafc), sx * s * 0.19, -s * 0.1, s * 0.32); head.add(j); return j; });
   for (const sx of [-1, 1]) { const a = at(P(0.04, s * 0.42, 0.04, 0x1f2937), sx * s * 0.2, s * 0.32, s * 0.1); a.rotation.set(0.5, 0, sx * -0.35); head.add(a); }
   const legs = [];
@@ -70,6 +94,11 @@ function wisp(s, fly) {
   body.add(at(P(s * 0.46, s * 0.46, 0.06, 0xffffff, { emissive: 0xffffff }), 0, 0, s * 0.44));
   const pupil = at(P(s * 0.2, s * 0.2, 0.07, 0x1e1b4b), 0, 0, s * 0.47);
   body.add(pupil);
+  body.add(at(halo(s * 0.85, 0xe9d5ff, 0.26), 0, 0, s * 0.43));
+  // the hood: a dark cap with a torn brim, so the eye looks out from under something
+  body.add(at(P(s * 0.92, s * 0.2, s * 0.92, 0x3b0764, { emissive: 0x1e0338 }), 0, s * 0.56, -s * 0.06));
+  body.add(at(P(s * 0.6, s * 0.18, s * 0.6, 0x2e0550, { emissive: 0x1e0338 }), 0, s * 0.74, -s * 0.1));
+  for (const sx of [-1, 1]) body.add(at(P(s * 0.16, s * 0.34, s * 0.16, 0x3b0764, { emissive: 0x1e0338 }), sx * s * 0.5, s * 0.34, s * 0.1));
   const tail = [0, 1, 2].map((i) => { const m = at(P(s * (0.62 - i * 0.16), s * 0.16, s * (0.62 - i * 0.16), 0x7e22ce, { emissive: 0x3b0764, opacity: 0.75 - i * 0.18 }), 0, -s * (0.62 + i * 0.26), 0); body.add(m); return m; });
   const orbs = [0, 1, 2].map(() => { const m = P(s * 0.2, s * 0.2, s * 0.2, 0xf0abfc, { emissive: 0xa21caf }); body.add(m); return m; });
   const charge = at(P(s * 0.3, s * 0.3, s * 0.3, 0xf5d0fe, { emissive: 0xf0abfc }), 0, 0, s * 0.9);
@@ -100,8 +129,15 @@ function golem(s) {
   const head = at(P(s * 0.45, s * 0.35, s * 0.45, 0xb45309), 0, s * 0.9, s * 0.05);
   torso.add(head);
   for (const sx of [-1, 1]) head.add(at(P(s * 0.1, s * 0.08, 0.05, 0xfb923c, { emissive: 0xfb923c }), sx * s * 0.11, s * 0.02, s * 0.23));
+  head.add(at(halo(s * 0.5, 0xfb923c, 0.4), 0, s * 0.02, s * 0.26));
+  torso.add(at(halo(s * 0.8, 0x4ade80, 0.3), 0, s * 0.36, s * 0.44));
+  // the slab is cracked: gas shows through
+  const crack = at(P(s * 0.06, s * 0.3, 0.06, 0xbbf7d0, { emissive: 0x4ade80 }), -s * 0.32, s * 0.28, s * 0.385); crack.rotation.z = 0.4; torso.add(crack);
+  torso.add(at(P(s * 0.05, s * 0.2, 0.06, 0xbbf7d0, { emissive: 0x4ade80 }), s * 0.36, s * 0.5, s * 0.385));
+  torso.add(at(P(s * 1.12, s * 0.12, s * 0.82, 0x92400e), 0, s * 0.06, 0)); // a belt of darker stone
   const arms = [-1, 1].map((sx) => {
     const a = new THREE.Group(); a.position.set(sx * s * 0.72, s * 0.68, 0);
+    a.add(at(P(s * 0.46, s * 0.2, s * 0.5, 0x78350f), 0, s * 0.08, 0)); // shoulder plate
     a.add(at(P(s * 0.3, s * 0.7, s * 0.32, 0xd97706), 0, -s * 0.3, 0));
     a.add(at(P(s * 0.42, s * 0.36, s * 0.44, 0x78350f), 0, -s * 0.76, 0));
     torso.add(a); return a;
@@ -157,6 +193,7 @@ function boss(s) {
   torso.add(head);
   const eyes = [-1, 1].map((sx) => { const e = at(P(s * 0.11, s * 0.07, 0.05, 0xffffff, { emissive: 0xffffff }), sx * s * 0.12, s * 0.04, s * 0.235); e.rotation.z = sx * -0.3; head.add(e); return e; });
   head.add(at(P(s * 0.3, s * 0.05, 0.05, 0x111111), 0, -s * 0.1, s * 0.235));
+  head.add(at(halo(s * 0.6, 0xff8a9b, 0.4), 0, s * 0.04, s * 0.25));
   head.add(at(P(s * 0.56, s * 0.1, s * 0.52, 0xffc83d, { emissive: 0x6b4f00 }), 0, s * 0.26, 0));
   for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 1]]) head.add(at(P(s * 0.1, s * 0.16, s * 0.1, 0xffc83d, { emissive: 0x6b4f00 }), x * s * 0.22, s * 0.38, z * s * 0.2));
   const arms = [-1, 1].map((sx) => {
@@ -195,11 +232,23 @@ function boss(s) {
 
 const BUILD = { bug, wisp, golem, mite, boss };
 
-export function makeGlitch(type, T, { elite = false } = {}) {
+// `lite` is for the small ones of a pack: no cast shadow (a dark patch under them does that job), so thirty of
+// them on screen cost what ten did
+export function makeGlitch(type, T, { elite = false, lite = false } = {}) {
   const s = T.size * (elite ? 1.35 : 1);
   const g = new THREE.Group();
   const v = BUILD[type](s, T.fly || 0);
   g.add(v.body);
+  if (lite) v.body.traverse((m) => { if (m.isMesh) m.castShadow = false; });
+  // on the ground under it: a dark patch that ties it to the floor, and a ring in its own colour so you can
+  // tell the kinds apart from above, in a crowd
+  const foot = type === 'boss' ? s * 0.62 : type === 'golem' ? s * 0.7 : s * 0.8;
+  const patch = new THREE.Mesh(new THREE.CircleGeometry(foot, 20), new THREE.MeshBasicMaterial({ color: 0x05030a, transparent: true, opacity: T.fly ? 0.26 : 0.4, depthWrite: false }));
+  patch.rotation.x = -Math.PI / 2; patch.position.y = 0.035; g.add(patch);
+  if (!lite) {
+    const mark = new THREE.Mesh(new THREE.RingGeometry(foot * 1.02, foot * 1.14, 24), new THREE.MeshBasicMaterial({ color: elite ? 0xffc83d : T.accent, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }));
+    mark.rotation.x = -Math.PI / 2; mark.position.y = 0.04; g.add(mark);
+  }
   const mats = []; // every material, with the glow it goes back to after a hit flash
   v.body.traverse((m) => { if (m.isMesh && m.material.emissive) mats.push({ m: m.material, base: m.material.emissive.getHex() }); });
   if (elite) { // a gold crest marks an elite from far off

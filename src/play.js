@@ -1964,23 +1964,25 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     } else if (gpsBeacon.visible) {
       gpsBeacon.visible = false;
     }
-    const wantFov = mode === 'car' ? 62 : mode === 'skate' ? (61 + (skateFx?.fovBoost || 0)) : 60;
+    const heat = mode === 'walk' ? combat.heat : 0; // in a fight the camera comes down and in
+    const wantFov = mode === 'car' ? 62 : mode === 'skate' ? (61 + (skateFx?.fovBoost || 0)) : 60 + heat * 4;
     if (Math.abs(cam.fov - wantFov) > 0.05) {
       cam.fov += (wantFov - cam.fov) * (1 - Math.exp(-dt * 5));
       cam.updateProjectionMatrix();
     }
-    const dist = mode === 'walk' ? 7.2 : mode === 'skate' ? 8.2 : 9.2;
+    const dist = mode === 'walk' ? 7.2 * (1 - heat * 0.1) : mode === 'skate' ? 8.2 : 9.2;
+    const camPitch = Math.max(0.2, pitch - heat * 0.07);
     // Follow ground height gently without inheriting the model's stride or jump animation.
     const desiredHeight = (mode === 'skate' ? Math.max(groundY, pos.y) : groundY) + (mode === 'car' ? 1.77 : 1.5);
     cameraHeight += (desiredHeight - cameraHeight) * (1 - Math.exp(-dt * 4.5));
-    const sh = (skateFx?.shakeAmt || 0) + combat.shake * 0.6;
+    const sh = (skateFx?.shakeAmt || 0) + combat.shake * 0.75;
     const sx = sh > 0.005 ? (Math.random() - 0.5) * sh : 0;
     const sy = sh > 0.005 ? (Math.random() - 0.5) * sh : 0;
     camTarget.set(pos.x + sx, cameraHeight + sy, pos.z);
     camWant.set(
-      camTarget.x + Math.sin(yaw) * Math.cos(pitch) * dist,
-      camTarget.y + Math.sin(pitch) * dist + 0.6,
-      camTarget.z + Math.cos(yaw) * Math.cos(pitch) * dist,
+      camTarget.x + Math.sin(yaw) * Math.cos(camPitch) * dist,
+      camTarget.y + Math.sin(camPitch) * dist + 0.6,
+      camTarget.z + Math.cos(yaw) * Math.cos(camPitch) * dist,
     );
 
     rayAcc += dt;

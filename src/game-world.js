@@ -520,7 +520,10 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     state.xp = (Number(state.xp) || 0) + gain;
     const nextLv = levelFromXp(state.xp).level;
     if (nextLv > prevLv) {
-      toast?.(`LEVEL UP · LV.${nextLv}`, rankTitleForLevel(nextLv), `Earned +${gain} XP · New Citizen Rank`);
+      // the fight HUD turns this into a moment of its own; where nothing takes it, it is a toast as before
+      const shown = typeof dispatchEvent === 'function' && typeof CustomEvent === 'function'
+        && !dispatchEvent(new CustomEvent('basecity:levelup', { cancelable: true, detail: { level: nextLv, title: rankTitleForLevel(nextLv), gain } }));
+      if (!shown) toast?.(`LEVEL UP · LV.${nextLv}`, rankTitleForLevel(nextLv), `Earned +${gain} XP · New Citizen Rank`);
     }
     return gain;
   }

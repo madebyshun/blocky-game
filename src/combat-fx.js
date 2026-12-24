@@ -18,11 +18,12 @@ export function createCombatFx({ cam, rootFor }) {
   const unitPlane = new THREE.PlaneGeometry(1, 1);
   const unitBox = new THREE.BoxGeometry(1, 1, 1);
   let shards = 0;
+  const MAX_SHARDS = 260;
 
   // voxel shards that fly out and fall
   function burst(x, y, z, color, n = 8, root = rootFor(), { speed = 4, up = 6, size = 1, life = 0.6 } = {}) {
     if (!shardMats.has(color)) shardMats.set(color, new THREE.MeshBasicMaterial({ color }));
-    for (let i = 0; i < n && shards < 160; i++) {
+    for (let i = 0; i < n && shards < MAX_SHARDS; i++) {
       const m = new THREE.Mesh(shardGeo, shardMats.get(color));
       m.position.set(x, y, z);
       const v = new THREE.Vector3(rnd(-speed, speed), rnd(up * 0.35, up), rnd(-speed, speed));
@@ -55,19 +56,73 @@ export function createCombatFx({ cam, rootFor }) {
     return add(g, dur, (k) => { g.quaternion.copy(cam.quaternion); g.rotateZ(spin + k * 1.5); g.scale.setScalar(size * 0.7 * (0.5 + k * 1.1)); mat.opacity = 0.85 * (1 - k); }, root);
   }
 
+  // sparks thrown one way: the direction a hit travelled
+  function spray(x, y, z, dx, dz, color, n = 5, root = rootFor()) {
+    if (!shardMats.has(color)) shardMats.set(color, new THREE.MeshBasicMaterial({ color }));
+    for (let i = 0; i < n && shards < MAX_SHARDS; i++) {
+      const m = new THREE.Mesh(shardGeo, shardMats.get(color));
+      m.position.set(x, y, z);
+      const sp = rnd(5, 11);
+      const v = new THREE.Vector3(dx * sp + rnd(-2.5, 2.5), rnd(1.5, 6), dz * sp + rnd(-2.5, 2.5));
+      shards++;
+      add(m, rnd(0.25, 0.45), (k, dt) => {
+        v.y -= 16 * dt; m.position.addScaledVector(v, dt);
+        if (m.position.y < 0.09) { m.position.y = 0.09; v.y *= -0.3; }
+        m.lookAt(m.position.x + v.x, m.position.y + v.y, m.position.z + v.z);
+        m.scale.set(0.5 * (1 - k), 0.5 * (1 - k), 2.4 * (1 - k * k)); // stretched along its flight: a streak, not a cube
+      }, root, true).userData.shard = true;
+    }
+  }
+
+  // what is left of a Glitch: a few blocks of its body that tumble, bounce and shrink away
+  function chunks(x, y, z, color, n = 4, size = 1, root = rootFor()) {
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.Mesh(unitBox, new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.35 }));
+      const s0 = rnd(0.22, 0.42) * Math.max(0.7, size);
+      m.position.set(x + rnd(-0.3, 0.3) * size, y + rnd(-0.2, 0.4), z + rnd(-0.3, 0.3) * size);
+      const v = new THREE.Vector3(rnd(-4, 4), rnd(4, 8), rnd(-4, 4));
+      const spin = new THREE.Vector3(rnd(-8, 8), rnd(-8, 8), rnd(-8, 8));
+      add(m, rnd(0.7, 1.05), (k, dt) => {
+        v.y -= 18 * dt; m.position.addScaledVector(v, dt);
+        if (m.position.y < s0 / 2) { m.position.y = s0 / 2; v.y *= -0.42; v.x *= 0.55; v.z *= 0.55; spin.multiplyScalar(0.5); }
+        m.rotation.x += spin.x * dt; m.rotation.y += spin.y * dt; m.rotation.z += spin.z * dt;
+        m.scale.setScalar(s0 * (k < 0.6 ? 1 : Math.max(0.01, 1 - (k - 0.6) / 0.4)));
+      }, root);
+    }
+  }
+
+  // a dark mark on the ground where a Glitch fell: it fades in a few seconds
+  function scorch(x, z, color, r = 1, root = rootFor()) {
+    const m = new THREE.Mesh(unitDisc, basic(0x0b0614, 0.32));
+    const rim = new THREE.Mesh(unitRing, basic(color, 0.6));
+    const g = new THREE.Group();
+    m.rotation.x = rim.rotation.x = -Math.PI / 2; rim.position.y = 0.005;
+    g.add(m, rim); g.position.set(x, 0.045, z); g.scale.setScalar(r);
+    return add(g, 2.6, (k) => { m.material.opacity = 0.32 * (1 - k); rim.material.opacity = 0.6 * Math.max(0, 1 - k * 2.5); }, root);
+  }
+
   // the pickaxe's slash: a bright arc in front of you; a full circle for the spin
   function slash(x, z, face, { range = 2.6, arc = 1.15, color = 0xbfdbfe, y = 1.0, dur = 0.2, tilt = 0 } = {}) {
     const g = new THREE.Group();
     g.position.set(x, y, z); g.rotation.y = face;
-    const geo = new THREE.RingGeometry(range * 0.55, range, 28, 1, Math.PI / 2 - arc, arc * 2);
-    const m = new THREE.Mesh(geo, basic(color, 0.5));
-    m.rotation.x = -Math.PI / 2 + tilt;
-    const edge = new THREE.Mesh(new THREE.RingGeometry(range * 0.95, range, 28, 1, Math.PI / 2 - arc, arc * 2), basic(0xffffff, 0.9));
-    edge.rotation.x = m.rotation.x; edge.position.y = 0.01;
-    g.add(m, edge);
+    const from = Math.PI / 2 - arc, sweep = arc * 2;
+    const m = new THREE.Mesh(new THREE.RingGeometry(range * 0.5, range, 32, 1, from, sweep), glow(color, 0.6));
+    const edge = new THREE.Mesh(new THREE.RingGeometry(range * 0.93, range * 1.02, 32, 1, from, sweep), basic(0xffffff, 0.95));
+    // a wide soft wake behind the blade, and a second thin arc a little lower: the swing has depth
+    const wake = new THREE.Mesh(new THREE.RingGeometry(range * 0.3, range * 1.14, 32, 1, from, sweep), glow(color, 0.28));
+    const under = new THREE.Mesh(new THREE.RingGeometry(range * 0.78, range * 0.86, 32, 1, from, sweep), glow(0xffffff, 0.5));
+    for (const q of [m, edge, wake, under]) q.rotation.x = -Math.PI / 2 + tilt;
+    edge.position.y = 0.01; wake.position.y = -0.02; under.position.y = -0.35;
+    g.add(wake, m, under, edge);
     // RingGeometry sweeps in the XY plane from +X; laid flat, +Y becomes -Z, so mirror it to point along +Z (your front)
     g.scale.z = -1;
-    return add(g, dur, (k) => { const s = 0.75 + k * 0.35; g.scale.set(s, 1, -s); m.material.opacity = 0.5 * (1 - k); edge.material.opacity = 0.9 * (1 - k * k); g.rotation.y = face + (arc > 3 ? k * 2.4 : (k - 0.5) * 0.5); });
+    return add(g, dur, (k) => {
+      const s = 0.7 + (1 - (1 - k) * (1 - k)) * 0.48;
+      g.scale.set(s, 1, -s);
+      m.material.opacity = 0.6 * (1 - k); edge.material.opacity = 0.95 * (1 - k * k);
+      wake.material.opacity = 0.28 * (1 - k); under.material.opacity = 0.5 * (1 - k);
+      g.rotation.y = face + (arc > 3 ? k * 2.4 : (k - 0.5) * 0.7);
+    });
   }
 
   // lightning through a list of points: it re-forks every frame while it lasts
@@ -191,5 +246,5 @@ export function createCombatFx({ cam, rootFor }) {
   }
   function clear() { for (const f of live) { f.m.parent?.remove(f.m); if (f.m.userData.shard) shards--; dispose(f.m); } live.length = 0; }
 
-  return { burst, ring, flash, slash, bolt, beam, ghost, puff, pillar, warnCircle, warnLane, cloud, update, clear };
+  return { burst, spray, chunks, scorch, ring, flash, slash, bolt, beam, ghost, puff, pillar, warnCircle, warnLane, cloud, update, clear };
 }

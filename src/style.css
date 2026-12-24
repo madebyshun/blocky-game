@@ -1747,6 +1747,15 @@ body > dialog.game-access[open] { display: grid; }
 .cb-veil { position: fixed; inset: 0; pointer-events: none; z-index: 39; box-shadow: inset 0 0 120px rgba(220, 38, 38, 0.7); opacity: 0; }
 .cb-veil.in { animation: cb-veil 0.45s ease-out; }
 @keyframes cb-veil { from { opacity: 1; } to { opacity: 0; } }
+.cb-low { position: fixed; inset: 0; pointer-events: none; z-index: 38; opacity: 0; background: radial-gradient(ellipse at center, transparent 52%, rgba(190, 18, 30, 0.55) 100%); box-shadow: inset 0 0 90px rgba(220, 38, 38, 0.75); }
+.cb-glory { position: fixed; inset: 0; pointer-events: none; z-index: 39; opacity: 0; background: radial-gradient(ellipse at center, rgba(255, 244, 200, 0.55), rgba(255, 200, 61, 0.28) 45%, transparent 78%); }
+.cb-glory.in { animation: cb-glory 0.9s ease-out; }
+@keyframes cb-glory { 0% { opacity: 0; } 12% { opacity: 1; } 100% { opacity: 0; } }
+.cb-banner.gold b { font-size: clamp(40px, 8vw, 76px); color: #ffe08a; text-shadow: 0 0 18px rgba(255, 200, 61, 0.9), 0 4px 0 #7a4a00, 0 6px 18px rgba(0, 0, 0, 0.8); }
+.cb-banner.gold span { font: 700 15px 'Silkscreen', Inter, sans-serif; letter-spacing: 0.18em; color: #fff; }
+.cb-banner.gold.in { animation: cb-gold 0.6s cubic-bezier(0.2, 1.5, 0.4, 1); }
+@keyframes cb-gold { 0% { transform: translateX(-50%) scale(2.6); opacity: 0; } 55% { transform: translateX(-50%) scale(0.94); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .cb-glory.in, .cb-banner.gold.in { animation-duration: 0.01s; } }
 .cb-pad { display: none; }
 @media (max-width: 900px), (pointer: coarse) {
   .cb-bar { top: auto; left: var(--gap); transform: none; width: 168px; bottom: calc(var(--high) + 166px); }

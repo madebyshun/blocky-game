@@ -39,6 +39,13 @@ const KILL_ENERGY = 4; // fighting keeps the Arc Staff and the dash going
 const DASH = { energy: 12, time: 0.17, speed: 26, iframes: 0.32, cd: 0.6 };
 const LUNGE = { see: 7.5, max: 5.4, stop: 1.7, cd: 0.9 }; // the pickaxe's free step toward a Glitch that stands off
 const touchy = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+// A swarm: the small Glitches of a wave come as a pack. A pack is worth what one Glitch was (health, damage, loot,
+// the kill it counts for are shared out), so the screen fills up and the fight, the score and the loot stay the same.
+const PACK = touchy ? { bug: 2, wisp: 1 } : { bug: 3, wisp: 2 };
+const PACK_TOUGH = 1.2; // a pack has a little more health in all: one swing often catches two of them
+
+const PUNCH = 0.16; // seconds a Glitch squashes after a hit
+const KNOCK_RATE = 11; // how fast a knockback is spent
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const irnd = (a, b) => Math.floor(rnd(a, b + 1));
@@ -58,7 +65,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
   let hp = 100, maxHp = 100, lastHurt = -99, iframes = 0, dead = false, respawnT = 0;
   let cd = 0, lungeCd = 0, dashT = 0, dashCd = 0, swingT = 0, trauma = 0, hitstop = 0, clock = 0;
   const dashDir = new THREE.Vector2();
-  let quarryCd = 2, quarryKills = 0, killBatch = 0, killSendT = 0;
+  let quarryCd = 2, quarryKills = 0, killBatch = 0, killSendT = 0, killAcc = 0, heat = 0, lowShown = -1;
   let run = null; // { mode, wave, kills, startedAt, runId, waveT, spawnQueue, boss, between, structures }
   const tmp = new THREE.Vector3();
 
@@ -164,11 +171,15 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
   numLayer.className = 'cb-nums';
   const veil = document.createElement('div');
   veil.className = 'cb-veil'; veil.hidden = true;
+  const low = document.createElement('div'); // the edge of the screen goes red as your health runs out
+  low.className = 'cb-low';
+  const glory = document.createElement('div'); // a gold wash over the screen when you level up
+  glory.className = 'cb-glory'; glory.hidden = true;
   // the Rift gate: pick a tier, see this week's mutation
   const gate = document.createElement('div');
   gate.className = 'gm-modal-wrap'; gate.hidden = true;
   document.body.appendChild(gate);
-  hud?.append(bar, banner, bossBar, runBox, pad, numLayer, veil);
+  hud?.append(bar, banner, bossBar, runBox, pad, numLayer, veil, low, glory);
   let holdAttack = false;
   pad.addEventListener('pointerdown', (e) => {
     const b = e.target.closest('[data-cb]')?.dataset.cb;
@@ -184,7 +195,8 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
   pad.addEventListener('pointerup', release); pad.addEventListener('pointercancel', release); pad.addEventListener('pointerleave', release);
 
   let bannerT = 0;
-  function say(title, sub = '', secs = 2.4) {
+  function say(title, sub = '', secs = 2.4, kind = '') {
+    banner.className = `cb-banner ${kind}`;
     banner.innerHTML = `<b>${title}</b>${sub ? `<span>${sub}</span>` : ''}`;
     banner.hidden = false; banner.classList.remove('in'); void banner.offsetWidth; banner.classList.add('in');
     bannerT = secs;
@@ -218,9 +230,28 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
   }
 
   // ---------- enemies ----------
+  // one Glitch of a wave: a pack of small ones for the kinds that swarm, one Glitch for the rest
+  function spawnPack(type, x, z, extra = {}) {
+    const n = extra.elite ? 1 : PACK[type] || 1;
+    if (n === 1) return spawn(type, x, z, extra);
+    let first = null;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 6.283 + rnd(0, 1);
+      const e = spawn(type, x + Math.cos(a) * 1.1, z + Math.sin(a) * 1.1, { ...extra, share: 1 / n });
+      first = first || e;
+    }
+    return first;
+  }
+  const SMALL = {};
+  function small(type, share) {
+    const key = `${type}:${share}`, B = TYPES[type];
+    if (!SMALL[key]) SMALL[key] = { ...B, hp: B.hp * share * PACK_TOUGH, dmg: B.dmg * share * PACK_TOUGH, size: B.size * 0.8 };
+    return SMALL[key];
+  }
+
   function spawn(type, x, z, extra = {}) {
-    const T = TYPES[type];
-    const v = makeGlitch(type, T, { elite: Boolean(extra.elite) });
+    const T = extra.share ? small(type, extra.share) : TYPES[type];
+    const v = makeGlitch(type, T, { elite: Boolean(extra.elite), lite: Boolean(extra.share) });
     v.group.position.set(x, 0, z);
     rootFor().add(v.group);
     const tier = run?.mode === 'rift' ? run.tier : 1;
@@ -235,7 +266,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     const e = {
       type, T, ...v,
       dmg: Math.max(1, Math.round(T.dmg * soft * rookie * (extra.ease || 1) * (1 + (tier - 1) * 0.3) * (extra.elite ? 1.25 : 1))),
-      hp: max, max, atk: null, atkT: 0, atkDur: 1, strikeT: 0, cdT: rnd(0.3, 1), hitT: 0, flashed: false, spawnT: 0.5,
+      hp: max, max, atk: null, atkT: 0, atkDur: 1, strikeT: 0, cdT: rnd(0.3, 1), hitT: 0, flashed: false, spawnT: 0.5, punchT: 0, kx: 0, kz: 0,
       specT: rnd(4, 6), tele: null, moving: false, aggro: Boolean(run), zone: run ? 'run' : 'quarry', ...extra,
     };
     v.group.scale.setScalar(0.01);
@@ -268,9 +299,15 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     const y = (e.T.fly || 0) + e.T.size * 0.5 + 0.3;
     pop(p.x, p.y + e.height + 0.9, p.z, String(Math.round(dmg)), crit ? 'crit' : '');
     vfx.flash(p.x, y, p.z, crit ? 0xffe08a : 0xffffff, (crit ? 1.5 : 1) * Math.max(0.7, e.T.size));
-    burst(p.x, y, p.z, e.T.accent, crit ? 5 : 2);
+    e.punchT = PUNCH;
+    if (from) { // sparks fly the way the hit went
+      tmp.set(p.x - from.x, 0, p.z - from.z).normalize();
+      vfx.spray(p.x, y, p.z, tmp.x, tmp.z, crit || heavy ? 0xffe08a : e.T.accent, crit ? 9 : heavy ? 7 : 4);
+    } else burst(p.x, y, p.z, e.T.accent, crit ? 6 : 3);
     if (crit) vfx.ring(p.x, p.z, 0xffc83d, 0.3, 1.6 + e.T.size, 0.25);
-    if (knock && from && !e.T.boss && e.atk !== 'fuse') { tmp.set(p.x - from.x, 0, p.z - from.z).normalize().multiplyScalar(knock * (e.elite ? 0.4 : 1)); p.add(tmp); }
+    if (heavy) vfx.ring(p.x, p.z, 0xffffff, 0.2, 1.1 + e.T.size, 0.18);
+    // thrown back over a few frames, not moved in one: you see the hit carry
+    if (knock && from && !e.T.boss && e.atk !== 'fuse') { tmp.set(p.x - from.x, 0, p.z - from.z).normalize().multiplyScalar(knock * (e.elite ? 0.4 : 1) * KNOCK_RATE); e.kx += tmp.x; e.kz += tmp.z; }
     hitstop = Math.max(hitstop, heavy ? 0.09 : crit ? 0.07 : 0.04);
     trauma = Math.min(1, trauma + (heavy ? 0.3 : crit ? 0.22 : 0.12));
     fx.hit?.(crit);
@@ -283,24 +320,36 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     const p = e.group.position;
     const y = 0.6 + (e.T.fly || 0);
     const big = e.T.boss || e.elite;
-    burst(p.x, y, p.z, e.T.color, big ? 26 : 9);
-    burst(p.x, y, p.z, e.T.accent, big ? 14 : 4);
-    vfx.flash(p.x, y, p.z, e.T.accent, 2 + e.T.size * 1.4, 0.2);
+    const share = e.share || 1;
+    burst(p.x, y, p.z, e.T.color, big ? 30 : 12, undefined, { speed: 5.5, up: 7.5 });
+    burst(p.x, y, p.z, e.T.accent, big ? 16 : 5);
+    vfx.chunks(p.x, y, p.z, e.T.color, big ? 9 : 4, e.T.size); // the body comes apart in blocks
+    vfx.flash(p.x, y, p.z, 0xffffff, 1.6 + e.T.size * 1.2, 0.1);
+    vfx.flash(p.x, y, p.z, e.T.accent, 2.4 + e.T.size * 1.6, 0.24);
     vfx.ring(p.x, p.z, e.T.color, 0.4, 2 + e.T.size * 1.6, 0.4);
+    vfx.ring(p.x, p.z, 0xffffff, 0.2, 1.2 + e.T.size, 0.22);
+    vfx.scorch(p.x, p.z, e.T.color, 0.35 + e.T.size * 0.5);
     if (!quiet) fx.kill?.(big);
     trauma = Math.min(1, trauma + (e.T.boss ? 0.9 : e.elite ? 0.5 : 0.15));
     const prof = world.getCombatProfile();
     const [s0, s1, c0, c1, coreP] = e.T.loot;
     const tier = run?.mode === 'rift' ? run.tier : 1;
-    const mult = prof.lootMult * (run?.mode === 'rift' ? 1.3 * tierLoot(tier) : 1) * (e.elite ? 4 : 1);
-    const loot = { silicon: irnd(s0, s1) * mult, chips: irnd(c0, c1) * mult, cores: e.T.boss ? 3 + (tier - 1) * 2 : e.elite ? 1 : Math.random() < coreP ? 1 : 0, xp: e.T.xp * (e.elite ? 4 : 1) };
+    const mult = prof.lootMult * (run?.mode === 'rift' ? 1.3 * tierLoot(tier) : 1) * (e.elite ? 4 : 1) * share;
+    // one of a pack: its part of the loot, rounded by chance so three of them add up to what one Glitch gave
+    const part = (v) => (share < 1 ? Math.floor(v) + (Math.random() < v - Math.floor(v) ? 1 : 0) : v);
+    const loot = { silicon: part(irnd(s0, s1) * mult), chips: part(irnd(c0, c1) * mult), cores: e.T.boss ? 3 + (tier - 1) * 2 : e.elite ? 1 : Math.random() < coreP * share ? 1 : 0, xp: part(e.T.xp * (e.elite ? 4 : 1) * share) };
     world.grantLoot(loot);
-    world.grantEnergy(KILL_ENERGY);
-    world.recordKills(1, { boss: Boolean(e.T.boss) });
-    pop(p.x, 1.6, p.z, `+${Math.round(loot.silicon)} Si${loot.chips ? ` +${Math.round(loot.chips)} Chips` : ''}`, 'loot');
+    world.grantEnergy(KILL_ENERGY * share);
+    // a pack counts as one kill: for your stats, the city goal and the run's score
+    killAcc += share;
+    let counted = 0;
+    while (killAcc >= 0.999) { killAcc -= 1; counted++; }
+    if (killAcc < 0.001) killAcc = 0;
+    if (counted || e.T.boss) world.recordKills(counted, { boss: Boolean(e.T.boss) });
+    if (loot.silicon || loot.chips) pop(p.x, 1.6, p.z, `${loot.silicon ? `+${Math.round(loot.silicon)} Si` : ''}${loot.chips ? ` +${Math.round(loot.chips)} Chips` : ''}`.trim(), 'loot');
     if (loot.cores) { pop(p.x, 2.4, p.z, `+${loot.cores} CORE${loot.cores > 1 ? 'S' : ''}`, 'core'); vfx.pillar(p.x, p.z, 0xf0abfc, { h: 6, w: 0.5, dur: 0.6 }); fx.loot?.(); }
-    if (run) { run.kills++; if (e.T.boss) run.boss = true; }
-    else { quarryKills++; killBatch++; }
+    if (run) { run.kills += counted; if (e.T.boss) run.boss = true; }
+    else { quarryKills += counted; killBatch += counted; }
     // what it leaves behind
     if (e.type === 'golem') { // the tank splits: a gas cloud hangs where it fell
       hazards.push({ x: p.x, z: p.z, r: 2.3, t: 3.5, tick: 0.4 });
@@ -642,7 +691,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     if (ob.queue.length && ob.spawnT <= 0) {
       const type = ob.queue.shift();
       const a = rnd(0, 6.283), r = rnd(5, 8);
-      spawn(type === 'elite' ? 'golem' : type, ob.x + Math.cos(a) * r, ob.z + Math.sin(a) * r, { aggro: true, zone: 'outbreak', elite: type === 'elite', ease: ob.ease });
+      spawnPack(type === 'elite' ? 'golem' : type, ob.x + Math.cos(a) * r, ob.z + Math.sin(a) * r, { aggro: true, zone: 'outbreak', elite: type === 'elite', ease: ob.ease });
       if (type === 'elite') say('ELITE GAS GOLEM', 'Gold crest: three times the health, four times the loot', 2.4);
       ob.spawnT = ob.ease < 1 ? 2 : 0.9; // light gear: they come one at a time
     }
@@ -665,7 +714,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     if (run) return false;
     clearEnemies();
     run = { mode, tier, mut: mode === 'rift' && tier >= 2 ? weekMutation() : null, wave: 0, kills: 0, boss: false, startedAt: performance.now(), runId: null, waveT: 2.5, queue: [], between: true, broken: new Set(), sHp: new Map(), turretCd: new Map() };
-    hp = maxHp; dead = false; syncHud();
+    hp = maxHp; dead = false; killAcc = 0; syncHud();
     runBox.hidden = false;
     season?.start(mode, tier).then((r) => { if (run && run.mode === mode) run.runId = r?.runId || null; }).catch(() => {});
     return true;
@@ -733,7 +782,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     const boss = run.mode === 'rift' && run.wave === MODES.rift.bossWave;
     if (boss) run.queue.unshift('boss');
     run.spawnT = 0; run.between = false;
-    say(boss ? 'THE RUGGER' : `WAVE ${run.wave}`, boss ? 'It wants your bags. Red on the ground means move.' : `${list.length} Glitches`, 2);
+    say(boss ? 'THE RUGGER' : `WAVE ${run.wave}`, boss ? 'It wants your bags. Red on the ground means move.' : `${list.reduce((s, k) => s + (PACK[k] || 1), 0)} Glitches`, 2);
     fx.wave?.();
   }
 
@@ -759,9 +808,9 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     if (run.queue.length && run.spawnT <= 0) {
       const type = run.queue.shift();
       const [x, z] = type === 'boss' ? [0, -ARENA_R + 5] : spawnPoint();
-      const e = spawn(type, x, z, { aggro: true, zone: 'run' });
+      const e = spawnPack(type, x, z, { aggro: true, zone: 'run' });
       if (type === 'boss') { e.summoned = 0; bossBar.hidden = false; bossBar.querySelector('span').textContent = run.tier > 1 ? `THE RUGGER · TIER ${run.tier}` : 'THE RUGGER'; }
-      run.spawnT = type === 'boss' ? 2.5 : run.mode === 'night' ? 0.9 : run.wave <= 2 ? 1.3 : 0.6; // early waves trickle in
+      run.spawnT = type === 'boss' ? 2.5 : run.mode === 'night' ? 0.9 : run.wave <= 2 ? 1.3 : 0.7; // early waves trickle in
     }
     if (!run.queue.length && !enemies.length) {
       run.between = true; run.waveT = 4;
@@ -836,6 +885,25 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     if (r.runId) counted = await Promise.race([season?.finish(r.runId, { kills: r.kills, waves, boss: r.boss }).catch(() => null), new Promise((ok) => { setTimeout(() => ok(null), 5000); })]);
     if (active) hooks.onRunEnd?.({ mode: r.mode, won, left: left && !won, waves, kills: r.kills, boss: r.boss, points, broken: r.broken.size, counted, tier: r.tier, unlocked: unlocked || 0, mutation: r.mut?.name || '' });
   }
+
+  // a level gained: the whole screen says so (game-world.js sends it; without us it falls back to a toast)
+  function levelUp(ev) {
+    if (!active) return;
+    ev.preventDefault();
+    const { level, title } = ev.detail || {};
+    const { pos } = getPlayer();
+    say(`LEVEL ${level}`, title ? `LEVEL UP · ${title}` : 'LEVEL UP', 2.6, 'gold');
+    glory.hidden = false; glory.classList.remove('in'); void glory.offsetWidth; glory.classList.add('in');
+    hitstop = Math.max(hitstop, 0.22); trauma = Math.min(1, trauma + 0.45);
+    vfx.pillar(pos.x, pos.z, 0xffc83d, { h: 16, w: 1.8, dur: 0.9 });
+    vfx.pillar(pos.x, pos.z, 0xffffff, { h: 16, w: 0.7, dur: 0.6 });
+    for (let i = 0; i < 3; i++) later(i * 0.12, () => { const q = getPlayer().pos; vfx.ring(q.x, q.z, i % 2 ? 0xffffff : 0xffc83d, 0.4, 4 + i * 2.2, 0.55); });
+    burst(pos.x, 1.2, pos.z, 0xffc83d, 26, undefined, { speed: 6, up: 9, life: 0.9 });
+    burst(pos.x, 1.2, pos.z, 0xffffff, 10, undefined, { speed: 4, up: 10, life: 0.9 });
+    pop(pos.x, 2.9, pos.z, `LV.${level}`, 'crit');
+    fx.wave?.(); fx.loot?.();
+  }
+  if (typeof addEventListener === 'function') addEventListener('basecity:levelup', levelUp);
 
   runBox.addEventListener('click', (e) => { if (e.target.closest('[data-leave]') && run) endRun(false, { left: true }); });
 
@@ -914,7 +982,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     if (enraged && !e.enraged) { e.enraged = true; say('THE RUGGER IS ENRAGED', 'Faster, and it stops pulling its punches', 2); vfx.ring(e.group.position.x, e.group.position.z, 0xff1744, 0.5, 10, 0.6); trauma = Math.min(1, trauma + 0.5); fx.warn?.(); }
     if ((frac < 0.66 && e.summoned === 0) || (frac < 0.33 && e.summoned === 1)) {
       e.summoned++;
-      for (let i = 0; i < 3; i++) { const [sx, sz] = spawnPoint(); spawn('bug', sx, sz, { aggro: true, zone: 'run' }); }
+      for (let i = 0; i < 3; i++) { const [sx, sz] = spawnPoint(); spawnPack('bug', sx, sz, { aggro: true, zone: 'run' }); }
       say('THE RUGGER CALLS FOR HELP', '', 1.6);
     }
     e.specT -= edt;
@@ -983,7 +1051,18 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
       if (!enemies.includes(e)) continue; // the run ended, or the boss fell, while this loop was going
       const g = e.group, p = g.position;
       if (e.spawnT > 0) { e.spawnT -= dt; g.scale.setScalar(Math.min(1, 1 - e.spawnT / 0.5 + 0.01)); continue; }
-      g.scale.setScalar(1);
+      if (e.punchT > 0) { // squash on a hit, then spring back
+        e.punchT -= dt;
+        const a = Math.sin(Math.max(0, e.punchT) / PUNCH * Math.PI) * 0.24;
+        g.scale.set(1 + a, 1 - a * 0.7, 1 + a);
+      } else g.scale.setScalar(1);
+      if (edt && (e.kx || e.kz)) {
+        const k = Math.min(1, edt * KNOCK_RATE);
+        p.x += e.kx * k / KNOCK_RATE; p.z += e.kz * k / KNOCK_RATE;
+        e.kx *= 1 - k; e.kz *= 1 - k;
+        if (Math.abs(e.kx) + Math.abs(e.kz) < 0.05) e.kx = e.kz = 0;
+        if (run?.mode === 'rift') { const r = Math.hypot(p.x, p.z); if (r > ARENA_R - 0.5) { p.x *= (ARENA_R - 0.5) / r; p.z *= (ARENA_R - 0.5) / r; } }
+      }
       e.barG.quaternion.copy(g.quaternion).invert().multiply(camQ); // faces you, whichever way the Glitch is turned
       e.bar.scale.x = Math.max(0.001, e.hp / e.max); e.bar.position.x = -(1 - e.bar.scale.x) / 2;
       const flash = e.hitT > 0;
@@ -1021,6 +1100,14 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     }
 
     vfx.update(dt);
+
+    // how deep in a fight you are, for the camera: it comes in close while Glitches are on you
+    let hot = 0;
+    if (!dead) for (const e of enemies) { if (e.aggro && e.hp > 0 && Math.hypot(e.group.position.x - pos.x, e.group.position.z - pos.z) < 14) { hot = 1; break; } }
+    heat += (hot - heat) * (1 - Math.exp(-dt * (hot ? 2.2 : 1.1)));
+    const danger = dead ? 0 : Math.max(0, Math.min(1, (0.4 - hp / maxHp) / 0.3));
+    const edge = danger ? Math.round(danger * (0.7 + Math.sin(clock * (4 + danger * 5)) * 0.3) * 40) / 40 : 0;
+    if (edge !== lowShown) { lowShown = edge; low.style.opacity = String(edge); }
 
     const w = innerWidth, h = innerHeight;
     for (const n of nums) {
@@ -1108,7 +1195,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
       active = on;
       bar.hidden = pad.hidden = !on;
       portal.visible = beacon.visible = on;
-      if (!on) { if (run) endRun(false); clearEnemies(); vfx.clear(); banner.hidden = true; gate.hidden = true; obMark.visible = false; }
+      if (!on) { if (run) endRun(false); clearEnemies(); vfx.clear(); banner.hidden = true; gate.hidden = true; obMark.visible = false; heat = 0; low.style.opacity = '0'; lowShown = 0; }
       else { maxHp = world.getCombatProfile().maxHp; hp = maxHp; syncHud(); }
     },
     refresh: syncHud,
@@ -1123,6 +1210,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     get dashVel() { return dashT > 0 ? { x: dashDir.x * DASH.speed, z: dashDir.y * DASH.speed } : null; },
     get swing() { return swingT; },
     get shake() { return trauma * trauma; },
+    get heat() { return heat; },
     get inRift() { return run?.mode === 'rift'; },
     get running() { return run?.mode || null; },
     get dead() { return dead; },
