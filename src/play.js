@@ -786,7 +786,13 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     getPlayer: () => ({ pos, avatar, mode }),
     hooks: {
       toWalk: () => setMode('walk'),
-      push: (x, z) => { if (combat.inRift || canMoveTo(pos.x, pos.z, pos.x + x, pos.z + z)) { pos.x += x; pos.z += z; } },
+      push: (x, z) => { // a hit shoves you, but never off the arena floor (out there no Glitch could reach you)
+        if (combat.inRift) {
+          pos.x += x; pos.z += z;
+          const rr = Math.hypot(pos.x, pos.z), lim = combat.arenaRadius;
+          if (rr > lim) { pos.x *= lim / rr; pos.z *= lim / rr; }
+        } else if (canMoveTo(pos.x, pos.z, pos.x + x, pos.z + z)) { pos.x += x; pos.z += z; }
+      },
       respawn: ([x, z]) => { pos.set(x, 0, z); vy = 0; grounded = true; },
       onEnterRift: (arena, spawnAt) => {
         closeInspect();
