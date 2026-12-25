@@ -5,8 +5,6 @@
 // under an id only the player's share link carries), so a card can't be typed in with a made-up score.
 // An unknown or expired id gets the game's own card.
 import { readFileSync } from 'node:fs';
-import satori from 'satori';
-import { Resvg } from '@resvg/resvg-js';
 import { sharedRun } from './season.js';
 import { MODES } from '../src/season-rules.js';
 
@@ -57,7 +55,9 @@ function card(r, city) {
       h('div', { alignItems: 'center', gap: 12 }, h('div', { width: 25, height: 25, background: BLUE, borderRadius: 6 }), h('div', { fontWeight: 800, fontSize: 27, color: INK }, 'basecity.space'))));
 }
 
+// the drawing libraries load only when a card is drawn, so the share page itself never depends on them
 export async function runPng(r) {
+  const [{ default: satori }, { Resvg }] = await Promise.all([import('satori'), import('@resvg/resvg-js')]);
   const { fonts, city } = load();
   return new Resvg(await satori(card(r, city), { width: W, height: H, fonts })).render().asPng();
 }
@@ -69,9 +69,15 @@ export default async function handler(req, res) {
     const r = await sharedRun(id);
     if (q.format === 'png') {
       if (!r) { res.setHeader('location', `${HOME}/og-white/play.jpg`); return res.status(302).end(); }
+      let png;
+      try { png = await runPng(r); } catch (e) {
+        console.warn('[run] card failed:', String(e?.message || e).slice(0, 300));
+        res.setHeader('cache-control', 'no-store');
+        res.setHeader('location', `${HOME}/og-white/play.jpg`); return res.status(302).end();
+      }
       res.setHeader('content-type', 'image/png');
       res.setHeader('cache-control', 'public, s-maxage=604800, stale-while-revalidate=604800'); // a finished run never changes
-      return res.status(200).send(await runPng(r));
+      return res.status(200).send(png);
     }
     const t = r ? runWords(r) : null;
     const who = r ? plain(r.name, 18) || 'A builder' : '';

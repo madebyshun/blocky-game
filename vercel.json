@@ -1,13 +1,13 @@
 {
   "functions": {
     "api/recap.js": {
-      "includeFiles": "api/_fonts/**"
+      "includeFiles": "{api/_fonts/**,node_modules/harfbuzzjs/*.wasm,node_modules/harfbuzzjs/*.js,node_modules/satori/*.wasm}"
     },
     "api/flywheel-epoch.js": {
       "maxDuration": 300
     },
     "api/run.js": {
-      "includeFiles": "api/{_fonts,_og}/**"
+      "includeFiles": "{api/_fonts/**,api/_og/**,node_modules/harfbuzzjs/*.wasm,node_modules/harfbuzzjs/*.js,node_modules/satori/*.wasm}"
     }
   },
   "redirects": [
