@@ -5,6 +5,9 @@
     },
     "api/flywheel-epoch.js": {
       "maxDuration": 300
+    },
+    "api/run.js": {
+      "includeFiles": "api/{_fonts,_og}/**"
     }
   },
   "redirects": [
@@ -200,6 +203,10 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/run/:id",
+      "destination": "/api/run?id=:id"
+    },
     {
       "source": "/mint",
       "destination": "/claim.html"

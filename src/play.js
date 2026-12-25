@@ -1,4 +1,5 @@
 import { createPlayerPresence } from './player-presence.js';
+import { rigAvatar } from './avatar-rig.js';
 import { DEFAULT_BUILDER_APPEARANCE } from './default-builder.js';
 import { createStreetAudio } from './street-audio.js';
 import { createCombat } from './combat.js';
@@ -1012,7 +1013,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     const line = r.mode === 'rift'
       ? `${r.boss ? `I took down The Rugger${tierTxt ? ` on${tierTxt}` : ''}` : `I cleared ${r.waves} waves`} in the BaseCity Rift${r.boss ? '' : tierTxt}: ${r.kills} Glitches, ${r.points.toLocaleString()} pts.`
       : `${r.won ? 'I held my plot through a Night Shift' : r.left ? 'I fought a Night Shift on my plot' : 'Glitches broke into my plot'} in BaseCity: ${r.kills} cleared, ${r.points.toLocaleString()} pts.`;
-    const share = `https://x.com/intent/post?text=${encodeURIComponent(`${line}${myCrew ? ` [${myCrew}]` : ''} Come defend the city on Base 🟦`)}&url=${encodeURIComponent('https://www.basecity.space')}`;
+    const share = `https://x.com/intent/post?text=${encodeURIComponent(`${line}${myCrew ? ` [${myCrew}]` : ''} Come defend the city on Base 🟦`)}&url=${encodeURIComponent(r.counted?.shareId ? `https://www.basecity.space/run/${r.counted.shareId}` : 'https://www.basecity.space')}`; // a counted run has its own card (api/run.js)
     runCard.innerHTML = `
       <div class="td rc-card" role="dialog" aria-modal="true" aria-label="Run result">
         <div class="rc-top ${r.won || r.boss ? 'win' : 'lose'}">
@@ -1169,15 +1170,16 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     held[id] = g;
   }
   let heldNow = null;
+  let rig = null;
   function holdWeapon() {
     const want = mode === 'walk' && avatar ? world.getCombatProfile().weapon : null;
     const g = want ? held[want] : null;
-    if (g === heldNow && (!g || g.parent === avatar.arms[0])) return;
+    if (g === heldNow && (!g || g.parent === rig.hand)) return;
     heldNow?.parent?.remove(heldNow);
     heldNow = g;
     if (!g) return;
-    avatar.arms[0].add(g);
-    g.position.set(0, -0.42, 0.1);
+    rig.hand.add(g); // in the fist, below the elbow, so it follows the forearm
+    g.position.set(0, -0.42 - rig.elbowY, 0.1);
     g.rotation.set(want === 'blaster' ? 0 : 1.2, 0, 0); // the blaster points down the arm, the others stand up out of the fist
   }
 
@@ -1186,7 +1188,9 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     if (carMesh?.parent) carMesh.parent.remove(carMesh);
     if (boardMesh?.parent) boardMesh.parent.remove(boardMesh);
     playerCharacter = b;
-    avatar = buildBlocky(playerCharacter);
+    avatar = buildBlocky(playerCharacter, { merge: false });
+    rig = rigAvatar(avatar); // knees, elbows, a waist and a neck (src/avatar-rig.js)
+    heldNow = null;
     avatar.group.position.copy(pos);
     avatar.group.rotation.y = yaw + Math.PI;
     gmBubble = makeGmBubble();
@@ -1944,36 +1948,13 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       carMesh.rotation.y = avatar.group.rotation.y;
     }
 
-    const sw = walking ? Math.sin(stride) * 0.65 : 0;
-    avatar.legs[0].rotation.x = mode === 'skate' ? 0.18 : sw;
-    avatar.legs[1].rotation.x = mode === 'skate' ? -0.18 : -sw;
-    if (emoteWaveT > 0) {
-      emoteWaveT = Math.max(0, emoteWaveT - dt);
-      avatar.arms[0].rotation.x = -2.4 + Math.sin(t * 18) * 0.35;
-      avatar.arms[1].rotation.x = mode === 'walk' ? sw : -0.9;
-      if (emoteWaveT === 0 && gmBubble) gmBubble.visible = false;
-    } else if (mode === 'skate') {
-      avatar.arms[0].rotation.x = -0.35;
-      avatar.arms[1].rotation.x = 0.35;
-      avatar.arms[0].rotation.z = 0.45;
-      avatar.arms[1].rotation.z = -0.45;
-    } else if (combat.lunging) { // running at a Glitch, pickaxe raised for the hit
-      avatar.arms[0].rotation.x = -2.3;
-      avatar.arms[1].rotation.x = sw;
-      avatar.arms[0].rotation.z = 0;
-      avatar.arms[1].rotation.z = 0;
-    } else if (combat.swing > 0) {
-      const k = combat.swing / 0.22;
-      avatar.arms[0].rotation.x = heldNow === held.blaster ? -1.57 - k * 0.25 : -2.6 * k + 0.2; // aim, or a chop from overhead
-      avatar.arms[1].rotation.x = mode === 'walk' ? sw : -0.9;
-      avatar.arms[0].rotation.z = 0;
-      avatar.arms[1].rotation.z = 0;
-    } else {
-      avatar.arms[0].rotation.x = mode === 'walk' ? -sw : -0.9;
-      avatar.arms[1].rotation.x = mode === 'walk' ? sw : -0.9;
-      avatar.arms[0].rotation.z = 0;
-      avatar.arms[1].rotation.z = 0;
-    }
+    const waving = emoteWaveT > 0;
+    if (waving) { emoteWaveT = Math.max(0, emoteWaveT - dt); if (emoteWaveT === 0 && gmBubble) gmBubble.visible = false; }
+    rig.update(dt, t, {
+      mode, walking, stride, speed: travel / Math.max(dt, 0.001), grounded, vy,
+      swing: mode === 'walk' ? combat.swing : 0, swingLen: 0.22, aiming: heldNow === held.blaster,
+      lunging: combat.lunging, dashing: combat.dashing, wave: waving,
+    });
 
     if (padsObj?.pads) {
       const pulse = 0.88 + Math.sin(t * 3.5) * 0.12;

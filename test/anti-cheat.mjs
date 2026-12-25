@@ -145,6 +145,27 @@ assert.equal(v.players.length, 1, 'one row, not two');
 await play(E, { kills: 4, waves: 1, boss: false, wait: 60e3 });
 assert.equal((await call('GET', { pass: 'e'.repeat(43) })).me.points, old + r.added * 2, 'moved once, not every time');
 
+// --- a counted run has a share card with the numbers the board counted; a made-up id gets the game's own card ---
+{
+  const { default: runPage, runWords } = await import('../api/run.js');
+  const { sharedRun } = await import('../api/season.js');
+  const get = async (query) => { let status = 200, body = '', head = {}; await runPage({ query, headers: {} }, { setHeader(k, v) { head[k] = v; }, status(c) { status = c; return this; }, send(b) { body = b; return this; }, end() { return this; } }); return { status, body, head }; };
+  const done = await play(E, { kills: 30, waves: 3, boss: false, wait: 3 * 60e3 });
+  assert.match(done.shareId, /^[0-9a-f]{12}$/);
+  const kept = await sharedRun(done.shareId);
+  assert.equal(kept.points, done.points); assert.equal(kept.name, '@eve'); assert.equal(kept.waves, 3);
+  assert.equal(runWords(kept).did, 'Cleared 3 of 6 waves');
+  assert.equal(runWords({ mode: 'rift', tier: 3, boss: true, waves: 6, kills: 90 }).where, 'THE RIFT · TIER 3');
+  let page = await get({ id: done.shareId });
+  assert.ok(page.body.includes(`/api/run?id=${done.shareId}&amp;format=png`) && page.body.includes('@eve'), 'the page carries the run\'s own card');
+  const png = await get({ id: done.shareId, format: 'png' });
+  assert.equal(png.head['content-type'], 'image/png'); assert.ok(png.body.length > 20000 && png.body[1] === 0x50, 'a real PNG');
+  page = await get({ id: 'f'.repeat(12) });
+  assert.ok(page.body.includes('og-white/play.jpg') && !page.body.includes('format=png'), 'an unknown run shows the game\'s card');
+  assert.equal((await get({ id: '<script>', format: 'png' })).status, 302);
+  assert.equal((await play({ ip: '5.5.5.5' }, { kills: 4, waves: 1, boss: false, wait: 60e3 })).shareId, undefined, 'a run that is not on the board has no card');
+}
+
 // --- saves: paid colours need a checked payment, trophies and levels can't be typed in ---
 assert.deepEqual(FX_SKINS.filter((k) => !k.usd).map((k) => k.id), FREE_SKINS, 'src/shop-prices.js matches FX_SKINS (earned)');
 assert.deepEqual(Object.fromEntries(FX_SKINS.filter((k) => k.usd).map((k) => [k.id, k.usd])), TOKEN_SKINS, 'src/shop-prices.js matches FX_SKINS (paid)');

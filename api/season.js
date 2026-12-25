@@ -159,6 +159,12 @@ async function readShared() {
   };
 }
 
+// a finished run's numbers, for its share card: null when there is no such run (or it is older than 60 days)
+export async function sharedRun(id) {
+  if (!/^[0-9a-f]{12}$/.test(String(id || ''))) return null;
+  return parse(await S.get(`${K}:share:${id}`), null);
+}
+
 export async function seasonView(addr = '', myName = '') {
   const week = utcWeek();
   const sv = await sharedView();
@@ -228,7 +234,7 @@ export default async function handler(req, res) {
       }
       const raidDmg = hit > 0 ? await S.incrby(`${K}:raid:${week}`, hit, 21 * 86400) : Number(await S.get(`${K}:raid:${week}`) || 0);
       const rs = raidState(raidDmg);
-      if (result.boss && now - run.at < 150e3) console.warn(`[season] fast boss run: ${run.addr || run.who} tier ${result.tier} in ${Math.round((now - run.at) / 1000)}s`);
+      if (result.boss && now - run.at < 75e3) console.warn(`[season] fast boss run: ${run.addr || run.who} tier ${result.tier} in ${Math.round((now - run.at) / 1000)}s`);
       const out = { ...result, mode: run.mode, counted: false, cityCleared: cleared, raidHit: hit, raid: { level: rs.level, max: rs.max, hp: rs.hp, cleared: rs.cleared, down: rs.cleared > 0 } };
       if (run.addr) {
         if (hit > 0) await S.hincr(`${K}:raidme:${week}`, run.addr, hit);
@@ -254,6 +260,11 @@ export default async function handler(req, res) {
         }
         out.counted = delta > 0;
         out.added = delta;
+        // a run worth showing: its numbers are kept for the share card (api/run.js), under an id nobody can guess
+        if (result.points > 0) {
+          out.shareId = randomBytes(6).toString('hex');
+          await S.set(`${K}:share:${out.shareId}`, JSON.stringify({ name, crew: info.crew, mode: run.mode, tier: result.tier, points: result.points, waves: result.waves, kills: result.kills, boss: result.boss, at: now }), 60 * 86400);
+        }
         if (result.boss || result.points >= 1500) {
           await S.push(`${K}:feed`, JSON.stringify({ at: now, name, crew: info.crew, mode: run.mode, points: result.points, boss: result.boss, tier: result.tier }), 20);
         }

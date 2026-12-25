@@ -757,6 +757,8 @@ function mergeParts(parent, body = BODY) {
   if (plain.length > 1) bake(plain, body, true);
   for (const [m, list] of special) if (list.length > 1) bake(list, m, false);
 }
+// Bake one part of a Blocky that was built with merge: false and then taken apart into more joints (src/avatar-rig.js).
+export function bakeBlockyPart(group, grain = true) { mergeParts(group, grain ? BODY_GRAIN : BODY); }
 function finish(g, legs, arms, body = BODY_GRAIN) { mergeParts(g, body); for (const p of [...legs, ...arms]) mergeParts(p, body); }
 
 // One Blocky: a little builder in a safety vest, dressed for its role.
@@ -892,7 +894,7 @@ export function buildBlocky(b, { merge = true, stockTrait = null } = {}) {
     if (merge) finish(g, legs, arms, BODY_GRAIN);
     const carry = B(g, 0.38, 0.38, 0.38, BLOCK_COLORS[0], 0, 0.55, 0.32);
     carry.visible = false;
-    return { group: g, legs, arms, carry };
+    return { group: g, legs, arms, carry, grain: true };
   }
   const role = b.role.id;
   const look = b.legend ? LEGEND_LOOKS[b.legend.look] : null;
@@ -932,7 +934,7 @@ export function buildBlocky(b, { merge = true, stockTrait = null } = {}) {
     if (merge) finish(g, legs, arms, BODY_GRAIN);
     const carry = B(g, 0.38, 0.38, 0.38, BLOCK_COLORS[b.id % BLOCK_COLORS.length], 0, 0.55, 0.32);
     carry.visible = false;
-    return { group: g, legs, arms, carry };
+    return { group: g, legs, arms, carry, grain: true };
   }
   B(g, 0.07, 0.09, 0.02, 0x111111, -0.1, 0.98, 0.215);
   B(g, 0.07, 0.09, 0.02, 0x111111, 0.1, 0.98, 0.215);
