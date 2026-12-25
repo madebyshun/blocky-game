@@ -2,6 +2,8 @@ import { createPlayerPresence } from './player-presence.js';
 import { DEFAULT_BUILDER_APPEARANCE } from './default-builder.js';
 import { createStreetAudio } from './street-audio.js';
 import { createCombat } from './combat.js';
+import { createGlow } from './play-glow.js';
+import { createItemGuide } from './item-guide.js';
 import { createSeasonClient } from './season-client.js';
 import { gamePass, gameHandle } from './game-access.js';
 // BaseCity Game Mode (GTA / Minecraft-inspired third-person voxel explorer):
@@ -106,6 +108,7 @@ function modalOpen() {
 
 export function createPlayMode({ scene, renderer, city, controls, street, sim, crew, views, toast, onInteract, onOpenRanks, onOpenAction, onConnectWallet, onExit }) {
   const cam = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 450);
+  const glow = createGlow({ renderer, scene, camera: cam });
   const hud = document.getElementById('play-hud');
   const promptEl = document.getElementById('play-prompt');
   const exitBtn = document.getElementById('play-exit');
@@ -253,6 +256,8 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   function initDockSprites() {
     if (userBtn) userBtn.innerHTML = `${itemIcon('chips', 18)}<span>Craft<i class="key-hint"> (U)</i></span>`;
     if (mapBtn) mapBtn.innerHTML = `${itemIcon('compass-gold', 18)}<span>Map<i class="key-hint"> (M)</i></span>`;
+    const itemsBtn = document.getElementById('play-items-btn');
+    if (itemsBtn) itemsBtn.innerHTML = `${itemIcon('reward-chest', 18)}<span>Items<i class="key-hint"> (I)</i></span>`;
     if (questBtn) questBtn.innerHTML = `${itemIcon('poi-tasks', 18)}<span>Tasks<i class="key-hint"> (T)</i></span>`;
     if (newsBtn) newsBtn.innerHTML = `${itemIcon('newspaper', 18)}<span>News<i class="key-hint"> (N)</i></span>`;
     if (shopBtn) shopBtn.innerHTML = `${itemIcon('poi-shop', 18)}<span>Shop<i class="key-hint"> (B)</i></span>`;
@@ -274,6 +279,11 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       if (e.target.closest('[data-qt-toggle]')) { trackerCollapsed = !trackerCollapsed; renderQuestTracker(); }
     });
   }
+
+  // Item Guide (I): not over a Rift or a Night Shift
+  const itemGuide = createItemGuide({ world, onGo: (id) => routeFirstShift(id) });
+  function openItemGuide() { if (!active || combat?.running || modalOpen()) return; keys.clear(); itemGuide.open(); }
+  document.getElementById('play-items-btn')?.addEventListener('click', openItemGuide);
 
   function routeFirstShift(id) {
     if (id === 'outbreak') { const o = combat.outbreak; if (o && !modalOpen()) navigateTo(o.x, o.z, `Outbreak · ${o.name}`); return; }
@@ -789,11 +799,13 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         pos.set(spawnAt.x, 0, spawnAt.z);
         yaw = 0;
         savedFog = scene.fog;
-        scene.fog = new THREE.Fog(0x14052e, 30, 120);
+        scene.fog = new THREE.Fog(0x12052a, 34, 130);
+        riftPhase = city.env.phaseOverride; city.env.phaseOverride = 0.75; // the Rift has its own light: the city's sun stays down
       },
       onExitRift: () => {
         document.body.classList.remove('in-rift');
         scene.fog = savedFog;
+        city.env.phaseOverride = riftPhase ?? null;
         city.root.visible = true;
         if (avatar?.group) city.root.add(avatar.group);
         const back = riftReturn || { x: -24, z: -12 };
@@ -805,7 +817,8 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     },
   });
   let savedFog = null;
-  if (import.meta.env?.DEV) window.__bc = { combat, world, scene, renderer, city, THREE, get keys() { return keys; }, get held() { return held; }, setYaw: (y, p) => { yaw = y; if (p != null) pitch = p; }, get avatar() { return avatar; }, get pos() { return pos; }, teleport: (x, z) => { pos.set(x, 0, z); navGoal = null; navPath = []; } }; // local testing only
+  let riftPhase = null;
+  if (import.meta.env?.DEV) window.__bc = { combat, world, scene, renderer, city, THREE, get keys() { return keys; }, glow, itemGuide, get held() { return held; }, setYaw: (y, p) => { yaw = y; if (p != null) pitch = p; }, get avatar() { return avatar; }, get pos() { return pos; }, teleport: (x, z) => { pos.set(x, 0, z); navGoal = null; navPath = []; } }; // local testing only
 
   const presence = createPlayerPresence({
     root: city.root,
@@ -1190,7 +1203,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       if (grounded && mode === 'walk') { vy = 6.6; grounded = false; }
       emoteWaveT = 1.2;
     } else if (kind === 'photo') {
-      renderer.render(scene, cam);
+      glow.render(0, city.env.daylight, 0);
       const a = document.createElement('a');
       a.href = renderer.domElement.toDataURL('image/png');
       a.download = `basecity-${(playerCharacter?.name || 'builder').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`;
@@ -2050,7 +2063,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       yaw: Math.atan2(Math.sin(avatar.group.rotation.y), Math.cos(avatar.group.rotation.y)),
     });
     if (import.meta.env?.DEV) window.__shot?.(cam, t, dt); // local filming
-    renderer.render(scene, cam);
+    glow.render(dt, city.env.daylight, mode === 'walk' ? combat.heat : 0);
   }
 
   // Input listeners
@@ -2060,6 +2073,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       if (e.defaultPrevented) return;
       if (!welcomeWrap.hidden) { closeWelcome(true); return; }
       if (!lockerWrap.hidden) { closeLocker(); return; }
+      if (itemGuide.isOpen) { itemGuide.close(); return; }
       if (!fullMapWrap.hidden) { fullMapWrap.hidden = true; return; }
       if (!tasksWrap.hidden) { tasksWrap.hidden = true; return; }
       if (skatePlaza.summaryOpen) { skatePlaza.closeSummary(); return; }
@@ -2078,6 +2092,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       else routeFirstShift('fab');
     }
     if (e.code === 'KeyP') world.openPlotStudio();
+    if (e.code === 'KeyI') openItemGuide();
     if (e.code === 'KeyT') openTasks();
     if (e.code === 'KeyM') { if (fullMapWrap.hidden) openFullMap(); else fullMapWrap.hidden = true; }
     if (e.code === 'KeyV') setMode(mode === 'walk' ? 'car' : 'walk');

@@ -112,7 +112,7 @@ const ECO_CHAPTERS = [
   { id: 'ch5_builder', num: '05', title: 'Own & Build Your Plot', desc: 'Claim your Personal Land Plot, open Plot Build Studio, and place your first structure.', rewardSilicon: 35, rewardChips: 18, rewardXp: 120, goto: 'myplot' },
 ];
 
-const STARTER_BLUEPRINTS = ['billboard', 'chip-rig', 'voxel-tree', 'neon-lamp', 'turret', 'wall'];
+export const STARTER_BLUEPRINTS = ['billboard', 'chip-rig', 'voxel-tree', 'neon-lamp', 'turret', 'wall'];
 
 const CITY_CONTRACTS = [
   { id: 'mine', title: 'Quarry Shift', desc: 'Mine silicon 5 times at the River Quarry', target: 5, rewardSi: 18, rewardChips: 6, rewardXp: 55 },

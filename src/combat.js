@@ -11,6 +11,7 @@ import { WEAPON_DMG } from './game-world.js';
 import { MODES, waveMix, scoreRun, weekMutation, outbreakAt, cleanTier, MAX_TIER, tierPoints, tierLoot } from './season-rules.js';
 import { makeGlitch } from './glitch-models.js';
 import { createCombatFx } from './combat-fx.js';
+import { createRiftArena } from './rift-arena.js';
 
 const QUARRY = { x: 17, z: 0, r: 12, leash: 18 }; // your plot and the Chip Fab stay outside it: building is calm
 const PLOT_C = { x: 24, z: 8 };
@@ -27,6 +28,7 @@ const TYPES = {
   mite: { name: 'Exploit Mite', hp: 26, speed: 5.2, dmg: 16, reach: 1.7, atk: 'fuse', windup: 0.75, cd: 9, color: 0x22d3ee, accent: 0xf8fafc, size: 0.45, loot: [1, 3, 0, 1, 0.04], xp: 5 },
   boss: { name: 'The Rugger', hp: 1100, speed: 2.1, dmg: 20, reach: 2.6, atk: 'slam', windup: 0.75, cd: 1.5, color: 0xff1744, accent: 0xffc83d, size: 2.5, boss: true, loot: [40, 60, 20, 30, 1], xp: 150 },
 };
+export const GLITCH_TYPES = TYPES; // read by the Item Guide
 const POUND_R = 3.0; // the golem's ground pound
 const MITE_R = 2.5; // the mite's blast
 const SLAM_R = 4.4; // The Rugger's slam
@@ -70,36 +72,12 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
   let run = null; // { mode, wave, kills, startedAt, runId, waveT, spawnQueue, boss, between, structures }
   const tmp = new THREE.Vector3();
 
-  // ---------- the Rift arena: a platform floating in a purple void, drawn only while you're in it ----------
-  const arena = new THREE.Group();
+  // ---------- the Rift arena: a slab of the city hanging in a violet void (src/rift-arena.js), drawn only while you're in it ----------
+  const rift = createRiftArena({ R: ARENA_R, lite: touchy });
+  const arena = rift.group;
   arena.visible = false;
-  const pillars = [];
-  {
-    const floor = new THREE.Mesh(new THREE.CylinderGeometry(ARENA_R + 1, ARENA_R - 1, 1.2, 48), new THREE.MeshLambertMaterial({ color: 0x4c3fa8, emissive: 0x1a1450 }));
-    floor.position.y = -0.6; floor.receiveShadow = true; arena.add(floor);
-    const grid = new THREE.Mesh(new THREE.RingGeometry(ARENA_R - 0.1, ARENA_R + 0.5, 48), new THREE.MeshBasicMaterial({ color: 0xc026d3, side: THREE.DoubleSide }));
-    grid.rotation.x = -Math.PI / 2; grid.position.y = 0.02; arena.add(grid);
-    for (const r of [4, 8, 12]) { // rings on the floor: you can read distance at a glance
-      const line = new THREE.Mesh(new THREE.RingGeometry(r - 0.06, r + 0.06, 48), new THREE.MeshBasicMaterial({ color: 0x8b7ff0, transparent: true, opacity: 0.5, side: THREE.DoubleSide }));
-      line.rotation.x = -Math.PI / 2; line.position.y = 0.015; arena.add(line);
-    }
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
-      const pillar = box(1.2, 5 + (i % 2) * 2, 1.2, 0x5b4fc7, 0x2e1065);
-      pillar.position.set(Math.cos(a) * (ARENA_R + 0.2), 2.5, Math.sin(a) * (ARENA_R + 0.2)); arena.add(pillar);
-      const crystal = box(0.7, 0.7, 0.7, 0xf0abfc, 0xa21caf); crystal.position.set(pillar.position.x, 6 + (i % 2) * 2, pillar.position.z); crystal.rotation.set(0.6, a, 0.6); arena.add(crystal);
-      pillars.push(pillar, crystal);
-    }
-    for (let i = 0; i < 40; i++) { // floating debris
-      const d = box(rnd(0.4, 1.6), rnd(0.4, 1.6), rnd(0.4, 1.6), i % 3 ? 0x312e81 : 0x86198f, 0x1e0533);
-      const a = rnd(0, Math.PI * 2), r = rnd(ARENA_R + 6, ARENA_R + 40);
-      d.position.set(Math.cos(a) * r, rnd(-14, 18), Math.sin(a) * r); d.rotation.set(rnd(0, 3), rnd(0, 3), 0); arena.add(d);
-    }
-    const sky = new THREE.Mesh(new THREE.SphereGeometry(160, 24, 12), new THREE.MeshBasicMaterial({ color: 0x14052e, side: THREE.BackSide, fog: false }));
-    arena.add(sky);
-    arena.add(new THREE.HemisphereLight(0xf3e8ff, 0x4338ca, 2));
-    scene.add(arena);
-  }
+  const pillars = rift.pillars;
+  scene.add(arena);
 
   // ---------- landmarks in the city: the Rift tear by the soccer field, the Night Shift beacon by your plot ----------
   const portal = new THREE.Group();
@@ -130,6 +108,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
       const reach = Math.hypot(cam.position.x - pos.x, cam.position.z - pos.z) + 3;
       for (const m of pillars) m.visible = Math.hypot(cam.position.x - m.position.x, cam.position.z - m.position.z) > reach;
     }
+    if (arena.visible) rift.update(t);
     portal.visible = !run || run.mode !== 'rift';
     portal.rotation.y = Math.sin(t * 0.4) * 0.25;
     portal.userData.glow.scale.setScalar(0.85 + Math.sin(t * 3) * 0.15);
@@ -741,6 +720,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     tier = Math.min(cleanTier(tier), world.riftTier || 1);
     gate.hidden = true;
     beginRun('rift', tier);
+    rift.reset(); rift.setViewHeight(innerHeight);
     arena.visible = true;
     hooks.onEnterRift?.(arena, new THREE.Vector3(0, 0, 6));
     say(tier > 1 ? `THE RIFT · TIER ${tier}` : 'THE RIFT', run.mut ? `6 waves, then The Rugger. This week: ${run.mut.name}.` : '6 waves, then The Rugger.', 3.2);
@@ -784,6 +764,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     const boss = run.mode === 'rift' && run.wave === MODES.rift.bossWave;
     if (boss) run.queue.unshift('boss');
     run.spawnT = 0; run.between = false;
+    if (run.mode === 'rift') { rift.pulse(boss ? 1.6 : 1); if (boss) rift.setMood({ boss: true }); }
     say(boss ? 'THE RUGGER' : `WAVE ${run.wave}`, boss ? 'It wants your bags. Red on the ground means move.' : `${list.reduce((s, k) => s + (PACK[k] || 1), 0)} Glitches`, 2);
     fx.wave?.();
   }
@@ -1079,7 +1060,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
       e.barG.quaternion.copy(g.quaternion).invert().multiply(camQ); // faces you, whichever way the Glitch is turned
       e.bar.scale.x = Math.max(0.001, e.hp / e.max); e.bar.position.x = -(1 - e.bar.scale.x) / 2;
       const flash = e.hitT > 0;
-      if (flash !== e.flashed) { e.flashed = flash; for (const q of e.mats) q.m.emissive.setHex(flash ? 0xffffff : q.base); }
+      if (flash !== e.flashed) { e.flashed = flash; for (const q of e.mats) q.m.emissive.setHex(flash ? (e.T.size > 1.2 ? 0x4a4a4a : 0xb0b0b0) : q.base); } // a big body lit full white drowns the screen in glow
       e.hitT -= dt;
       e.strikeT = Math.max(0, e.strikeT - dt);
       if (e.crest) { e.crest.rotation.y = t * 2; e.crest.position.y = e.height + 0.25 + Math.sin(t * 3) * 0.1; }
@@ -1234,7 +1215,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     // this hour's outbreak, for the tracker and the map
     get fightZones() { const z = []; if (ob?.phase === 'fight') z.push({ x: ob.x, z: ob.z, r: 15 }); if (run?.mode === 'night') z.push({ x: PLOT_C.x, z: PLOT_C.z, r: 17 }); return z; },
     get outbreak() { return ob ? { name: ob.name, x: ob.x, z: ob.z, endsAt: ob.endsAt, done: ob.phase === 'done', fighting: ob.phase === 'fight', left: ob.phase === 'fight' ? ob.queue.length + enemies.filter((e) => e.zone === 'outbreak').length : 0 } : null; },
-    ...(import.meta.env?.DEV && { _spawn: spawn, _pop: pop, _fx: burst, _hurt: hurtEnemy, _vfx: vfx }), // local filming
+    ...(import.meta.env?.DEV && { _spawn: spawn, _pop: pop, _fx: burst, _hurt: hurtEnemy, _vfx: vfx, _rift: rift }), // local filming
     get _debug() { return import.meta.env?.DEV ? { enemies, run, shots, hazards, hurtAll: (n) => { for (const e of [...enemies]) if (e.spawnT <= 0) hurtEnemy(e, n); } } : null; },
   };
 }
