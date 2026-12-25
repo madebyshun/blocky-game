@@ -3,7 +3,7 @@
 // counter); the public endpoint rate-limits those reads, and ethers reports any RPC error on a call as
 // "missing revert data". This relays them to BASE_RPC_URL: reads only, and calls only to the
 // contracts a listing touches. Batches pass through.
-import { RPC, NFT } from './_store.js';
+import { RPC, NFT, RPC_BACKUPS } from './_store.js';
 
 const READ = new Set(['eth_chainId', 'net_version', 'eth_blockNumber', 'eth_getBlockByNumber', 'eth_call', 'eth_getCode', 'eth_getBalance', 'eth_getTransactionReceipt', 'eth_getTransactionCount', 'eth_estimateGas', 'eth_gasPrice', 'eth_maxPriorityFeePerGas', 'eth_feeHistory']);
 const CONTRACTS = new Set([
@@ -39,7 +39,13 @@ export default async function handler(req, res) {
     return res.status(200).json(Array.isArray(b) ? err : err[0]);
   }
   try {
-    const r = await fetch(RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b), signal: AbortSignal.timeout(15000) });
+    // the main RPC first; when it refuses (too many requests) or is down, the public ones
+    let r = null;
+    for (const url of [RPC, ...RPC_BACKUPS]) {
+      r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b), signal: AbortSignal.timeout(8000) }).catch(() => null);
+      if (r && r.status !== 429 && r.status < 500) break;
+    }
+    if (!r) throw new Error('Base did not answer');
     res.status(r.status).setHeader('content-type', 'application/json');
     res.send(await r.text());
   } catch (e) {

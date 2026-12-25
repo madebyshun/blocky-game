@@ -10,12 +10,12 @@
 // An NFT is paid only if its holder already held it at the snapshot before: each authorised run records who holds
 // what (at most once in 20 hours, key or no key), and the split counts the NFTs that have not changed hands since
 // the last snapshot that is at least 20 hours old.
-import { createWalletClient, http, parseAbi, getAddress, formatUnits } from 'viem';
+import { createWalletClient, parseAbi, getAddress, formatUnits } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { base } from 'viem/chains';
 import { CONFIG } from '../src/config.js';
 import { planToken, batches, heldOwners } from '../src/flywheel-plan.js';
-import { env, RPC, NFT, client, kv, useKv, KEY_BASE, loadLedger } from './_store.js';
+import { env, rpcTransport, NFT, client, kv, useKv, KEY_BASE, loadLedger } from './_store.js';
 
 const FW = CONFIG.flywheel;
 const VAULT = getAddress(env.FLYWHEEL_CONTRACT || FW.contract);
@@ -129,7 +129,7 @@ export default async function handler(req, res) {
     const account = privateKeyToAccount(key);
     const [operator, owner] = await client.multicall({ allowFailure: false, contracts: [{ address: VAULT, abi: ABI, functionName: 'operator' }, { address: VAULT, abi: ABI, functionName: 'owner' }] });
     if (![operator.toLowerCase(), owner.toLowerCase()].includes(account.address.toLowerCase())) { await kv('DEL', LOCK_KEY); return res.status(200).json({ ...body, sent: false, why: 'the key is not the vault\'s operator or owner' }); }
-    const wallet = createWalletClient({ account, chain: base, transport: http(RPC) });
+    const wallet = createWalletClient({ account, chain: base, transport: rpcTransport() });
     const epoch = BigInt(Math.floor(Date.now() / DAY));
     const txs = [];
     const send = async (functionName, args) => {

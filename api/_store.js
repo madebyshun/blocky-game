@@ -3,7 +3,7 @@
 // KV_REST_API_TOKEN) keeps the ledger; without KV it lives in this process's memory (fine for
 // `npm run dev`, not for production).
 
-import { createPublicClient, http } from 'viem';
+import { createPublicClient, http, fallback } from 'viem';
 import { base } from 'viem/chains';
 import { newLedger } from '../src/ledger.js';
 import { CONFIG } from '../src/config.js';
@@ -30,7 +30,11 @@ export const RESERVE = {
 export const GRANTS = env.TEAM_GRANTS === '0' ? [] : CONFIG.nft.grants || [];
 export const NFT = env.NFT_CONTRACT || CONFIG.nft.contract || ''; // the BaseCity Blockies contract
 
-export const client = createPublicClient({ chain: base, transport: http(RPC, { retryCount: 2 }) });
+// When the main RPC refuses (its plan's limit, an outage), reads go to these public ones instead, in order.
+export const RPC_BACKUPS = [env.BASE_RPC_BACKUP_URL, 'https://mainnet.base.org', 'https://base-rpc.publicnode.com'].filter((u) => u && u !== RPC);
+export const rpcTransport = () => fallback([http(RPC, { retryCount: 1 }), ...RPC_BACKUPS.map((u) => http(u, { retryCount: 1 }))]);
+
+export const client = createPublicClient({ chain: base, transport: rpcTransport() });
 
 const KV_URL = env.KV_REST_API_URL || env.UPSTASH_REDIS_REST_URL;
 const KV_TOKEN = env.KV_REST_API_TOKEN || env.UPSTASH_REDIS_REST_TOKEN;
