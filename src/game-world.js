@@ -3,9 +3,11 @@
 // - Real Plot Buffs: Every 3D Plot structure grants real gameplay buffs (Chips/hr, Yield%, XP%, Max Energy, Passive Regen, 3D Custom Billboard)
 // - Progression: Citizen XP & Level (Lv.1-50), Rank Titles (NEWCOMER -> CITY MAYOR), 3 Rotating Daily Missions (UTC), 5 Eco Quests, 24 Base Passport Stamps
 // - Wallet Cloud Sync: Auto-syncs RPG state & Plot to /api/rpg-state with onchain USDC purchase receipt protection
+import { levelFromXp, rankTitleForLevel } from './levels.js';
 import * as THREE from 'three';
 import { parseUnits, encodeFunctionData, parseAbi, toHex } from 'viem';
 import { rpgMessage } from './signed.js';
+import { gamePass } from './game-access.js';
 import { CONFIG } from './config.js';
 import { PROJECTS } from './projects.js';
 import { PITCH } from './sim.js';
@@ -135,26 +137,7 @@ const PLOT_SLOTS = [
   [-2.0, 2.0], [0, 2.0], [2.0, 2.0],
 ];
 
-export function levelFromXp(totalXp = 0) {
-  let lv = 1;
-  let rem = Math.max(0, Math.floor(Number(totalXp) || 0));
-  while (lv < 50) {
-    const need = 100 + (lv - 1) * 40;
-    if (rem < need) return { level: lv, xpInLevel: rem, xpForNext: need, pct: Math.round((rem / need) * 100) };
-    rem -= need;
-    lv += 1;
-  }
-  return { level: 50, xpInLevel: 1, xpForNext: 1, pct: 100 };
-}
-
-export function rankTitleForLevel(lv = 1) {
-  if (lv >= 35) return 'CITY MAYOR';
-  if (lv >= 20) return 'CITY TYCOON';
-  if (lv >= 10) return 'BASE CITIZEN';
-  if (lv >= 5) return 'STOCK BUILDER';
-  if (lv >= 3) return 'PLOT ARCHITECT';
-  return 'NEWCOMER';
-}
+export { levelFromXp, rankTitleForLevel };
 
 export function stockMultiplierForLevel(lv = 1) {
   if (lv >= 35) return 2.0;
@@ -466,7 +449,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
         const mult = stockMultiplierForLevel(lv.level);
         const r = await fetch('/api/rpg-state', {
           method: 'POST',
-          headers: { 'content-type': 'application/json', 'x-rpg-token': token },
+          headers: { 'content-type': 'application/json', 'x-rpg-token': token, ...(gamePass() ? { 'x-game-pass': gamePass() } : {}) },
           body: JSON.stringify({
             address: account,
             state,
@@ -797,6 +780,12 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
           passport: [...new Set([...(state.passport || []), ...(rem.passport || [])])],
           questsDone: [...new Set([...(state.questsDone || []), ...(rem.questsDone || [])])],
           usdcReceipts: mergedReceipts,
+          // looks and prizes are kept from both sides: a colour paid for on one device is never lost on another
+          skins: [...new Set([...(state.skins || []), ...(rem.skins || [])])],
+          skin: state.skin || rem.skin || 'ice',
+          trophies: Math.max(Number(state.trophies || 0), Number(rem.trophies || 0)),
+          raidClaimed: [...new Set([...(state.raidClaimed || []), ...(rem.raidClaimed || [])])].slice(-60),
+          tokenReceipts: [...new Map([...(rem.tokenReceipts || []), ...(state.tokenReceipts || [])].filter((r) => r?.hash).map((r) => [`${String(r.hash).toLowerCase()}:${r.id}`, r])).values()].slice(-40),
         };
         applyStateObject(merged);
         lastSyncedAt = Date.now();
@@ -1303,6 +1292,15 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
         await toBase(provider);
         const data = encodeFunctionData({ abi: ERC20_TRANSFER_ABI, functionName: 'transfer', args: [FLYWHEEL_VAULT, parseUnits(String(it.usdcPrice), 6)] });
         const txHash = await provider.request({ method: 'eth_sendTransaction', params: [{ from: account, to: BASE_USDC, data }] });
+        // the item is yours once Base confirms the payment, not before: a payment that fails unlocks nothing
+        msgEl.textContent = 'Sent. Waiting for Base to confirm…';
+        const done = await waitTx(String(txHash || ''), provider);
+        if (done.ok !== true) {
+          msgEl.className = 'lp-msg err';
+          msgEl.innerHTML = done.ok === false ? 'The payment failed on Base, so nothing was charged for and nothing was unlocked.' : `Base is slow to confirm. <a href="https://basescan.org/tx/${esc(String(txHash))}" target="_blank" rel="noopener">View the payment</a>: once it goes through, open the shop again and ${esc(it.name)} unlocks by itself.`;
+          if (done.ok === null) { state.pendingUsdc = [...(state.pendingUsdc || []), { itemId: it.id, txHash: String(txHash), at: Date.now() }].slice(-10); saveState(); }
+          return;
+        }
         grantShopItem(it, String(txHash || ''));
         addXp(40);
         saveState(true);
@@ -1317,7 +1315,27 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
   shopWrap.querySelector('#gms-close').onclick = () => { shopBack = null; shopWrap.hidden = true; };
   shopWrap.addEventListener('click', (e) => { if (e.target === shopWrap) { shopBack = null; shopWrap.hidden = true; } });
 
+  // payments Base had not confirmed when the player last looked: unlock the ones that went through
+  let settling = false;
+  async function settlePending() {
+    const list = Array.isArray(state.pendingUsdc) ? state.pendingUsdc : [];
+    if (settling || !list.length) return;
+    settling = true;
+    try {
+      for (const p of list) {
+        const it = SHOP_CATALOG.find((x) => x.id === p.itemId);
+        const done = it ? await waitTx(p.txHash, getWallet().provider, 6000).catch(() => ({ ok: null })) : { ok: false };
+        if (done.ok === null && Date.now() - (p.at || 0) < 3 * 86400e3) continue; // still waiting
+        state.pendingUsdc = (state.pendingUsdc || []).filter((q) => q.txHash !== p.txHash);
+        if (done.ok === true && !(state.usdcReceipts || []).some((r) => r.txHash === p.txHash)) { grantShopItem(it, p.txHash); toast?.('SHOP UNLOCKED', it.name, 'Your payment was confirmed on Base'); }
+        saveState(true);
+      }
+      if (!shopWrap.hidden) renderShop();
+    } finally { settling = false; }
+  }
+
   function openShop(cat = 'buildings', onBack = null) {
+    settlePending();
     shopCat = cat;
     shopBack = typeof onBack === 'function' ? onBack : null;
     shopWrap.querySelector('#gms-back').hidden = !shopBack;
@@ -2107,6 +2125,18 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     toast?.('THE WHALE IS DOWN', `Your share${n > 1 ? ` ×${n}` : ''}: +${reward.silicon * n} Si · +${reward.chips * n} Chips · +${reward.cores * n} Cores`, 'The city took it apart together');
     return true;
   }
+  // signed in: the server has already counted these shares (api/season.js raidclaim), so they are just handed over
+  function grantRaid(week, reward, n) {
+    n = Math.min(20, Math.max(0, Math.floor(Number(n) || 0)));
+    if (!n || !reward) return false;
+    const had = state.raidClaimed.filter((k) => String(k).split(':')[0] === String(week)).length;
+    state.raidClaimed = [...state.raidClaimed.slice(-40), ...Array.from({ length: n }, (_, i) => `${week}:${had + i + 1}`)];
+    state.silicon += reward.silicon * n; state.chips += reward.chips * n; state.cores += reward.cores * n;
+    addXp(200 * n);
+    saveState(true);
+    toast?.('THE WHALE IS DOWN', `Your share${n > 1 ? ` ×${n}` : ''}: +${reward.silicon * n} Si · +${reward.chips * n} Chips · +${reward.cores * n} Cores`, 'The city took it apart together');
+    return true;
+  }
   // ---------- cosmetics paid for in $BASECITY ----------
   // The player's own wallet sends the tokens to the Flywheel vault; the skin is theirs once Base confirms it.
   let payNote = '', paying = false;
@@ -2227,7 +2257,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     get account() { return getWallet().account || ''; },
     getCombatProfile, setWeapon, spendSilicon, spendEnergy, grantLoot, recordKills, recordRun, recordDeath,
     grantEnergy(n) { rechargeEnergy(); state.energy = Math.min(state.maxEnergy, state.energy + n); },
-    getPlotStructures, breakStructures, setCityDefended, craftFab, recordOutbreak, syncRiftTier, claimRaid, buySkin,
+    getPlotStructures, breakStructures, setCityDefended, craftFab, recordOutbreak, syncRiftTier, claimRaid, grantRaid, buySkin,
     get riftTier() { return Math.max(1, state.stats.riftTier || 1); },
     get raidClaimed() { return [...state.raidClaimed]; },
     get silicon() { return state.silicon; },

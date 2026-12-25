@@ -31,3 +31,12 @@ export function batches(recipients, amounts, size = 150) {
   for (let i = 0; i < recipients.length; i += size) out.push([recipients.slice(i, i + size), amounts.slice(i, i + size)]);
   return out;
 }
+
+// Who is paid: an NFT counts for its holder only if the same wallet already held it at the snapshot before (about
+// a day earlier), so buying just before the split and selling just after earns nothing. now, before: { id: owner }.
+export function heldOwners(now = {}, before = null) {
+  const owners = {};
+  if (!before) return owners; // the first snapshot only records who holds; payouts start with the next one
+  for (const [id, a] of Object.entries(now)) if (before[id] === a) owners[a] = (owners[a] || 0) + 1;
+  return owners;
+}

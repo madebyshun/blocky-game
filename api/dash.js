@@ -4,13 +4,50 @@
 //   GET  /api/dash                   -> { list: [{ id, title, at }] }   the newest 60
 // Claude only lays out what the source says: every number on the board comes from the source text, and
 // the board names its source. Needs ANTHROPIC_API_KEY. Boards are kept in KV (else this instance's memory).
-import { randomBytes } from 'node:crypto';
+import { randomBytes, createHash } from 'node:crypto';
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
 import { useKv, kv, KEY_BASE } from './_store.js';
 
 const KEY = `${KEY_BASE}:dash`;
 const MODEL = process.env.DASH_MODEL || 'claude-sonnet-5-5';
 const memory = new Map();
 const MAX_TEXT = 30000;
+// Each board costs a call to Claude, so making them is rationed: a few an hour from one network, and a ceiling
+// for the whole site each day. Reading boards is free.
+const PER_HOUR = 6, PER_DAY = 80;
+const hits = new Map();
+async function allowed(req) {
+  const ip = String(req.headers?.['x-real-ip'] || req.headers?.['x-forwarded-for'] || 'local').split(',')[0].trim();
+  const hour = `${KEY}:hits:${Math.floor(Date.now() / 3600e3)}:${createHash('sha256').update(ip).digest('hex').slice(0, 24)}`;
+  const day = `${KEY}:day:${new Date().toISOString().slice(0, 10)}`;
+  const bump = async (k, ttl) => {
+    if (!useKv()) { const n = (hits.get(k) || 0) + 1; if (hits.size > 5000) hits.clear(); hits.set(k, n); return n; }
+    const n = await kv('INCR', k);
+    if (typeof n !== 'number') throw new Error('The dashboard maker is resting. Try again soon.');
+    if (n === 1) await kv('EXPIRE', k, String(ttl));
+    return n;
+  };
+  if ((await bump(hour, 3600)) > PER_HOUR) return 'You have made a few boards this hour. Try again in a little while.';
+  if ((await bump(day, 2 * 86400)) > PER_DAY) return 'The city has made its boards for today. Come back tomorrow.';
+  return '';
+}
+// A link must lead to the public web: never to this server's own network, where a fetch could reach private services.
+const privateIp = (a) => {
+  if (isIP(a) === 6) { const x = a.toLowerCase(); return x === '::1' || x === '::' || /^f[cd]/.test(x) || /^fe[89ab]/.test(x) || (x.startsWith('::ffff:') && privateIp(x.slice(7))); }
+  const [p, q] = a.split('.').map(Number);
+  return p === 0 || p === 10 || p === 127 || (p === 169 && q === 254) || (p === 172 && q >= 16 && q <= 31) || (p === 192 && q === 168) || (p === 100 && q >= 64 && q <= 127) || p >= 224;
+};
+export async function publicUrl(url) {
+  const u = new URL(url);
+  if (!/^https?:$/.test(u.protocol)) throw new Error('Only http(s) links');
+  if (u.username || u.password || (u.port && !['80', '443'].includes(u.port))) throw new Error('That link can\'t be read');
+  const host = u.hostname.replace(/^\[|\]$/g, '');
+  if (/(^|\.)(localhost|local|internal|lan|home|corp)$/i.test(host)) throw new Error('That link can\'t be read');
+  const addrs = isIP(host) ? [{ address: host }] : await lookup(host, { all: true }).catch(() => []);
+  if (!addrs.length || addrs.some((a) => privateIp(a.address))) throw new Error('That link can\'t be read');
+  return u;
+}
 
 const SCHEMA = {
   type: 'object',
@@ -34,8 +71,7 @@ const strip = (html) => html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\
 
 // the text behind a link: a post on X through its public embed data, else the page itself
 export async function readSource(url) {
-  const u = new URL(url);
-  if (!/^https?:$/.test(u.protocol)) throw new Error('Only http(s) links');
+  const u = await publicUrl(url);
   const tweet = /(?:^|\.)(?:x|twitter)\.com$/.test(u.hostname) && u.pathname.match(/status\/(\d+)/)?.[1];
   if (tweet) {
     const r = await fetch(`https://cdn.syndication.twimg.com/tweet-result?id=${tweet}&token=x`, { signal: AbortSignal.timeout(10000) });
@@ -44,9 +80,15 @@ export async function readSource(url) {
     const parts = [j.user?.name && `${j.user.name} (@${j.user.screen_name})`, j.text, j.quoted_tweet?.text && `Quoting: ${j.quoted_tweet.text}`, j.article?.title, j.article?.preview_text];
     return { text: parts.filter(Boolean).join('\n'), source: `@${j.user?.screen_name || 'x'} on X` };
   }
-  const r = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; BaseCityDash/1.0)' }, signal: AbortSignal.timeout(12000) });
+  // follow redirects by hand, so a public page can't send the fetch on to a private address
+  let at = u, r = null;
+  for (let hop = 0; hop < 4; hop++) {
+    r = await fetch(at, { redirect: 'manual', headers: { 'user-agent': 'Mozilla/5.0 (compatible; BaseCityDash/1.0)' }, signal: AbortSignal.timeout(12000) });
+    if (r.status < 300 || r.status >= 400 || !r.headers.get('location')) break;
+    at = await publicUrl(new URL(r.headers.get('location'), at).href);
+  }
   if (!r.ok) throw new Error(`That page answered ${r.status}`);
-  return { text: strip(await r.text()), source: u.hostname.replace(/^www\./, '') };
+  return { text: strip((await r.text()).slice(0, 2_000_000)), source: u.hostname.replace(/^www\./, '') };
 }
 
 async function askClaude(text, sourceHint) {
@@ -96,6 +138,9 @@ export default async function handler(req, res) {
     }
     if (req.method !== 'POST') return res.status(405).json({ error: 'GET or POST' });
     const { url, text } = body(req);
+    if (!url && !(text && String(text).trim().length >= 40)) return res.status(400).json({ error: 'Paste a link, or a post of at least a few sentences' });
+    const wait = await allowed(req);
+    if (wait) return res.status(429).json({ error: wait });
     let src;
     if (url) src = await readSource(String(url).trim());
     else if (text && String(text).trim().length >= 40) src = { text: String(text).trim(), source: null };

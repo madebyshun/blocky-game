@@ -83,6 +83,29 @@ export async function passPlayer(pass) {
   if (!request?.id?.startsWith('x:') || request.status !== 'approved') return null;
   return { id: request.id, name: request.x?.handle ? `@${request.x.handle}` : text(request.x?.name, 20) || 'Builder' };
 }
+// The team's answer for each of these ids, in one read: 'approved', 'pending', 'rejected', or null for an id that is
+// not on the list (a wallet, say). The season board uses it to drop a declined player at once.
+export async function statusesOf(ids) {
+  if (!ids.length) return [];
+  let rows;
+  if (!useKv()) rows = ids.map((id) => local.requests.get(id) || null);
+  else {
+    const raw = await kv('HMGET', KEY, ...ids);
+    if (!Array.isArray(raw)) throw new Error('storage');
+    rows = raw.map((r) => { try { return r ? JSON.parse(r) : null; } catch { return null; } });
+  }
+  return rows.map((r) => (r && !r.ref ? r.status || null : null));
+}
+// The same answer as passPlayer, remembered by this server for a short while: presence asks every second or two.
+const seen = new Map();
+export async function passPlayerCached(pass, ms = 60000) {
+  const k = sha(String(pass || '')), hit = seen.get(k), now = Date.now();
+  if (hit && now - hit.at < ms && now >= hit.at) return hit.v;
+  const v = await passPlayer(pass);
+  if (seen.size > 5000) seen.clear();
+  seen.set(k, { at: now, v });
+  return v;
+}
 // for tests: what the list would hold after an X sign-in
 export async function _testAdd(id, request, pass) { await write(id, request); if (pass) await write(sha(pass), { ref: id }); }
 

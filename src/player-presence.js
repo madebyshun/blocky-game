@@ -39,7 +39,7 @@ function bubble(text, color) {
   return s;
 }
 
-export function createPlayerPresence({ makeAvatar, root, label }) {
+export function createPlayerPresence({ makeAvatar, root, label, getPass = () => '' }) {
   const id = crypto.randomUUID();
   const peers = new Map();
   let next = 0;
@@ -58,7 +58,7 @@ export function createPlayerPresence({ makeAvatar, root, label }) {
     try {
       const response = await fetch('/api/city-presence', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(getPass() ? { 'x-game-pass': getPass() } : {}) },
         body: JSON.stringify({ id, ...player }),
         signal: AbortSignal.timeout(4000),
       });

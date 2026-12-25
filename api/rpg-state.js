@@ -4,10 +4,12 @@
 // - POST /api/rpg-state                  -> Save/merge wallet RPG state (preserves all USDC receipts & unlocks)
 import { getAddress, isAddress } from 'viem';
 import { createHash, randomBytes } from 'node:crypto';
-import { kv, useKv, KEY_BASE, client } from './_store.js';
+import { kv, useKv, KEY_BASE, client, env } from './_store.js';
+import { passPlayer } from './game-access.js';
+import { levelFromXp, rankTitleForLevel } from '../src/levels.js';
 import { checkSigned } from './_sigauth.js';
 import { rpgMessage } from '../src/signed.js';
-import { USDC_PRICES } from '../src/shop-prices.js';
+import { USDC_PRICES, FREE_SKINS, TOKEN_SKINS } from '../src/shop-prices.js';
 import { CONFIG } from '../src/config.js';
 
 const BASE_USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
@@ -18,7 +20,23 @@ const SESS_PREFIX = `${KEY_BASE}:rpg-sess:v1:`;
 const RCPT_PREFIX = `${KEY_BASE}:rpg-rcpt:v1:`; // tx hash -> the wallet that spent it, so one payment buys one thing for one wallet
 const memSess = new Map();
 const memRcpt = new Map();
-export const deps = { getReceipt: (hash) => client.getTransactionReceipt({ hash }) };
+const CITY_TOKEN = String(CONFIG.flywheel?.basecityToken || CONFIG.tokenAddress || '').toLowerCase();
+// $BASECITY in USD, from the deepest pool. Throws when it can't be read: a payment is then checked on a later save.
+async function tokenUsd() {
+  const r = await fetch(`https://api.dexscreener.com/tokens/v1/base/${CITY_TOKEN}`, { signal: AbortSignal.timeout(6000) });
+  if (!r.ok) throw new Error('price');
+  let best = null;
+  for (const p of await r.json()) if (p.chainId === 'base' && p.baseToken?.address?.toLowerCase() === CITY_TOKEN && Number(p.priceUsd) > 0 && (!best || (p.liquidity?.usd || 0) > best.liq)) best = { usd: Number(p.priceUsd), liq: p.liquidity?.usd || 0 };
+  if (!best) throw new Error('price');
+  return best.usd;
+}
+export const deps = { getReceipt: (hash) => client.getTransactionReceipt({ hash }), tokenUsd, gated: () => Boolean(env.VERCEL) || env.GAME_GATE === '1' };
+// a payment is spent by the first wallet and item to claim it, in one step, so two saves can't both spend it
+async function spend(tx, owner) {
+  if (!useKv()) { if (!memRcpt.has(tx)) memRcpt.set(tx, owner); return memRcpt.get(tx) === owner; }
+  if ((await kv('SET', `${RCPT_PREFIX}${tx}`, owner, 'NX')) === 'OK') return true;
+  return (await kv('GET', `${RCPT_PREFIX}${tx}`)) === owner;
+}
 
 const hashToken = (t) => createHash('sha256').update(String(t)).digest('hex');
 
@@ -51,8 +69,39 @@ export async function verifyReceipt(addr, rec, { getReceipt = deps.getReceipt } 
   const ok = r.logs.some((l) => l.address.toLowerCase() === BASE_USDC.toLowerCase() && l.topics?.[0] === TRANSFER && l.topics.length === 3
     && `0x${l.topics[1].slice(26)}`.toLowerCase() === addr && `0x${l.topics[2].slice(26)}`.toLowerCase() === VAULT && BigInt(l.data) >= BigInt(Math.round(price * 1e6)));
   if (!ok) return false;
-  if (!used) { if (useKv()) await kv('SET', `${RCPT_PREFIX}${tx}`, `${addr}:${rec.itemId}`); else memRcpt.set(tx, `${addr}:${rec.itemId}`); }
-  return true;
+  return used ? true : spend(tx, `${addr}:${rec.itemId}`);
+}
+
+// A paid fight colour is real when its transaction is a successful $BASECITY transfer from this wallet to the vault
+// worth at least half the colour's price at today's rate (the price moves between paying and saving), and that
+// transaction hasn't bought anything else.
+export async function verifyTokenReceipt(addr, rec, { getReceipt = deps.getReceipt, tokenUsd: price = deps.tokenUsd } = {}) {
+  const usd = TOKEN_SKINS[rec?.id];
+  const tx = String(rec?.hash || '').toLowerCase();
+  if (!usd || !/^0x[0-9a-f]{64}$/.test(tx)) return false;
+  const used = useKv() ? await kv('GET', `${RCPT_PREFIX}${tx}`) : memRcpt.get(tx);
+  if (used && used !== `${addr}:skin:${rec.id}`) return false;
+  if (used) return true;
+  const r = await getReceipt(tx).catch(() => null);
+  if (!r || r.status !== 'success') return false;
+  const p = await price().catch(() => 0);
+  if (!(p > 0)) return false;
+  const min = BigInt(Math.floor((usd / p) * 0.5)) * 10n ** 18n;
+  const ok = r.logs.some((l) => l.address.toLowerCase() === CITY_TOKEN && l.topics?.[0] === TRANSFER && l.topics.length === 3
+    && `0x${l.topics[1].slice(26)}`.toLowerCase() === addr && `0x${l.topics[2].slice(26)}`.toLowerCase() === VAULT && BigInt(l.data) >= min && BigInt(l.data) > 0n);
+  return ok ? spend(tx, `${addr}:skin:${rec.id}`) : false;
+}
+export async function verifiedTokenReceipts(addr, prev, next, opts) {
+  const out = new Map();
+  const old = Array.isArray(prev) ? prev : [];
+  let checks = 0;
+  for (const r of [...old, ...(Array.isArray(next) ? next : [])].filter((x) => x?.id && x?.hash).slice(0, 40)) {
+    const k = `${String(r.hash).toLowerCase()}:${r.id}`;
+    if (out.has(k)) continue;
+    const known = old.some((q) => q?.verified && `${String(q.hash).toLowerCase()}:${q.id}` === k);
+    if (known || (checks++ < 4 && await verifyTokenReceipt(addr, r, opts))) out.set(k, { id: clean(r.id, 20), hash: clean(r.hash, 80).toLowerCase(), usd: TOKEN_SKINS[r.id], tokens: Math.max(0, Number(r.tokens) || 0), at: Number(r.at || Date.now()), verified: true });
+  }
+  return [...out.values()].slice(0, 40);
 }
 
 // keep only receipts that are verified: ones already marked, plus new ones that check out on chain now
@@ -140,7 +189,7 @@ function mergeReceipts(prev = [], next = []) {
   return [...byKey.values()].slice(0, 100);
 }
 
-export function sanitizeState(raw, prev = null, receiptsIn = null) {
+export function sanitizeState(raw, prev = null, receiptsIn = null, tokenReceiptsIn = null) {
   const s = raw && typeof raw === 'object' ? raw : {};
   const receipts = receiptsIn ?? mergeReceipts(prev?.usdcReceipts, s.usdcReceipts);
   const bpSet = new Set([
@@ -196,13 +245,28 @@ export function sanitizeState(raw, prev = null, receiptsIn = null) {
 
   // Progress can only grow so fast. The game runs in the browser, so a save that claims more than anyone could earn
   // since the last save is cut down to what's possible (rates are well above real play; first saves get a head start).
+  // On top of the rate there is a head start for a big reward landing at once. It is a budget that is spent and
+  // fills back over an hour, so saving again and again can't claim it each time.
   const since = prev?.updatedAt ? Math.max(0, Date.now() - Number(prev.updatedAt)) / 60000 : null;
+  const budget = {};
   const capGain = (key, perMin, burst, firstCap) => {
     const want = Math.max(0, Math.floor(Number(key === 'xp' ? s.xp : s[key]) || 0));
-    if (since == null) return Math.min(want, firstCap);
+    if (since == null) { budget[key] = burst; return Math.min(want, firstCap); }
     const had = Math.max(0, Number(prev[key]) || 0);
-    return want <= had ? want : Math.min(want, had + Math.floor(burst + perMin * since));
+    const left = Math.min(burst, Math.max(0, Number(prev.budget?.[key] ?? burst)) + (burst * since) / 60);
+    const byRate = perMin * since;
+    const got = want <= had ? want : Math.min(want, had + Math.floor(byRate + left));
+    budget[key] = Math.round(Math.max(0, left - Math.max(0, got - had - byRate)) * 100) / 100;
+    return got;
   };
+  // Fight colours: the earned ones are kept as sent, a paid one only with a payment the server has checked.
+  const tokenReceipts = tokenReceiptsIn ?? (Array.isArray(prev?.tokenReceipts) ? prev.tokenReceipts.filter((r) => r?.verified) : []);
+  const paid = new Set(tokenReceipts.map((r) => r.id));
+  const skins = [...new Set(['ice', ...(Array.isArray(prev?.skins) ? prev.skins : []), ...(Array.isArray(s.skins) ? s.skins : [])].map((x) => clean(x, 20)))]
+    .filter((id) => FREE_SKINS.includes(id) || (TOKEN_SKINS[id] && paid.has(id)));
+  const hadTrophies = Math.max(0, Math.floor(Number(prev?.trophies) || 0));
+  const trophies = Math.min(999, Math.max(hadTrophies, Math.min(Math.max(0, Math.floor(Number(s.trophies) || 0)), prev ? hadTrophies + 3 : 10)));
+  const raidClaimed = [...new Set([...(Array.isArray(prev?.raidClaimed) ? prev.raidClaimed : []), ...(Array.isArray(s.raidClaimed) ? s.raidClaimed : [])].map((x) => clean(x, 12)).filter((x) => /^\d{1,6}:\d{1,2}$/.test(x)))].slice(-60);
   const lv = (n, max) => Math.min(max, Math.max(0, Math.floor(Number(n) || 0)));
   const damaged = {};
   for (const [slot, v] of Object.entries(s.plot?.damaged && typeof s.plot.damaged === 'object' ? s.plot.damaged : {})) {
@@ -250,6 +314,8 @@ export function sanitizeState(raw, prev = null, receiptsIn = null) {
       claimed: Array.isArray(s.daily.claimed) ? s.daily.claimed.slice(0, 10).map((x) => clean(x, 30)) : [],
     } : null,
     usdcReceipts: receipts,
+    skins, skin: skins.includes(s.skin) ? s.skin : skins.includes(prev?.skin) ? prev.skin : 'ice',
+    tokenReceipts, trophies, raidClaimed, budget,
     updatedAt: Date.now(),
   };
 }
@@ -292,14 +358,20 @@ export default async function handler(req, res) {
 
       const prev = await loadState(addr);
       const receipts = await verifiedReceipts(addr, prev?.usdcReceipts, b.state?.usdcReceipts);
-      const merged = sanitizeState(b.state, prev, receipts);
+      const tokenReceipts = await verifiedTokenReceipts(addr, prev?.tokenReceipts, b.state?.tokenReceipts);
+      const merged = sanitizeState(b.state, prev, receipts, tokenReceipts);
       await saveState(addr, merged);
 
       // Update Top Citizens leaderboard entry
       const plotScore = Object.values(merged.plot.placements || {}).reduce((acc, p) => acc + (Number(p?.lv || 1) * 10), 0);
-      const level = Number(b.meta?.level || 1);
-      const rankTitle = clean(b.meta?.rankTitle || 'NEWCOMER', 28);
-      const name = clean(b.meta?.name || `${addr.slice(0, 6)}…${addr.slice(-4)}`, 40);
+      // the level and title come from the saved XP, never from the browser; an @handle only from an X sign-in
+      const level = levelFromXp(merged.xp).level;
+      const rankTitle = rankTitleForLevel(level);
+      const p = req.headers?.['x-game-pass'];
+      const x = p ? await passPlayer(String(p)).catch(() => null) : null;
+      const name = x?.name || clean(String(b.meta?.name || '').replace(/[<>"'`@\u0000-\u001f]/g, ''), 24) || `${addr.slice(0, 6)}…${addr.slice(-4)}`;
+      // Top Citizens is for people the team accepted: where there is a guest list, a wallet alone saves but isn't listed
+      if (deps.gated() && !x) return res.status(200).json({ ok: true, state: merged, listed: false });
 
       const leaders = await loadLeaders();
       const idx = leaders.findIndex((x) => x.address === addr);

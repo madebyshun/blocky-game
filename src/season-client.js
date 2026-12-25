@@ -1,5 +1,6 @@
-// Talks to /api/season. Signed-in calls carry the save session (x-rpg-token) that cloud saves already use, or the
-// game pass from the X sign-in (x-game-pass): then runs count for that X account, no wallet needed.
+// Talks to /api/season. Calls carry the game pass from the X sign-in (x-game-pass): runs count for that X account,
+// no wallet needed. A wallet's save session (x-rpg-token) rides along when there is one, so what that wallet earned
+// before moves to the X account.
 export function createSeasonClient({ getToken = async () => null, getAccount = () => '', getName = () => '', getPass = () => '' } = {}) {
   let cache = null, cacheAt = 0;
   const cfg = { getToken, getAccount, getName, getPass };
@@ -9,7 +10,7 @@ export function createSeasonClient({ getToken = async () => null, getAccount = (
     const token = await cfg.getToken(ask);
     const r = await fetch('/api/season', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', ...(token ? { 'x-rpg-token': token } : passHeader()) },
+      headers: { 'content-type': 'application/json', ...(token ? { 'x-rpg-token': token } : {}), ...passHeader() },
       body: JSON.stringify(payload),
     });
     const j = await r.json().catch(() => ({}));
@@ -23,10 +24,11 @@ export function createSeasonClient({ getToken = async () => null, getAccount = (
     finish: (runId, run) => post({ action: 'finish', runId, ...run, name: cfg.getName() }),
     kills: (n) => post({ action: 'kills', n }),
     crew: (tag, name = '') => post({ action: 'crew', tag, name }, true),
+    raidClaim: () => post({ action: 'raidclaim' }),
     async view(force = false) {
       if (!force && cache && Date.now() - cacheAt < 15000) return cache;
       const a = cfg.getAccount();
-      const r = await fetch(`/api/season${a ? `?address=${encodeURIComponent(a.toLowerCase())}` : ''}`, a ? {} : { headers: passHeader() });
+      const r = await fetch(`/api/season${a ? `?address=${encodeURIComponent(a.toLowerCase())}` : ''}`, { headers: passHeader() });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || 'The season board did not answer.');
       cache = j; cacheAt = Date.now();

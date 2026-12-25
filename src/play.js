@@ -821,6 +821,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   if (import.meta.env?.DEV) window.__bc = { combat, world, scene, renderer, city, THREE, get keys() { return keys; }, glow, itemGuide, get held() { return held; }, setYaw: (y, p) => { yaw = y; if (p != null) pitch = p; }, get avatar() { return avatar; }, get pos() { return pos; }, teleport: (x, z) => { pos.set(x, 0, z); navGoal = null; navPath = []; } }; // local testing only
 
   const presence = createPlayerPresence({
+    getPass: gamePass,
     root: city.root,
     label: document.getElementById('play-presence'),
     makeAvatar: (shirt) => buildBlocky(makeDefaultBuilder({ ...customAvatar, name: 'Builder', shirt })),
@@ -888,6 +889,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   const fmtLeft = (ms) => { const d = Math.floor(ms / 86400000), h = Math.floor((ms % 86400000) / 3600000); return d > 0 ? `${d}d ${h}h` : `${h}h`; };
   // the +25% for reaching the city goal, without opening the Season tab
   let goalTimer = null;
+  let raidAsking = false;
   function checkCityGoal() {
     clearTimeout(goalTimer);
     if (!active) return;
@@ -900,7 +902,16 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     if (!v) return;
     world.setCityDefended(goalStage(v.goal.cleared).bonus);
     if (v.me) { setCrew(v.me.crew); world.syncRiftTier(v.me.tier); }
-    const dealt = v.me ? v.me.raidDealt : Number(localStorage.getItem(`basecity:raid:${v.raid.week}`) || 0);
+    if (v.me) {
+      // signed in: the server counts the shares and hands each one out once, on any device
+      const due = Math.min(20, raidShares(v.raid.cleared || 0, v.me.raidDealt));
+      if (due > (v.me.raidClaimed || 0) && !raidAsking) {
+        raidAsking = true;
+        season.raidClaim().then((r) => { if (r?.shares > 0 && world.grantRaid(r.week, r.reward || v.raid.reward, r.shares)) syncUserPill(); }).catch(() => {}).finally(() => { raidAsking = false; });
+      }
+      return;
+    }
+    const dealt = Number(localStorage.getItem(`basecity:raid:${v.raid.week}`) || 0);
     const shares = raidShares(v.raid.cleared || 0, dealt);
     if (shares > 0 && world.claimRaid(v.raid.week, v.raid.reward, shares)) syncUserPill();
   }
@@ -937,7 +948,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         <small class="ss-mut"><b>Rift mutation this week · ${esc(v.mutation.name)}:</b> ${esc(v.mutation.desc)}, from Tier 2 up. Your Rift tier: ${world.riftTier}.</small>
       </section>
       <section class="ss-me">
-        ${v.me ? `<div><b>${esc(v.me.name)}</b>${v.me.crew ? ` <em>[${esc(v.me.crew)}]</em>` : ''}<span>Rank ${v.me.rank || '—'} · ${v.me.points.toLocaleString()} pts · today ${v.me.todayCounted.toLocaleString()} (best 3 of ${v.me.today.length})</span></div>`
+        ${v.me ? `<div><b>${esc(v.me.name)}</b>${v.me.crew ? ` <em>[${esc(v.me.crew)}]</em>` : ''}<span>Rank ${v.me.rank || '—'} · ${v.me.points.toLocaleString()} pts · today ${v.me.todayCounted.toLocaleString()} (best 3 of ${v.me.runsToday ?? v.me.today.length})</span></div>`
           : `<div><b>Not on the board yet</b><span>${signed ? 'Play a Rift or a Night Shift: your best 3 runs each day count.' : 'Sign in with X to put your runs on the board. You can still play and help the city goal.'}</span></div>`}
         ${world.account && !session && !gamePass() ? '<button class="btn primary" type="button" id="ss-sign">Sign in to count my runs</button>' : ''}
         <span class="ss-left">Ends in ${fmtLeft(Math.max(0, left))}</span>

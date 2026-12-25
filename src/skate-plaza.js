@@ -1383,7 +1383,8 @@ export function createSkatePlaza({
     showCallout('BASECITY SKATE PARK · FREE EXPLORE', '#0052ff');
   }
 
-  if (typeof window !== 'undefined') {
+  // test hooks: on a developer's machine only, never on the live site
+  if (typeof window !== 'undefined' && import.meta.env?.DEV) {
     window.__BASECITY_SKATE_TEST__ = {
       teleportToPlaza: () => {
         onToggleSkateMode?.(true);

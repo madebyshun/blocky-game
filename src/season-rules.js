@@ -80,6 +80,10 @@ export function goalStage(cleared = 0) {
   const next = GOAL_STAGES[done.length] || null;
   return { stage: done.length, bonus: done.length ? done[done.length - 1].bonus : 1, next, target: (next || GOAL_STAGES[GOAL_STAGES.length - 1]).at };
 }
+// One player can move the things the whole city shares only so far in a day, however many runs they send.
+export const GOAL_DAILY_CAP = 600; // glitches a day from one player toward the city goal
+export const RAID_DAILY_CAP = 24000; // raid damage a day from one player (about three strong Tier 5 runs)
+export const CREW_SWITCH_S = 12 * 3600; // after joining a crew, the wait before joining another
 export const utcDay = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
 
 // ---------- things the whole city shares, worked out from the clock so every player sees the same ----------
