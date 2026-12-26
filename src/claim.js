@@ -7,6 +7,7 @@ import { renderAgentResult } from './agent-result.js';
 // says the wallet owns; the wallet sends the claim and pays the gas.
 import { encodeFunctionData, getAddress, isAddress, toHex } from 'viem';
 import { CONFIG, holdText } from './config.js';
+if (new URLSearchParams(location.search).has('embed')) document.documentElement.classList.add('embed'); // shown inside the game (src/play.js): no way back out of the frame
 import { CLAIM_ABI } from '../api/_sig.js';
 import { makeBlocky, TRAIT_LABEL } from './sim.js';
 import { lazyPortrait } from './portraits.js';

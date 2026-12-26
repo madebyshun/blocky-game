@@ -1996,3 +1996,27 @@ body.in-rift :is(.play-minimap, .gm-qtracker, .play-dock, .gm-emotes, .play-cta-
 .cb-tip span:last-child { color: #ffc83d; }
 @media (max-width: 599px) { .cb-hot { justify-content: flex-start; } .cb-slot .mc-slot { width: 26px !important; height: 26px !important; } .cb-tip { justify-self: start; } }
 @media (prefers-reduced-motion: reduce) { .cb-slot { transition: none; } }
+
+/* Mint NFT inside the game */
+.gm-mint-modal { width: min(920px, 96vw); height: min(86vh, 900px); display: flex; flex-direction: column; }
+.gm-mint-frame { flex: 1 1 auto; width: 100%; min-height: 0; margin-top: 10px; border: 1px solid #262a33; border-radius: 6px; background: #fff; }
+.gm-mint-modal a.td-x { display: inline-flex; align-items: center; text-decoration: none; }
+/* the interact prompt: a key you can see from across the room */
+.play-prompt { display: inline-flex; align-items: center; gap: 10px; padding: 9px 18px 9px 10px; font-size: 14px; animation: prompt-pulse 1.6s ease-in-out infinite; }
+.play-prompt[hidden] { display: none; }
+.play-prompt kbd { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; background: #ffd23f; color: #0b1220; font: 800 15px Inter, sans-serif; box-shadow: 0 3px 0 #b98a00; }
+@keyframes prompt-pulse { 0%, 100% { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 0 0 rgba(255, 210, 63, 0.55); } 50% { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 0 9px rgba(255, 210, 63, 0); } }
+@media (max-width: 900px), (pointer: coarse) { .play-prompt { padding: 11px 18px; } }
+@media (prefers-reduced-motion: reduce) { .play-prompt { animation: none; } }
+/* phones: the hotbar takes the place of the text chips, in one row above the stick */
+@media (max-width: 599px) {
+  .cb-bar { width: min(262px, calc(100vw - 2 * var(--gap))); }
+  .cb-bar .cb-row { display: none; }
+  .cb-hot { flex-wrap: nowrap; gap: 3px; }
+  .cb-hot-gap { width: 3px; }
+  .play-hud .play-prompt { bottom: calc(var(--low) + 216px); }
+  .gm-inspect { bottom: calc(var(--low) + 216px); }
+  .cb-run, body.in-rift .cb-run { top: calc(max(12px, env(safe-area-inset-top)) + 150px); bottom: auto; }
+  body.in-rift .cb-run { top: calc(max(12px, env(safe-area-inset-top)) + 46px); }
+}
+@media (max-width: 599px) { .cb-tip { position: absolute; left: 0; bottom: calc(100% + 6px); width: max-content; max-width: calc(100vw - 2 * var(--gap)); z-index: 3; } }

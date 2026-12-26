@@ -173,3 +173,9 @@
 
 .to-agents{display:flex;flex-direction:column;gap:4px;text-decoration:none;margin:16px 0;border:1px solid rgba(0,82,255,.5)}
 .to-agents span{font-size:13px;opacity:.8}
+
+/* inside the game's Mint window */
+html.embed .mint-cta a[href="/"] { display: none; }
+html.embed .top h1 { display: none; }
+html.embed .top { padding-top: 12px; }
+html.embed .nav-wrap, html.embed .skip-link { display: none; }

@@ -682,6 +682,33 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   });
   document.getElementById('play-wallet-btn')?.addEventListener('click', openWallet);
 
+  // Mint NFT: the mint page, inside the game instead of in a new tab (it loads the first time it is opened)
+  const mintWrap = document.createElement('div');
+  mintWrap.className = 'gm-modal-wrap';
+  mintWrap.hidden = true;
+  mintWrap.innerHTML = `
+    <div class="td gm-mint-modal" role="dialog" aria-modal="true" aria-label="Mint your BaseCity Blockies NFT">
+      <div class="td-head">
+        ${itemSprite('user-avatar', 38)}
+        <div class="td-title"><b>MINT YOUR BLOCKY</b><span>Your own wallet signs the mint. Nothing leaves the game.</span></div>
+        <div class="td-head-acts"><a class="td-x" href="/mint" target="_blank" rel="noopener">New tab</a><button type="button" class="td-x" id="gm-mint-close">Close</button></div>
+      </div>
+      <iframe class="gm-mint-frame" title="Mint your BaseCity Blockies NFT" loading="lazy"></iframe>
+    </div>`;
+  document.body.appendChild(mintWrap);
+  function openMint() {
+    if (!active || combat?.running || modalOpen()) return;
+    keys.clear();
+    const frame = mintWrap.querySelector('iframe');
+    if (!frame.getAttribute('src')) frame.setAttribute('src', '/mint?embed=1');
+    mintWrap.hidden = false;
+  }
+  mintWrap.addEventListener('click', (e) => { if (e.target === mintWrap || e.target.closest('#gm-mint-close')) mintWrap.hidden = true; });
+  document.getElementById('play-mint')?.addEventListener('click', (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; // a deliberate new tab still works
+    e.preventDefault(); openMint();
+  });
+
   // Tasks (T): the paid task board, and the First Shift missions
   let tasksTab = 'season';
   const taskBoard = createTaskBoard({ onConnect: onConnectWallet, getName: () => customAvatar.name, toast });
@@ -1755,7 +1782,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       if (nearLot && !modalOpen()) {
         if (promptEl.dataset.label !== actionLabel) {
           promptEl.dataset.label = actionLabel;
-          promptEl.innerHTML = `<i class="key-hint">Press E · </i>${esc(actionLabel)}`;
+          promptEl.innerHTML = `<i class="key-hint"><kbd>E</kbd></i><span>${esc(actionLabel)}</span>`;
         }
         promptEl.hidden = false;
       } else {
@@ -2103,6 +2130,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       if (e.defaultPrevented) return;
       if (!welcomeWrap.hidden) { closeWelcome(true); return; }
       if (!walletWrap.hidden) { walletWrap.hidden = true; return; }
+      if (!mintWrap.hidden) { mintWrap.hidden = true; return; }
       if (!lockerWrap.hidden) { closeLocker(); return; }
       if (itemGuide.isOpen) { itemGuide.close(); return; }
       if (!fullMapWrap.hidden) { fullMapWrap.hidden = true; return; }
