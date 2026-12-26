@@ -160,15 +160,17 @@
           <button id="play-guide-btn" type="button" class="btn small-pill" title="Game Mode Welcome Guide & Controls">Guide</button>
         </div>
         <div class="play-top-right">
-          <button id="play-user-pill" type="button" class="play-user-pill" title="Find the Chip Fab (U)"><span>20 Silicon · 8 Chips</span></button>
+          <button id="play-user-pill" type="button" class="play-user-pill" title="Craft (U)"><span>20 Silicon · 8 Chips</span></button>
+          <button id="play-menu-btn" class="btn small-pill play-menu-btn" type="button" aria-expanded="false" aria-controls="play-dock">Menu</button>
           <button id="play-exit" class="btn small-pill" type="button">Exit (Esc)</button>
         </div>
       </div>
       <div class="play-dock" id="play-dock">
-        <button id="play-user-btn" type="button" title="Find the Chip Fab (U)">Craft (U)</button>
+        <button id="play-user-btn" type="button" title="Craft (U)">Craft (U)</button>
         <button id="play-map-btn" type="button" title="Fullscreen Onchain City Atlas (M)">Map (M)</button>
         <button id="play-items-btn" type="button" title="Item Guide: every item and where to get it (I)">Items (I)</button>
         <button id="play-quest" type="button" title="Basecity city contracts (T)">Tasks (T)</button>
+        <button id="play-wallet-btn" type="button" title="Launch a token, swap and send on Base" hidden>Wallet</button>
         <a id="play-mint" class="play-mint" href="/mint" target="_blank" rel="noopener" title="Hold $BASECITY, mint a BaseCity Blockies NFT" hidden>Mint NFT</a>
         <button id="play-news-btn" type="button" title="Base Daily Newsstand (N)">News (N)</button>
         <button id="play-rank-btn" type="button" title="Hall of Fame (L)">Ranks (L)</button>
@@ -182,14 +184,7 @@
       <button id="play-cta" class="play-cta-btn" type="button" title="Open Personal Land Plot Studio (P)">MY PLOT<i class="key-hint"> · BUILD</i></button>
       <div id="play-speed" class="gm-speed" hidden><b>0</b><span>KM/H</span></div>
       <button id="play-prompt" class="play-prompt" type="button" hidden></button>
-      <div class="play-pad" id="play-pad">
-        <button type="button" data-move="f" aria-label="Forward">W</button>
-        <div class="play-pad-mid">
-          <button type="button" data-move="l" aria-label="Left">A</button>
-          <button type="button" data-move="b" aria-label="Backward">S</button>
-          <button type="button" data-move="r" aria-label="Right">D</button>
-        </div>
-      </div>
+      <div class="play-pad" id="play-pad"><div class="play-stick" id="play-stick" role="application" aria-label="Move: drag in any direction"><i></i></div></div>
     </div>
 
     <div class="ticker" aria-label="BaseCity news">

@@ -1881,3 +1881,62 @@ body.in-rift :is(.play-minimap, .gm-qtracker, .play-dock, .gm-emotes, .play-cta-
   .ig-detail { max-height: none; }
   .ig-item { min-height: 44px; }
 }
+
+/* Welcome guide: three steps, three keys; the rest folds away */
+.gmw-keys-main span { font-size: 12.5px; padding: 4px 9px; }
+.gmw-more { margin-top: 10px; font-size: 12px; color: #9aa6b8; }
+.gmw-more summary { cursor: pointer; color: #7db1ff; font-weight: 700; padding: 4px 0; }
+.gmw-more p { margin: 8px 0 0; line-height: 1.45; }
+.gmw-more p b { color: #f5f7fb; }
+
+/* the move stick (touch screens) */
+.play-stick { position: relative; width: 116px; height: 116px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.22); background: rgba(15, 20, 32, 0.5); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.play-stick i { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px 0 0 -25px; border-radius: 50%; background: rgba(255, 255, 255, 0.82); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); pointer-events: none; }
+.play-menu-btn { display: none; }
+.pill-word { font-style: normal; }
+
+/* Phones held upright: the city gets the screen. One line of status on top, the stick and the attack
+   buttons at the bottom; the bottom bar, minimap, My Plot and builder buttons open from Menu. */
+@media (max-width: 599px) {
+  .play-menu-btn { display: inline-flex; }
+  .play-hud .play-top { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .play-hud #play-user-pill { order: 1; margin-right: auto; }
+  .play-hud .pill-word { display: none; }
+  .play-hud .play-vmodes { order: 2; }
+  .play-hud .play-menu-btn { order: 3; border-color: rgba(255, 255, 255, 0.4) !important; }
+  .play-hud #play-char-btn, .play-hud #play-guide-btn, .play-hud #play-presence { order: 4; }
+  .play-hud:not(.menu-open) :is(#play-char-btn, #play-guide-btn, #play-presence, .play-dock, .play-minimap, .play-cta-btn) { display: none; }
+
+  .gm-qtracker.first-shift-active { top: calc(max(12px, env(safe-area-inset-top)) + 42px); padding: 6px 8px; }
+  .first-shift { padding: 0; gap: 0 10px; }
+  .first-shift > span { font-size: 9.5px; }
+  .first-shift strong { font-size: 13px; }
+  .gm-qtracker:not(.show-hint) .first-shift p { display: none; }
+  .first-shift p { margin-top: 3px; }
+  .first-shift button { padding: 7px 12px; }
+  .qt-ob { margin-top: 6px; }
+
+  .play-pad { bottom: calc(var(--low) + 6px); }
+  .cb-pad { bottom: var(--low); }
+  .cb-bar { bottom: calc(var(--low) + 134px); }
+  .cb-run { bottom: calc(var(--low) + 124px); }
+  .play-hud .play-prompt { bottom: calc(var(--low) + 196px); }
+  .play-hud .gm-speed { bottom: calc(var(--low) + 124px); }
+  .gm-inspect { bottom: calc(var(--low) + 196px); max-height: 38vh; }
+  body.in-rift .cb-pad { bottom: var(--low); }
+  body.in-rift .play-pad { bottom: calc(var(--low) + 6px); }
+  body.in-rift .cb-bar { bottom: calc(var(--low) + 134px); }
+
+  /* Menu open: a sheet over the bottom of the screen; the stick and attack buttons step aside */
+  .play-hud.menu-open :is(.play-pad, .gm-qtracker, .play-prompt, .gm-speed, .gm-inspect) { display: none; }
+  body:has(.play-hud.menu-open) :is(.cb-pad, .cb-bar, .cb-run) { display: none; }
+  .play-hud.menu-open .play-dock { left: var(--gap); right: var(--gap); bottom: calc(var(--low) + 62px); height: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 8px; }
+  .play-hud.menu-open .play-dock :is(button, .play-mint) { min-height: 56px; font-size: 12px; }
+  .play-hud.menu-open .play-cta-btn { left: var(--gap); right: var(--gap); bottom: var(--low); width: auto; height: 54px; }
+  .play-hud.menu-open .play-minimap { right: var(--gap); bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 84px); }
+}
+
+/* On Base (Wallet in the game menu): launch, swap, send */
+.gm-wallet-opt { width: 100%; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.gm-wallet-opt:hover { border-color: #0052ff; background: rgba(0, 82, 255, 0.14); }
+.play-dock button[hidden] { display: none; }

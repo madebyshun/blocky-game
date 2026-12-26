@@ -18,6 +18,7 @@ import { gamePass, gameHandle } from './game-access.js';
 import * as THREE from 'three';
 import { buildBlocky } from './citizens.js';
 import { CONFIG } from './config.js';
+import { setAdSlotWelcome } from './city.js';
 import { makeBlocky, PITCH, GPU_FRONTAGE, STREET_LOT_HALF, STREET_LOT_SCALE, isWater, BASELIVE_LOTS, STOCKS_LOTS, TRAIT_LABEL } from './sim.js';
 import { esc, who } from './names.js';
 import { now } from './time.js';
@@ -117,7 +118,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   const charBtn = document.getElementById('play-char-btn');
   const mapBtn = document.getElementById('play-map-btn');
   const questBtn = document.getElementById('play-quest');
-  { const m = document.getElementById('play-mint'); if (m) m.hidden = !CONFIG.showMint; } // the NFT mint page
+  { const m = document.getElementById('play-mint'); if (m) m.hidden = true; } // the NFT mint page: shown once the First Shift is done (syncNewcomer)
   const rankBtn = document.getElementById('play-rank-btn');
   const speedEl = document.getElementById('play-speed');
   const emoteBar = document.getElementById('play-emotes');
@@ -169,7 +170,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   const firstShiftStops = [
     { id: 'quarry', flag: 'mined', title: 'Mine silicon', hint: 'At River Silicon Quarry, <i class="key-hint">press E or </i>tap Mine Silicon.' },
     { id: 'quarry', flag: 'fought', title: 'Clear 3 Glitches', hint: 'Glitches come for the quarry once you dig. <i class="key-hint">Press F or </i>tap Attack.' },
-    { id: 'fab', flag: 'crafted', title: 'Craft AI chips', hint: 'At the Chip Fab, interact and press Craft AI Chips.' },
+    { id: 'fab', flag: 'crafted', title: 'Craft AI chips', hint: '<i class="key-hint">Press U or </i>tap Craft, then Refine on AI Chips.' },
     { id: 'myplot', flag: 'built', title: 'Build your first structure', hint: 'Claim your plot, select a tile and place a structure.' },
   ];
 
@@ -184,7 +185,10 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   function nextGoal() {
     const p = world.getProgressionSummary();
     const first = firstShiftStops.find(({ flag }) => !p.firstShift[flag]);
-    if (first) return { ...first, label: `FIRST SHIFT · ${firstShiftStops.indexOf(first) + 1}/${firstShiftStops.length}` };
+    if (first) {
+      const kills = Math.min(3, world.stats.kills || 0);
+      return { ...first, title: first.flag === 'fought' ? `${first.title} · ${kills}/3` : first.title, label: `FIRST SHIFT · ${firstShiftStops.indexOf(first) + 1}/${firstShiftStops.length}` };
+    }
     const j = journeyStops.find((g) => !g.done(world));
     return j ? { ...j, label: `NEXT GOAL · ${journeyStops.indexOf(j) + 1}/${journeyStops.length}` } : null;
   }
@@ -260,6 +264,8 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     const itemsBtn = document.getElementById('play-items-btn');
     if (itemsBtn) itemsBtn.innerHTML = `${itemIcon('reward-chest', 18)}<span>Items<i class="key-hint"> (I)</i></span>`;
     if (questBtn) questBtn.innerHTML = `${itemIcon('poi-tasks', 18)}<span>Tasks<i class="key-hint"> (T)</i></span>`;
+    const walBtn = document.getElementById('play-wallet-btn');
+    if (walBtn) walBtn.innerHTML = `${itemIcon('coin-usdc', 18)}<span>Wallet</span>`;
     if (newsBtn) newsBtn.innerHTML = `${itemIcon('newspaper', 18)}<span>News<i class="key-hint"> (N)</i></span>`;
     if (shopBtn) shopBtn.innerHTML = `${itemIcon('poi-shop', 18)}<span>Shop<i class="key-hint"> (B)</i></span>`;
     if (rankBtn) rankBtn.innerHTML = `${itemIcon('poi-ranks', 18)}<span>Ranks<i class="key-hint"> (L)</i></span>`;
@@ -278,6 +284,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       if (claimId) { world.claimDailyMission(claimId); return; }
       if (e.target.closest('[data-qt-open]')) { openTasks('shift'); return; }
       if (e.target.closest('[data-qt-toggle]')) { trackerCollapsed = !trackerCollapsed; renderQuestTracker(); }
+      else if (e.target.closest('.first-shift')) trackerEl.classList.toggle('show-hint'); // phones: tap the card for the how-to line
     });
   }
 
@@ -286,6 +293,9 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   function openItemGuide() { if (!active || combat?.running || modalOpen()) return; keys.clear(); itemGuide.open(); }
   document.getElementById('play-items-btn')?.addEventListener('click', openItemGuide);
 
+  // Craft (U): the crafting window, from anywhere in the city (not over a Rift or a Night Shift)
+  function openCraft() { if (!active || combat?.running || modalOpen()) return; keys.clear(); world.openUser('inventory'); }
+
   function routeFirstShift(id) {
     if (id === 'outbreak') { const o = combat.outbreak; if (o && !modalOpen()) navigateTo(o.x, o.z, `Outbreak · ${o.name}`); return; }
     const node = GAME_NODES.find((entry) => entry.id === id);
@@ -293,11 +303,24 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     navigateTo(...node.enter, node.full);
   }
 
+  // Until the First Shift is done the game shows only the game: no mint link, no paid-task tab, no ad boards.
+  function syncNewcomer(p = world.getProgressionSummary()) {
+    const done = firstShiftStops.every(({ flag }) => p.firstShift[flag]);
+    const mint = document.getElementById('play-mint');
+    if (mint) mint.hidden = !CONFIG.showMint || !done;
+    const earn = document.querySelector('#gm-tasks-tabs [data-ttab="board"]');
+    if (earn) earn.hidden = !done;
+    const wal = document.getElementById('play-wallet-btn');
+    if (wal) wal.hidden = !done;
+    setAdSlotWelcome(!done);
+  }
+
   function renderQuestTracker() {
     if (!trackerEl) return;
     const p = world.getProgressionSummary();
     const readyCount = p.dailies.filter((d) => d.ready).length;
     const nextStop = nextGoal();
+    syncNewcomer(p);
     const ob = combat?.outbreak;
     const obLeft = ob && !ob.done ? Math.max(1, Math.ceil((ob.endsAt - Date.now()) / 60000)) : 0;
     if (questBtn) questBtn.classList.toggle('has-claim', readyCount > 0);
@@ -498,7 +521,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   function syncUserPill() {
     if (!userPill) return;
     const s = world.getHudSummary();
-    userPill.innerHTML = `<span class="mc-pill-it">${itemIcon('silicon', 15)}${s.silicon} Silicon</span><span class="mc-pill-it">${itemIcon('chips', 15)}${s.chips} Chips</span>`;
+    userPill.innerHTML = `<span class="mc-pill-it">${itemIcon('silicon', 15)}${s.silicon}<i class="pill-word"> Silicon</i></span><span class="mc-pill-it">${itemIcon('chips', 15)}${s.chips}<i class="pill-word"> Chips</i></span>`;
   }
 
   // GTA Minimap Radar (bottom-left)
@@ -578,56 +601,38 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         ${itemSprite('user-avatar', 40)}
         <div class="td-title">
           <b>WELCOME TO BASECITY · GAME MODE</b>
-          <span>Meet the founder and build your first plot.</span>
+          <span>Mine, craft, build. Three steps to your first plot.</span>
         </div>
         <button type="button" class="td-x" id="gm-wel-close">Close</button>
       </div>
       <div id="gm-wel-status" class="gmw-status"></div>
       <div class="gmw-steps">
-        <div class="gmw-step">
-          ${itemSprite('silicon', 36)}
-          <div>
-            <b>1. Mine &amp; Craft</b>
-            <span>Walk (WASD) or Drive (V) to the River Silicon Quarry and press <b>E</b> to mine Silicon. Then follow GPS to the Chip Fab (<b>U</b>) to make Chips, weapons, armor and Patch Kits.</span>
-          </div>
-        </div>
-        <div class="gmw-step">
-          ${itemSprite('poi-plot', 36)}
-          <div>
-            <b>2. Build &amp; Defend Your Plot</b>
-            <span>Press <b>P</b> to claim your 3x3 plot. Chip Turrets shoot Glitches, Block Walls slow them down. At the Defense Beacon, start a <b>Night Shift</b> and hold 5 waves.</span>
-          </div>
-        </div>
-        <div class="gmw-step">
-          ${itemSprite('arc-staff', 36)}
-          <div>
-            <b>3. Fight in the Rift</b>
-            <span>The purple Rift in the west sends 6 waves of Glitches, ending with The Rugger. Red on the ground means move. Three swings make a spin, <b>G</b> is your weapon's big move, <b>H</b> heals. Beat The Rugger to open the next tier.</span>
-          </div>
-        </div>
-        <div class="gmw-step">
-          ${itemSprite('core', 36)}
-          <div>
-            <b>4. Play With the City</b>
-            <span>Every hour an <b>outbreak</b> hits an outer district: follow the red beam for a chest. Join a crew on the Season tab (<b>T</b>): every run is damage to this week's city raid.</span>
-          </div>
-        </div>
+        <div class="gmw-step">${itemSprite('silicon', 36)}<div><b>1. Mine</b><span>Follow the GPS to the quarry and dig Silicon.</span></div></div>
+        <div class="gmw-step">${itemSprite('chips', 36)}<div><b>2. Craft</b><span>Turn Silicon into Chips, weapons and armor.</span></div></div>
+        <div class="gmw-step">${itemSprite('poi-plot', 36)}<div><b>3. Build</b><span>Claim your free plot and place your first structure.</span></div></div>
       </div>
-      <div class="gmw-keys">
+      <div class="gmw-keys gmw-keys-main">
         <span><b>WASD</b> Move</span>
-        <span><b>Shift</b> Sprint</span>
-        <span><b>V</b> Drive</span>
         <span><b>E</b> Interact</span>
         <span><b>F</b> Attack</span>
-        <span><b>G</b> Skill</span>
-        <span><b>Q</b> Dash</span>
-        <span><b>R</b> Swap weapon</span>
-        <span><b>H</b> Patch Kit</span>
-        <span><b>U</b> Craft</span>
-        <span><b>P</b> Plot</span>
-        <span><b>M</b> Map</span>
-        <span><b>T</b> Tasks</span>
       </div>
+      <details class="gmw-more">
+        <summary>All controls and what comes later</summary>
+        <div class="gmw-keys">
+          <span><b>Shift</b> Sprint</span>
+          <span><b>V</b> Drive</span>
+          <span><b>G</b> Skill</span>
+          <span><b>Q</b> Dash</span>
+          <span><b>R</b> Swap weapon</span>
+          <span><b>H</b> Patch Kit</span>
+          <span><b>U</b> Craft</span>
+          <span><b>P</b> Plot</span>
+          <span><b>M</b> Map</span>
+          <span><b>T</b> Tasks</span>
+        </div>
+        <p>After your first build: hold a <b>Night Shift</b> at the Defense Beacon, then enter the purple <b>Rift</b> in the west. Six waves of Glitches, ending with The Rugger. Red on the ground means move.</p>
+        <p>Every hour an <b>outbreak</b> hits an outer district: follow the red beam for a chest. Crews and the weekly city raid are on the Season tab.</p>
+      </details>
       <div class="gmw-acts" id="gm-wel-acts"></div>
     </div>`;
   document.body.appendChild(welcomeWrap);
@@ -649,6 +654,33 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       <div id="gm-lock-body" class="gm-lock-body"></div>
     </div>`;
   document.body.appendChild(lockerWrap);
+
+  // On Base: launch a token, swap, send. One door to the three windows the city already has
+  // (src/launchpad-ui.js, src/tradedock.js, src/defi-ui.js). The player's own wallet signs everything.
+  const walletWrap = document.createElement('div');
+  walletWrap.className = 'gm-modal-wrap';
+  walletWrap.hidden = true;
+  walletWrap.innerHTML = `
+    <div class="td gm-welcome-modal" role="dialog" aria-modal="true" aria-label="On Base: launch, swap, send">
+      <div class="td-head">
+        ${itemSprite('coin-usdc', 38)}
+        <div class="td-title"><b>ON BASE</b><span>Your own wallet signs everything. BaseCity never holds keys or funds.</span></div>
+        <button type="button" class="td-x" id="gm-wallet-close">Close</button>
+      </div>
+      <div class="gmw-steps">
+        <button type="button" class="gmw-step gm-wallet-opt" data-wallet-go="launch">${itemSprite('poi-launch', 36)}<div><b>Launch a token</b><span>Create a coin on Base with locked liquidity. It gets a tower in the city.</span></div></button>
+        <button type="button" class="gmw-step gm-wallet-opt" data-wallet-go="trade">${itemSprite('news-stocks', 36)}<div><b>Swap</b><span>Trade ETH, USDC, Base tokens and stocks without leaving the city.</span></div></button>
+        <button type="button" class="gmw-step gm-wallet-opt" data-wallet-go="usdc">${itemSprite('coin-usdc', 36)}<div><b>Send</b><span>Send USDC or ETH to any 0x address or Basename.</span></div></button>
+      </div>
+    </div>`;
+  document.body.appendChild(walletWrap);
+  function openWallet() { if (!active || combat?.running || modalOpen()) return; keys.clear(); walletWrap.hidden = false; }
+  walletWrap.addEventListener('click', (e) => {
+    if (e.target === walletWrap || e.target.closest('#gm-wallet-close')) { walletWrap.hidden = true; return; }
+    const go = e.target.closest('[data-wallet-go]')?.dataset.walletGo;
+    if (go) { walletWrap.hidden = true; onOpenAction?.(go); }
+  });
+  document.getElementById('play-wallet-btn')?.addEventListener('click', openWallet);
 
   // Tasks (T): the paid task board, and the First Shift missions
   let tasksTab = 'season';
@@ -1094,10 +1126,10 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
 
   function openWelcome() {
     welcomeWrap.hidden = false;
-    welcomeWrap.querySelector('#gm-wel-status').textContent = 'Use WASD or the on-screen arrows to explore. The First Shift card guides you through your first build.';
+    welcomeWrap.querySelector('#gm-wel-status').textContent = matchMedia('(max-width: 900px), (pointer: coarse)').matches ? 'Drag the stick to move. The First Shift card shows your next step.' : 'The First Shift card in the corner shows your next step.';
     const nextStop = firstShiftStops.find(({ flag }) => !world.getProgressionSummary().firstShift[flag]);
     const actions = welcomeWrap.querySelector('#gm-wel-acts');
-    actions.innerHTML = '<button type="button" class="btn primary">Back to the city</button>';
+    actions.innerHTML = `<button type="button" class="btn primary">${nextStop ? `Start: ${nextStop.title}` : 'Back to the city'}</button>`;
     actions.firstElementChild.onclick = () => {
       closeWelcome();
       if (nextStop) routeFirstShift(nextStop.id);
@@ -2070,6 +2102,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     if (e.code === 'Escape') {
       if (e.defaultPrevented) return;
       if (!welcomeWrap.hidden) { closeWelcome(true); return; }
+      if (!walletWrap.hidden) { walletWrap.hidden = true; return; }
       if (!lockerWrap.hidden) { closeLocker(); return; }
       if (itemGuide.isOpen) { itemGuide.close(); return; }
       if (!fullMapWrap.hidden) { fullMapWrap.hidden = true; return; }
@@ -2085,10 +2118,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     keys.add(e.code);
     if (e.code === 'KeyE') interact();
     if (e.code === 'KeyC') openLocker();
-    if (e.code === 'KeyU') {
-      if (nearLot?.node?.id === 'fab') interact();
-      else routeFirstShift('fab');
-    }
+    if (e.code === 'KeyU') openCraft();
     if (e.code === 'KeyP') world.openPlotStudio();
     if (e.code === 'KeyI') openItemGuide();
     if (e.code === 'KeyT') openTasks();
@@ -2227,10 +2257,6 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   if (charBtn) charBtn.onclick = () => openLocker();
   if (skateParkBtn) skateParkBtn.onclick = () => (skateRoom.open ? exitSkatePark() : enterSkatePark());
   if (guideBtn) guideBtn.onclick = openWelcome;
-  const openCraft = () => {
-    if (nearLot?.node?.id === 'fab') interact();
-    else routeFirstShift('fab');
-  };
   if (userBtn) userBtn.onclick = openCraft;
   if (userPill) userPill.onclick = openCraft;
   if (newsBtn) newsBtn.onclick = () => world.openNews();
@@ -2266,17 +2292,50 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       if (vm && active) setMode(vm);
     });
   }
-  if (padEl) {
-    const setDir = (e, on) => {
-      const btn = e.target.closest('[data-move]');
-      if (!btn) return;
-      e.preventDefault();
-      touch[btn.dataset.move] = on;
+  // the move stick (touch screens): drag from the middle, eight directions
+  const stick = padEl?.querySelector('.play-stick');
+  if (stick) {
+    const knob = stick.querySelector('i');
+    let pid = null;
+    const aim = (e) => {
+      const box = stick.getBoundingClientRect(), R = box.width / 2;
+      let dx = e.clientX - (box.left + R), dy = e.clientY - (box.top + R);
+      const d = Math.hypot(dx, dy);
+      if (d > R) { dx *= R / d; dy *= R / d; }
+      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      const dead = R * 0.3;
+      touch.f = dy < -dead; touch.b = dy > dead; touch.l = dx < -dead; touch.r = dx > dead;
     };
-    padEl.addEventListener('pointerdown', (e) => setDir(e, true));
-    padEl.addEventListener('pointerup', (e) => setDir(e, false));
-    padEl.addEventListener('pointercancel', (e) => setDir(e, false));
-    padEl.addEventListener('pointerleave', (e) => setDir(e, false));
+    const rest = (e) => {
+      if (e.pointerId !== pid) return;
+      pid = null;
+      knob.style.transform = '';
+      touch.f = touch.b = touch.l = touch.r = false;
+    };
+    stick.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      pid = e.pointerId;
+      try { stick.setPointerCapture(pid); } catch { /* a pointer that is already gone */ }
+      aim(e);
+    });
+    stick.addEventListener('pointermove', (e) => { if (e.pointerId === pid) aim(e); });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) stick.addEventListener(type, rest);
+  }
+
+  // Menu (phones): the bottom bar, the minimap and the builder buttons stay folded away until asked for
+  const menuBtn = document.getElementById('play-menu-btn');
+  if (menuBtn && hud) {
+    const setMenu = (on) => {
+      hud.classList.toggle('menu-open', on);
+      menuBtn.setAttribute('aria-expanded', String(on));
+      menuBtn.textContent = on ? 'Close' : 'Menu';
+    };
+    menuBtn.onclick = () => setMenu(!hud.classList.contains('menu-open'));
+    // picking anything from the menu folds it again
+    hud.addEventListener('click', (e) => {
+      if (!hud.classList.contains('menu-open') || e.target.closest('#play-menu-btn, [data-vmode]')) return;
+      if (e.target.closest('button, a')) setMenu(false);
+    });
   }
 
   return {

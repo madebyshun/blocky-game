@@ -431,13 +431,12 @@ export const LOGOS = {
   },
 };
 
-function boardMaterial(slot) {
-  const sp = sponsorFor(slot);
-  const key = `${sp.name}|${sp.color}|${sp.logo || ''}`;
-  if (BOARD_MATS.has(key)) return { mat: BOARD_MATS.get(key), sp };
-  const cv = document.createElement('canvas');
-  cv.width = 512; cv.height = 200;
-  const g = cv.getContext('2d');
+// what a board shows: a sponsor, the "your project here" slot, or (for a player still on the First Shift)
+// the city's own welcome in place of that slot
+const WELCOME_BOARD = { name: 'WELCOME TO BASECITY', tagline: 'Mine · Craft · Build', color: '#0052ff' };
+let adSlotWelcome = false;
+let adSlotBoard = null; // { g, tex } of the one shared "your project here" board
+function paintBoard(g, sp) {
   g.fillStyle = sp.color || '#0052ff'; g.fillRect(0, 0, 512, 200);
   const logo = LOGOS[sp.logo];
   if (logo) logo(g, 22, 22, 156);
@@ -452,9 +451,27 @@ function boardMaterial(slot) {
     do { g.font = `700 ${size}px Inter, system-ui, sans-serif`; size -= 2; } while (g.measureText(sp.tagline).width > maxW && size > 14);
     g.fillStyle = sp.placeholder ? '#ffc83d' : sp.textColor ? sp.textColor : 'rgba(255,255,255,0.9)'; g.fillText(sp.tagline, cx, 150);
   }
+}
+// true: the empty ad boards greet the player instead of selling ad space (src/play.js, until the First Shift is done)
+export function setAdSlotWelcome(on) {
+  if (adSlotWelcome === Boolean(on)) return;
+  adSlotWelcome = Boolean(on);
+  if (!adSlotBoard) return;
+  paintBoard(adSlotBoard.g, adSlotWelcome ? WELCOME_BOARD : AD_SLOT());
+  adSlotBoard.tex.needsUpdate = true;
+}
+function boardMaterial(slot) {
+  const sp = sponsorFor(slot);
+  const key = `${sp.name}|${sp.color}|${sp.logo || ''}`;
+  if (BOARD_MATS.has(key)) return { mat: BOARD_MATS.get(key), sp };
+  const cv = document.createElement('canvas');
+  cv.width = 512; cv.height = 200;
+  const g = cv.getContext('2d');
+  paintBoard(g, sp.placeholder && adSlotWelcome ? WELCOME_BOARD : sp);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
+  if (sp.placeholder) adSlotBoard = { g, tex };
   const mat = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.35 });
   BOARD_MATS.set(key, mat);
   return { mat, sp };
