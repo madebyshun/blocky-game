@@ -444,14 +444,24 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
   function hurtPlayer(dmg, src) {
     if (dead || iframes > 0) return;
     hp -= dmg; lastHurt = clock;
-    trauma = Math.min(1, trauma + 0.35);
+    const heavy = Boolean(src?.T?.boss) || dmg >= 20; // a boss or a big hit: thrown into the air, the screen jumps
+    trauma = Math.min(1, trauma + (heavy ? 0.8 : 0.45));
+    if (heavy) hitstop = Math.max(hitstop, 0.09);
+    hooks.blink?.(heavy ? 0.9 : 0.5);
     fx.hurt?.();
     const { pos } = getPlayer();
     pop(pos.x, 2.4, pos.z, `-${dmg}`, 'hurt');
     vfx.flash(pos.x, 1.2, pos.z, 0xf87171, 1.6, 0.16);
     burst(pos.x, 1.2, pos.z, 0xf87171, 4);
     veil.hidden = false; veil.classList.remove('in'); void veil.offsetWidth; veil.classList.add('in');
-    if (src?.group && !src.T?.boss) { tmp.set(pos.x - src.group.position.x, 0, pos.z - src.group.position.z).normalize(); hooks.push?.(tmp.x * 1.2, tmp.z * 1.2); }
+    if (src?.group) {
+      tmp.set(pos.x - src.group.position.x, 0, pos.z - src.group.position.z);
+      if (tmp.lengthSq() < 0.01) tmp.set(0, 0, 1);
+      tmp.normalize();
+      const far = heavy ? 4.2 : 1.4;
+      hooks.push?.(tmp.x * far, tmp.z * far, heavy ? 6.2 : 0);
+      if (heavy) { vfx.ring(pos.x, pos.z, 0xffffff, 0.3, 2.4, 0.3); burst(pos.x, 0.4, pos.z, 0xfca5a5, 10); }
+    }
     if (hp <= 0) die();
     syncHud();
   }
@@ -534,8 +544,10 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     return hit;
   }
 
+  let armedAt = -99; // clock of the last swing: the weapon goes away a few seconds later
   function attack() {
     if (!active || dead || cd > 0) return;
+    armedAt = clock;
     if (getPlayer().mode === 'car') hooks.toWalk?.();
     let prof = world.getCombatProfile();
     // a weapon that has nothing left to burn hands over to the pickaxe
@@ -733,14 +745,15 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
         const gear = world.getCombatProfile(); // the pack is sized to what you carry, not to how long you've played
         const strong = gear.weapons.pickaxe + gear.weapons.blaster + gear.weapons.arc >= 4;
         ob.queue = [...Array(strong ? 6 : 4).fill('bug'), ...Array(strong ? 3 : 1).fill('wisp'), ...(strong ? ['mite', 'mite'] : []), 'elite'];
+        ob.total = ob.queue.reduce((n, k) => n + (k === 'elite' ? 1 : PACK[k] || 1), 0);
         ob.ease = strong ? 1 : 0.6; // light gear: softer hits
         ob.spawnT = 1.2;
-        say('OUTBREAK', `Glitches broke out at ${ob.name}. Clear them for the chest.`, 3);
+        say('OUTBREAK', `Clear all ${ob.total} Glitches here for the chest. Stay inside the red ring.`, 3.4);
         fx.warn?.();
       }
       return;
     }
-    if (d > 34) { clearZone('outbreak'); ob.phase = 'idle'; return; } // walked off: it starts over
+    if (d > 34) { clearZone('outbreak'); ob.phase = 'idle'; say('OUTBREAK LEFT', 'You walked away. It starts over when you come back.', 2.6); return; } // walked off: it starts over
     ob.spawnT -= dt;
     if (ob.queue.length && ob.spawnT <= 0) {
       const type = ob.queue.shift();
@@ -811,14 +824,15 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
         <b>TIER ${t}</b>
         <span>${locked ? `Beat The Rugger on Tier ${t - 1}` : t === 1 ? 'The Rift as you know it' : `Glitches +${Math.round((t - 1) * 45)}% health · Exploit Mites`}</span>
         <em>×${tierPoints(t)} points${t > 1 ? ` · +${Math.round((tierLoot(t) - 1) * 100)}% loot` : ''}</em>
+        <i class="rg-go">${locked ? 'Locked' : 'Enter ›'}</i>
       </button>`);
     }
     gate.innerHTML = `
       <div class="td rg-card" role="dialog" aria-modal="true" aria-label="The Rift">
-        <div class="rg-top"><small>THE RIFT · SEASON 1</small><b>CHOOSE A TIER</b><span>6 waves, then The Rugger. Dying ends the run.</span></div>
+        <div class="rg-top"><small>THE RIFT · SEASON 1</small><b>CHOOSE A TIER</b><span>Press a tier to go in. 6 waves, then The Rugger. Dying ends the run.</span></div>
         <p class="rg-mut"><b>THIS WEEK · ${mut.name.toUpperCase()}</b>${mut.desc} · Tier 2 and up</p>
         <div class="rg-tiers">${rows.join('')}</div>
-        <div class="rc-acts"><button class="btn" type="button" data-gate-close>Not now</button></div>
+        <div class="rc-acts"><button class="rg-skip" type="button" data-gate-close>Not now, stay in the city</button></div>
       </div>`;
     gate.hidden = false;
   }
@@ -837,6 +851,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     const boss = run.mode === 'rift' && run.wave === MODES.rift.bossWave;
     if (boss) run.queue.unshift('boss');
     run.spawnT = 0; run.between = false;
+    run.waveTotal = run.queue.reduce((n, k) => n + (PACK[k] || 1), 0);
     if (run.mode === 'rift') { rift.pulse(boss ? 1.6 : 1); if (boss) rift.setMood({ boss: true }); }
     say(boss ? 'THE RUGGER' : `WAVE ${run.wave}`, boss ? 'It wants your bags. Red on the ground means move.' : `${list.reduce((s, k) => s + (PACK[k] || 1), 0)} Glitches`, 2);
     fx.wave?.();
@@ -850,7 +865,20 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
 
   function runDirector(dt) {
     const m = MODES[run.mode];
-    const box2 = `<b>${m.label.toUpperCase()}${run.tier > 1 ? ` · T${run.tier}` : ''}</b><span>Wave ${Math.max(1, run.wave)} / ${m.waves}</span><span>${run.kills} cleared</span>${run.mut ? `<span class="cb-mut">${run.mut.name}</span>` : ''}${run.mode === 'rift' ? '<button type="button" data-leave>Leave</button>' : '<button type="button" data-leave>Give up</button>'}`;
+    const wave = Math.max(1, run.wave), bossNow = m.bossWave && wave === m.bossWave;
+    const left = run.queue.reduce((n, k) => n + (PACK[k] || 1), 0) + enemies.filter((e) => e.zone === 'run').length;
+    const total = Math.max(run.waveTotal || 1, left);
+    const pips = Array.from({ length: m.waves }, (_, i) => `<i class="${i + 1 < wave || (i + 1 === wave && run.between) ? 'done' : i + 1 === wave ? 'now' : ''}${m.bossWave === i + 1 ? ' boss' : ''}"></i>`).join('');
+    const lastOne = run.between && run.wave >= m.waves;
+    const line = run.between
+      ? (lastOne ? 'All waves cleared' : `Next wave in ${Math.max(1, Math.ceil(run.waveT))}s`)
+      : `${left} Glitch${left === 1 ? '' : 'es'} left`;
+    const box2 = `<b>${m.label.toUpperCase()}${run.tier > 1 ? ` · T${run.tier}` : ''}</b>
+      <span class="cb-wave">${run.between ? `Wave ${wave} cleared` : bossNow ? 'Boss wave' : `Wave ${wave} of ${m.waves}`}</span>
+      <div class="cb-pips" aria-hidden="true">${pips}</div>
+      <div class="cb-prog"><i style="width:${run.between ? 100 : Math.round((1 - left / total) * 100)}%"></i></div>
+      <span class="cb-left">${line}</span>
+      <span class="cb-kills">${run.kills} cleared this run</span>${run.mut ? `<span class="cb-mut">${run.mut.name}</span>` : ''}${run.mode === 'rift' ? '<button type="button" data-leave>Leave</button>' : '<button type="button" data-leave>Give up</button>'}`;
     if (run.boxHtml !== box2) { run.boxHtml = box2; runBox.innerHTML = box2; } // redrawing every frame would eat the click on the button
     if (run.between) {
       run.waveT -= dt;
@@ -1019,7 +1047,8 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     } else if (kind === 'slam') {
       blast(p.x, p.z, SLAM_R, 26 + (run ? (run.tier - 1) * 6 : 0), 0xff1744, e);
       for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283; vfx.pillar(p.x + Math.cos(a) * SLAM_R * 0.75, p.z + Math.sin(a) * SLAM_R * 0.75, 0xff1744, { h: 3, w: 0.6, dur: 0.35 }); }
-      trauma = Math.min(1, trauma + 0.3);
+      vfx.ring(p.x, p.z, 0xff1744, 0.5, SLAM_R * 1.9, 0.5); // the shock runs out past the hit
+      trauma = Math.min(1, trauma + 0.7); hitstop = Math.max(hitstop, 0.07);
     } else if (kind === 'swipe') {
       vfx.slash(p.x, p.z, e.group.rotation.y, { range: e.T.reach * 1.35, arc: 1.3, color: 0xfb923c, dur: 0.22, y: 1.4 });
       if (dP < e.T.reach * 1.3) hurtPlayer(e.dmg, e);
@@ -1295,9 +1324,11 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     get arenaRadius() { return ARENA_R - 0.8; },
     get presenceAct() { return run?.mode === 'rift' ? 3 : (enemies.some((e) => e.aggro) ? 2 : 0); },
     get quarryKills() { return quarryKills; },
+    // weapon out: in a run, with a Glitch after you, or just after a swing
+    get armed() { return Boolean(run) || clock - armedAt < 6 || enemies.some((e) => e.aggro); },
     // this hour's outbreak, for the tracker and the map
     get fightZones() { const z = []; if (ob?.phase === 'fight') z.push({ x: ob.x, z: ob.z, r: 15 }); if (run?.mode === 'night') z.push({ x: PLOT_C.x, z: PLOT_C.z, r: 17 }); return z; },
-    get outbreak() { return ob ? { name: ob.name, x: ob.x, z: ob.z, endsAt: ob.endsAt, done: ob.phase === 'done', fighting: ob.phase === 'fight', left: ob.phase === 'fight' ? ob.queue.length + enemies.filter((e) => e.zone === 'outbreak').length : 0 } : null; },
+    get outbreak() { return ob ? { name: ob.name, x: ob.x, z: ob.z, endsAt: ob.endsAt, done: ob.phase === 'done', fighting: ob.phase === 'fight', total: ob.total || 0, left: ob.phase === 'fight' ? ob.queue.reduce((n, k) => n + (k === 'elite' ? 1 : PACK[k] || 1), 0) + enemies.filter((e) => e.zone === 'outbreak').length : 0 } : null; },
     ...(import.meta.env?.DEV && { _spawn: spawn, _pop: pop, _fx: burst, _hurt: hurtEnemy, _vfx: vfx, _rift: rift }), // local filming
     get _debug() { return import.meta.env?.DEV ? { enemies, run, shots, hazards, hurtAll: (n) => { for (const e of [...enemies]) if (e.spawnT <= 0) hurtEnemy(e, n); } } : null; },
   };

@@ -129,6 +129,24 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   const ctaBtn = document.getElementById('play-cta');
   const skateParkBtn = document.getElementById('play-skatepark-btn');
   const guideBtn = document.getElementById('play-guide-btn');
+  // Text size (Aa): the panels in three sizes, remembered on this device
+  {
+    const SIZES = [['', 'Normal'], ['l', 'Large'], ['xl', 'Largest']];
+    let size = 0;
+    try { size = Math.max(0, SIZES.findIndex(([k]) => k === (localStorage.getItem('basecity:text') || ''))); } catch { /* none */ }
+    const textBtn = document.getElementById('play-text-btn');
+    const apply = () => {
+      if (SIZES[size][0]) document.documentElement.dataset.ui = SIZES[size][0]; else delete document.documentElement.dataset.ui;
+      if (textBtn) textBtn.textContent = size ? `Aa · ${SIZES[size][1]}` : 'Aa';
+    };
+    apply();
+    textBtn?.addEventListener('click', () => {
+      size = (size + 1) % SIZES.length;
+      try { localStorage.setItem('basecity:text', SIZES[size][0]); } catch { /* none */ }
+      apply();
+      toast?.('TEXT SIZE', SIZES[size][1], 'Press Aa again to change it');
+    });
+  }
   const soundBtn = document.getElementById('play-sound');
   const streetAudio = createStreetAudio();
   let stride = 0;
@@ -155,6 +173,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
 
   let trackerEl = null, obSig = '';
   let trackerCollapsed = true;
+  let trackerHow = ''; // the city contract whose how-to line is open in the tracker
 
   const DEFAULT_AVATAR_KEY = 'basecity:default_avatar:v1';
   const BASE_CUSTOM = DEFAULT_BUILDER_APPEARANCE;
@@ -283,6 +302,8 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       if (e.target.closest('[data-cup-board]')) { openTasks('season'); return; }
       const claimId = e.target.closest('[data-qt-claim]')?.dataset.qtClaim;
       if (claimId) { world.claimDailyMission(claimId); return; }
+      const how = e.target.closest('[data-qt-how]')?.dataset.qtHow;
+      if (how) { trackerHow = trackerHow === how ? '' : how; renderQuestTracker(); return; }
       if (e.target.closest('[data-qt-open]')) { openTasks('shift'); return; }
       if (e.target.closest('[data-qt-toggle]')) { trackerCollapsed = !trackerCollapsed; renderQuestTracker(); }
       else if (e.target.closest('.first-shift')) trackerEl.classList.toggle('show-hint'); // phones: tap the card for the how-to line
@@ -296,6 +317,10 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
 
   // Craft (U): the crafting window, from anywhere in the city (not over a Rift or a Night Shift)
   function openCraft() { if (!active || combat?.running || modalOpen()) return; keys.clear(); world.openUser('inventory'); }
+
+  const CONTRACT_AT = { mine: 'quarry', glitch: 'outbreak', craft: 'fab', night: 'beacon', rift: 'rift', outbreak: 'outbreak' };
+  const contractGo = (id) => (CONTRACT_AT[id] === 'outbreak' && (!combat?.outbreak || combat.outbreak.done) ? (id === 'glitch' ? 'quarry' : '') : CONTRACT_AT[id] || '');
+  const contractPay = (m) => `+${m.rewardSi} Si · +${m.rewardChips} Chips${m.rewardCores ? ` · +${m.rewardCores} Core${m.rewardCores > 1 ? 's' : ''}` : ''}`;
 
   function routeFirstShift(id) {
     if (id === 'outbreak') { const o = combat.outbreak; if (o && !modalOpen()) navigateTo(o.x, o.z, `Outbreak · ${o.name}`); return; }
@@ -318,7 +343,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     else if (now <= c.endsAt) line = `${c.me?.rank ? `You are #${c.me.rank}` : c.me?.points ? `${c.me.points.toLocaleString()} pts` : 'Run the Rift to score'} · ends in ${span(c.endsAt - now)}`;
     else if (now - c.endsAt < 3 * 86400e3) line = c.me?.rank ? `Final: you placed #${c.me.rank}` : 'It is over. See who won';
     else return '';
-    return `<div class="qt-ob qt-cup"><div><b>${esc(c.name.toUpperCase())}</b><small>${line}</small></div><button type="button" class="qt-claim" data-cup-board="1">Board</button></div>`;
+    return `<div class="qt-ob qt-cup"><div><b>${esc(c.name.toUpperCase())}</b><small>${line}</small></div><button type="button" class="qt-claim qt-go" data-cup-board="1">Open ›</button></div>`;
   }
 
   function syncNewcomer(p = world.getProgressionSummary()) {
@@ -351,21 +376,25 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         <p>${nextStop.hint}</p>
         <button type="button" class="btn primary" data-shift-go="${nextStop.id}">Set GPS</button>
       </div>` : ''}
-      ${obLeft && nextStop?.id !== 'outbreak' ? `<div class="qt-ob"><div><b>OUTBREAK</b><small>${ob.fighting ? `${ob.left} Glitch${ob.left === 1 ? '' : 'es'} left · red bars show through walls` : `${esc(ob.name)} · ${obLeft}m left`}</small></div><button type="button" class="qt-claim" data-shift-go="outbreak">GPS</button></div>` : ''}
+      ${obLeft && nextStop?.id !== 'outbreak' ? `<div class="qt-ob${ob.fighting ? ' fight' : ''}"><div><b>OUTBREAK${ob.fighting ? ` · ${Math.max(0, ob.total - ob.left)} / ${ob.total} CLEARED` : ''}</b>${ob.fighting
+        ? `<div class="qt-bar"><i style="width:${ob.total ? Math.round((1 - ob.left / ob.total) * 100) : 0}%"></i></div><small>Clear them all for the chest: +90 Si · +45 Chips · +2 Cores</small>`
+        : `<small>${esc(ob.name)} · ends in ${obLeft}m · clear it for a chest</small>`}</div>${ob.fighting ? '' : '<button type="button" class="qt-claim qt-go" data-shift-go="outbreak">Go ›</button>'}</div>` : ''}
       ${cupChip()}
       <div class="qt-head" data-qt-toggle="1">
         ${itemIcon('quest-medal', 16)}
         <b>LV.${p.level} · ${esc(p.rankTitle)}${world.trophies ? ` ★${world.trophies}` : ''}</b>
         ${readyCount ? `<span class="qt-dot">${readyCount}</span>` : ''}
-        <span class="qt-tog">${trackerCollapsed ? '+' : '-'}</span>
+        <span class="qt-tog">${trackerCollapsed ? 'Show ▾' : 'Hide ▴'}</span>
       </div>
       <div class="qt-xp"><i style="width:${p.pct}%"></i></div>
-      ${trackerCollapsed ? '' : `<div class="qt-list">${p.dailies.map((m) => `
-        <div class="qt-row${m.claimed ? ' done' : ''}">
-          <span>${esc(m.title)}</span>
-          ${m.ready ? `<button type="button" class="qt-claim" data-qt-claim="${esc(m.id)}">Claim</button>` : `<small>${m.claimed ? 'DONE' : `${m.cur}/${m.target}`}</small>`}
-        </div>`).join('')}</div>
-        <button type="button" class="qt-all" data-qt-open="1">City Contracts</button>`}`;
+      ${trackerCollapsed ? '' : `<div class="qt-list"><em class="qt-cap">TODAY'S CONTRACTS · tap one to see how</em>${p.dailies.map((m) => {
+        if (m.claimed) return `<div class="qt-row done"><span>${esc(m.title)}</span><small>DONE</small></div>`;
+        if (m.ready) return `<div class="qt-row ready"><span>${esc(m.title)}</span><button type="button" class="qt-claim" data-qt-claim="${esc(m.id)}">Claim reward</button></div>`;
+        const open = trackerHow === m.id, go = contractGo(m.id);
+        return `<button type="button" class="qt-row qt-how${open ? ' on' : ''}" data-qt-how="${esc(m.id)}"><span>${esc(m.title)}</span><small>${m.cur}/${m.target} ${open ? '▴' : '▾'}</small></button>
+          ${open ? `<div class="qt-howbox"><p>${esc(m.desc)}.</p><small>Reward: ${contractPay(m)}</small>${go ? `<button type="button" class="qt-claim qt-go" data-shift-go="${go}">Take me there ›</button>` : '<small>No outbreak right now: a new one starts every hour.</small>'}</div>` : ''}`;
+      }).join('')}</div>
+        <button type="button" class="qt-all" data-qt-open="1">All city contracts</button>`}`;
   }
 
   let inspectEl = null;
@@ -764,6 +793,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   let yaw = 0;
   let pitch = 0.57;
   let vy = 0;
+  let knockX = 0, knockZ = 0, hurtBlink = 0; // what is left of a hit's throw, and how long the avatar still blinks
   let speedCur = 0;
   let grounded = true;
   let nearLot = null;
@@ -864,13 +894,11 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     getPlayer: () => ({ pos, avatar, mode }),
     hooks: {
       toWalk: () => setMode('walk'),
-      push: (x, z) => { // a hit shoves you, but never off the arena floor (out there no Glitch could reach you)
-        if (combat.inRift) {
-          pos.x += x; pos.z += z;
-          const rr = Math.hypot(pos.x, pos.z), lim = combat.arenaRadius;
-          if (rr > lim) { pos.x *= lim / rr; pos.z *= lim / rr; }
-        } else if (canMoveTo(pos.x, pos.z, pos.x + x, pos.z + z)) { pos.x += x; pos.z += z; }
+      push: (x, z, up = 0) => { // a hit throws you over a few frames, and a heavy one lifts you off the floor
+        knockX += x; knockZ += z;
+        if (up > 0 && mode === 'walk') { vy = Math.max(vy, up); grounded = false; }
       },
+      blink: (sec) => { hurtBlink = Math.max(hurtBlink, sec); },
       respawn: ([x, z]) => { pos.set(x, 0, z); vy = 0; grounded = true; },
       onEnterRift: (arena, spawnAt) => {
         closeInspect();
@@ -961,8 +989,10 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       <section class="first-shift">
         <span>CITY CONTRACTS</span>
         ${dailies.map((mission) => `<div class="qt-row">
-          <div><b>${esc(mission.title)}</b><p>${esc(mission.desc)}</p></div>
-          ${mission.ready ? `<button class="btn primary" type="button" data-contract="${esc(mission.id)}">Claim</button>` : `<small>${mission.claimed ? 'Claimed' : `${mission.cur}/${mission.target}`}</small>`}
+          <div><b>${esc(mission.title)}</b><p>${esc(mission.desc)} · <em class="qt-pay">${contractPay(mission)}</em></p></div>
+          ${mission.ready ? `<button class="btn primary" type="button" data-contract="${esc(mission.id)}">Claim reward</button>`
+            : mission.claimed ? '<small>Claimed</small>'
+            : `<span class="qt-side"><small>${mission.cur}/${mission.target}</small>${contractGo(mission.id) ? `<button class="btn" type="button" data-contract-go="${contractGo(mission.id)}">Go</button>` : ''}</span>`}
         </div>`).join('')}
       </section>`;
   }
@@ -1152,6 +1182,8 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   tasksWrap.addEventListener('click', (event) => {
     const tab = event.target.closest('[data-ttab]')?.dataset.ttab;
     if (tab) { tasksTab = tab; renderTasksModal(); return; }
+    const goTo = event.target.closest('[data-contract-go]')?.dataset.contractGo;
+    if (goTo) { tasksWrap.hidden = true; routeFirstShift(goTo); return; }
     const id = event.target.closest('[data-contract]')?.dataset.contract;
     if (!id) return;
     world.claimDailyMission(id);
@@ -1273,7 +1305,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   let heldNow = null;
   let rig = null;
   function holdWeapon() {
-    const want = mode === 'walk' && avatar ? world.getCombatProfile().weapon : null;
+    const want = mode === 'walk' && avatar && combat?.armed ? world.getCombatProfile().weapon : null; // put away when there is no fight
     const g = want ? held[want] : null;
     if (g === heldNow && (!g || g.parent === rig.hand)) return;
     heldNow?.parent?.remove(heldNow);
@@ -2001,9 +2033,20 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         if (canMoveTo(pos.x, pos.z, pos.x, pos.z + dz)) pos.z += dz;
       }
     }
+    if (knockX || knockZ) { // spend the throw: fast at first, never off the arena floor or through a wall
+      const k = Math.min(1, dt * 9), dx = knockX * k, dz = knockZ * k;
+      knockX -= dx; knockZ -= dz;
+      if (Math.abs(knockX) + Math.abs(knockZ) < 0.02) knockX = knockZ = 0;
+      if (combat.inRift) {
+        pos.x += dx; pos.z += dz;
+        const rr = Math.hypot(pos.x, pos.z), lim = combat.arenaRadius;
+        if (rr > lim) { pos.x *= lim / rr; pos.z *= lim / rr; knockX = knockZ = 0; }
+      } else if (canMoveTo(pos.x, pos.z, pos.x + dx, pos.z + dz)) { pos.x += dx; pos.z += dz; } else knockX = knockZ = 0;
+    }
+    if (hurtBlink > 0 && avatar) { hurtBlink -= dt; avatar.group.visible = hurtBlink <= 0 || Math.floor(t * 16) % 2 === 0; }
     combat.update(dt, t, { locked: paused });
     { // the tracker's outbreak row follows the outbreak itself, from the first frame it is known
-      const o = combat.outbreak, sig = o ? `${o.name}|${o.done}|${o.fighting}|${o.left}` : '';
+      const o = combat.outbreak, sig = o ? `${o.name}|${o.done}|${o.fighting}|${o.left}|${o.total}` : '';
       if (sig !== obSig) { obSig = sig; renderQuestTracker(); }
     }
 

@@ -1350,6 +1350,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
   // ---------- MODAL 3: DEDICATED PERSONAL PLOT STUDIO (WITH CAPS, BUILD COSTS & LV.1-LV.3 UPGRADES) ----------
   let selectedSlot = 4;
   let plotBuildCat = 'buildings';
+  let plotHint = ''; // which balance chip is explained: 'si' | 'chips' | 'score'
   let plotBack = null;
   const plotWrap = document.createElement('div');
   plotWrap.className = 'gm-modal-wrap';
@@ -1406,9 +1407,24 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     }
 
     const ready = pendingRigChips();
+    const PLAIN = {
+      'chip-rig': 'Makes Chips by itself, even while you are away. Come back and press Harvest.',
+      billboard: 'Shows your plot name in the city.',
+      turret: 'Shoots the Glitches that attack your plot in a Night Shift.',
+      wall: 'Glitches stop to break it first, so your turrets get more time.',
+    };
+    const GIVES = { 'chip-rig': '+12 Chips an hour (22 at Lv.2, 36 at Lv.3)', billboard: '+5% Silicon when you mine (10% at Lv.2, 16% at Lv.3)', turret: 'Needed to hold a Night Shift', wall: 'Helps you hold a Night Shift' };
     const ownedItems = SHOP_CATALOG.filter((x) => x.cat === plotBuildCat && (STARTER_BLUEPRINTS.includes(x.id) || state.blueprints.includes(x.id))).map((x) => ({
-      ...x, desc: x.id === 'chip-rig' ? 'Produces chips over time. Collect them here.' : ['turret', 'wall'].includes(x.id) ? x.desc : 'Customize your plot.',
+      ...x, desc: PLAIN[x.id] || 'Decorates your plot.', gives: GIVES[x.id] || x.desc.replace(/\s*\(Max \d+\)/, ''),
     }));
+    const emptySlot = PLOT_SLOTS.findIndex((_, i) => !normPlacement(state.plot.placements[i]));
+    const need = (si, ch) => [state.silicon < si ? `${si - state.silicon} more Si` : '', state.chips < ch ? `${ch - state.chips} more Chips` : ''].filter(Boolean).join(' · ');
+    const HINTS = {
+      si: ['Silicon (Si)', 'Mine it at the River Silicon Quarry, or clear Glitches: each one drops some.', 'quarry', 'Go to the quarry'],
+      chips: ['Chips', 'Make them from Silicon at the Chip Fab, or build a Mini Chip Rig here and harvest it.', 'fab', 'Go to the Chip Fab'],
+      score: ['Plot Score', 'Every structure adds 10 per level. A higher score lifts your citizen rank.', '', ''],
+    };
+    const hint = HINTS[plotHint];
     const citizenLv = levelFromXp(state.xp).level;
     const curPlacement = normPlacement(state.plot.placements[selectedSlot]);
     const currentItem = curPlacement ? SHOP_CATALOG.find((x) => x.id === curPlacement.id) : null;
@@ -1423,17 +1439,23 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     const canFix = broken.length && state.silicon >= fixCost.si && state.chips >= fixCost.chips;
 
     body.innerHTML = `
-      <div class="mc-bal-bar" style="margin-bottom:10px">
-        <span class="mc-bal-chip">${itemSprite('silicon', 20)}<b>${state.silicon}</b> Si</span>
-        <span class="mc-bal-chip">${itemSprite('chips', 20)}<b>${state.chips}</b> Chips</span>
-        <span class="mc-bal-chip">${itemSprite('poi-plot', 20)}<b>Plot Score ${plotBuffs.plotScore}</b></span>
-        ${plotBuffs.labels.slice(0, 3).map((l) => `<span class="gmu-buff-pill">${esc(l)}</span>`).join('')}
+      <div class="gmp-name-row gmp-name-top">
+        <label for="gmp-name-in">Plot name</label>
+        <input id="gmp-name-in" type="text" maxlength="24" value="${esc(state.plot.name || 'My BaseCity HQ')}" placeholder="Name your plot" />
+        <button type="button" class="gm-poi-go" id="gmp-name-save">Save name</button>
       </div>
+      <div class="mc-bal-bar" style="margin-bottom:${hint ? 6 : 10}px">
+        <button type="button" class="mc-bal-chip gmp-ask${plotHint === 'si' ? ' on' : ''}" data-phint="si" title="Where to get Silicon">${itemSprite('silicon', 20)}<b>${state.silicon}</b> Si <i>?</i></button>
+        <button type="button" class="mc-bal-chip gmp-ask${plotHint === 'chips' ? ' on' : ''}" data-phint="chips" title="Where to get Chips">${itemSprite('chips', 20)}<b>${state.chips}</b> Chips <i>?</i></button>
+        <button type="button" class="mc-bal-chip gmp-ask${plotHint === 'score' ? ' on' : ''}" data-phint="score" title="What Plot Score is">${itemSprite('poi-plot', 20)}<b>Plot Score ${plotBuffs.plotScore}</b> <i>?</i></button>
+        ${plotBuffs.labels.slice(0, 3).map((l) => `<span class="gmu-buff-pill" title="A bonus from what stands on your plot">${esc(l)}</span>`).join('')}
+      </div>
+      ${hint ? `<div class="gmp-hint"><span><b>${hint[0]}.</b> ${hint[1]}</span>${hint[2] ? `<button type="button" class="gm-poi-go" data-pgo="${hint[2]}">${hint[3]}</button>` : ''}</div>` : ''}
       ${broken.length ? `<div class="gmp-broken"><b>${broken.length} structure${broken.length > 1 ? 's' : ''} broken in the Night Shift.</b> Broken buildings give nothing until repaired.
         <button type="button" class="gm-poi-open" id="gmp-repair" ${canFix ? '' : 'disabled'}>Repair all (${fixCost.si} Si · ${fixCost.chips} Chips)</button></div>` : ''}
       <div class="gmp-grid-layout">
         <div class="gmp-left">
-          <div class="gmu-box-h"><b>3x3 LAND PARCEL (CLICK A TILE)</b><span>${Object.keys(state.plot.placements).length}/9 built</span></div>
+          <div class="gmu-box-h"><b>YOUR PLOT · 9 TILES</b><span>${Object.keys(state.plot.placements).length}/9 built</span></div>
           <div class="gmp-tiles">${PLOT_SLOTS.map((_, idx) => {
             const pl = normPlacement(state.plot.placements[idx]);
             const item = pl ? SHOP_CATALOG.find((x) => x.id === pl.id) : null;
@@ -1444,12 +1466,11 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
             </button>`;
           }).join('')}</div>
           <div class="gmp-harvest-bar">
-            <span>Rig Output: <b>+${ready} Chips</b> (${plotBuffs.rigChipsHr}/hr)</span>
-            <button type="button" class="gm-poi-open" id="gmp-harvest" ${ready > 0 ? '' : 'disabled'}>Harvest</button>
-          </div>
-          <div class="gmp-name-row">
-            <input id="gmp-name-in" type="text" maxlength="24" value="${esc(state.plot.name || 'My BaseCity HQ')}" placeholder="Plot Billboard Name..." />
-            <button type="button" class="gm-poi-go" id="gmp-name-save">Save Name</button>
+            ${plotBuffs.rigChipsHr > 0
+              ? `<span>Chip Rigs: <b>+${ready} Chips</b> ready${ready > 0 ? '' : ` · next one in about ${Math.max(1, Math.ceil(60 / plotBuffs.rigChipsHr))} min`}</span>`
+              : countOnPlot('chip-rig') ? '<span>Your Chip Rigs are broken. Repair them and they make Chips again.</span>'
+              : '<span>Build a Mini Chip Rig and it makes Chips for you to harvest here.</span>'}
+            ${plotBuffs.rigChipsHr > 0 ? `<button type="button" class="gm-poi-open" id="gmp-harvest" ${ready > 0 ? '' : 'disabled'}>${ready > 0 ? `Harvest +${ready}` : 'Nothing yet'}</button>` : ''}
           </div>
         </div>
         <div class="gmp-right">
@@ -1458,28 +1479,31 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
               ${itemSprite(currentItem.id, 40)}
               <div class="gms-meta">
                 <div class="gms-head"><b>Tile #${selectedSlot + 1}: ${esc(currentItem.name)}</b><span>Lv.${curPlacement.lv} / 3</span></div>
-                <p style="margin:0;font-size:11.5px;color:#2ee87a">${esc(currentItem.effect || currentItem.desc)}</p>
+                <p style="margin:0;font-size:12px;color:#2ee87a">${esc(currentItem.effect || currentItem.desc)}</p>
               </div>
             </div>
             <div class="gm-poi-acts" style="margin-top:8px">
-              ${nextLv ? `<button type="button" class="gm-poi-open" id="gmp-upgrade" ${canUpgrade ? '' : 'disabled'}>Upgrade Lv.${nextLv} (${upgCost.si} Si · ${upgCost.chips} Chips)</button>` : '<button type="button" class="gm-poi-open" disabled>MAX LEVEL (Lv.3)</button>'}
+              ${nextLv ? `<button type="button" class="gm-poi-open" id="gmp-upgrade" ${canUpgrade ? '' : 'disabled'}>${canUpgrade ? `Upgrade to Lv.${nextLv} (${upgCost.si} Si · ${upgCost.chips} Chips)` : `Lv.${nextLv} needs ${need(upgCost.si, upgCost.chips)}`}</button>` : '<button type="button" class="gm-poi-open" disabled>MAX LEVEL (Lv.3)</button>'}
               <button type="button" class="gm-poi-go" id="gmp-clear-tile">Demolish</button>
             </div>
-          </div>` : `<div class="gmu-muted" style="margin-bottom:8px">Tile #${selectedSlot + 1}: <b>Empty land</b> — select a blueprint below to construct.</div>`}
+          </div>` : `<div class="gmu-muted" style="margin-bottom:8px">Tile #${selectedSlot + 1} is <b>empty</b>. Pick something below to build on it.</div>`}
           <div class="gm-map-filters" style="margin-top:0">
             <button type="button" class="b10-sec-pill${plotBuildCat === 'buildings' ? ' on' : ''}" data-pcat="buildings">Buildings</button>
-            <button type="button" class="b10-sec-pill${plotBuildCat === 'decor' ? ' on' : ''}" data-pcat="decor">Voxel Decor</button>
+            <button type="button" class="b10-sec-pill${plotBuildCat === 'decor' ? ' on' : ''}" data-pcat="decor">Decor</button>
           </div>
+          <p class="gmu-muted gmp-cat-note">${plotBuildCat === 'decor' ? 'Decor is for looks, with a small bonus each.' : 'Buildings work for you: they make Chips or defend the plot.'}</p>
           <div class="gm-poi-list" style="margin-top:8px">${ownedItems.length ? ownedItems.map((it) => {
             const placed = countOnPlot(it.id);
             const max = it.maxPlot || 3;
             const atCap = placed >= max;
             const bSi = it.buildSi || 8;
             const bCh = it.buildChips || 2;
-            const canBuild = !atCap && state.silicon >= bSi && state.chips >= bCh;
+            const full = emptySlot < 0 && Boolean(curPlacement);
+            const short = need(bSi, bCh);
+            const canBuild = !atCap && !full && !short;
             return `<div class="gm-poi-card">
-              <div class="gm-poi-top">${itemSprite(it.id, 38)}<div><b>${esc(it.name)} <small style="color:#ffc83d;margin-left:4px">${placed}/${max}</small></b><small>${esc(it.desc)}</small></div></div>
-              <div class="gm-poi-acts"><button type="button" class="gm-poi-open" data-place-item="${it.id}" ${canBuild ? '' : 'disabled'}>${atCap ? `Max ${max} Built` : `Build (${bSi} Si · ${bCh} Chips)`}</button></div>
+              <div class="gm-poi-top">${itemSprite(it.id, 38)}<div><b>${esc(it.name)} <small style="color:#ffc83d;margin-left:4px">${placed} of ${max} built</small></b><small>${esc(it.desc)}</small><small class="gmp-gives">${esc(it.gives)}</small></div></div>
+              <div class="gm-poi-acts"><button type="button" class="gm-poi-open" data-place-item="${it.id}" ${canBuild ? '' : 'disabled'}>${atCap ? `All ${max} built` : full ? 'No empty tile left' : short ? `Need ${short}` : `Build (${bSi} Si · ${bCh} Chips)`}</button></div>
             </div>`;
           }).join('') : '<p class="gmu-muted">No unlocked blueprints in this category yet. Choose another category to build.</p>'}</div>
         </div>
@@ -1490,6 +1514,15 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     });
     body.querySelectorAll('[data-pcat]').forEach((b) => {
       b.onclick = () => { plotBuildCat = b.dataset.pcat; renderPlotStudio(); };
+    });
+    body.querySelectorAll('[data-phint]').forEach((b) => {
+      b.onclick = () => { plotHint = plotHint === b.dataset.phint ? '' : b.dataset.phint; renderPlotStudio(); };
+    });
+    body.querySelector('[data-pgo]')?.addEventListener('click', (e) => {
+      const node = GAME_NODES.find((n) => n.id === e.currentTarget.dataset.pgo);
+      if (!node) return;
+      plotBack = null; plotWrap.hidden = true;
+      onTravelTo?.(node.lot[0] * PITCH, node.lot[1] * PITCH + 4, node.full);
     });
     body.querySelector('#gmp-name-save')?.addEventListener('click', () => {
       const val = String(body.querySelector('#gmp-name-in')?.value || '').trim().slice(0, 24);
@@ -1533,8 +1566,12 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     body.querySelectorAll('[data-place-item]').forEach((b) => {
       b.onclick = () => {
         const it = SHOP_CATALOG.find((x) => x.id === b.dataset.placeItem);
-        if (!it || normPlacement(state.plot.placements[selectedSlot]) ||
-          (!STARTER_BLUEPRINTS.includes(it.id) && !state.blueprints.includes(it.id))) return;
+        if (!it || (!STARTER_BLUEPRINTS.includes(it.id) && !state.blueprints.includes(it.id))) return;
+        if (normPlacement(state.plot.placements[selectedSlot])) {
+          const free = PLOT_SLOTS.findIndex((_, i) => !normPlacement(state.plot.placements[i]));
+          if (free < 0) return;
+          selectedSlot = free;
+        }
         const max = it.maxPlot || 3;
         if (countOnPlot(it.id) >= max) return;
         const bSi = it.buildSi || 8;
@@ -1550,7 +1587,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
         saveState(true);
         rebuildPlot3D();
         completeChapter('ch5_builder');
-        toast?.('STRUCTURE BUILT', `${it.name} (Lv.1)`, `+${xpGain} XP · Visible live on your 3D Plot`);
+        toast?.('BUILT ON TILE #' + (selectedSlot + 1), `${it.name} (Lv.1)`, `+${xpGain} XP · ${GIVES[it.id] || 'Standing on your plot now'}`);
         renderPlotStudio();
       };
     });
