@@ -55,21 +55,21 @@ function buildEntries() {
   for (const it of SHOP_CATALOG) {
     const c = { si: it.costSilicon, chips: it.costChips };
     if (it.cat === 'consumables') {
-      add({ id: it.id, cat: 'use', name: it.name, sprite: it.id, desc: it.desc, price: cost(c),
+      add({ id: it.id, cat: 'use', name: it.name, sprite: it.id, desc: it.desc, price: cost(c), si: it.costSilicon, chips: it.costChips,
         get: [it.id === 'patch-kit' ? 'Made at the Chip Fab, or in the Blueprint Shop.' : 'Made in the Blueprint Shop: open Plot Studio (P), then the shop.'], go: it.id === 'patch-kit' ? 'fab' : 'myplot' });
     } else if (it.cat === 'tools') {
       add({ id: it.id, cat: 'tool', name: it.name, sprite: it.id, desc: it.desc, price: cost(c),
         get: ['Unlocked in the Blueprint Shop: open Plot Studio (P), then the shop.'], go: 'myplot' });
     } else {
       const free = STARTER_BLUEPRINTS.includes(it.id) || (!it.costSilicon && !it.costChips);
-      add({ id: it.id, cat: 'build', name: it.name, sprite: it.id, desc: it.desc,
+      add({ id: it.id, cat: 'build', name: it.name, sprite: it.id, desc: it.desc, si: it.costSilicon, chips: it.costChips,
         price: `${cost({ si: it.buildSi, chips: it.buildChips })} to place`,
         get: [free ? 'The blueprint is yours from the start.' : `Unlock the blueprint in the Blueprint Shop for ${cost(c)}.`, `Place it on your plot in Plot Studio (P). Up to ${it.maxPlot} on a plot; each one upgrades to Lv.3.`], go: 'myplot' });
     }
   }
 
   for (const k of FX_SKINS) {
-    add({ id: `skin-${k.id}`, cat: 'look', name: `${k.name} slash`, color: hex(k.color), desc: 'The colour of your slash, your bolts and your dash. Looks only: it changes no number.',
+    add({ id: `skin-${k.id}`, cat: 'look', name: `${k.name} slash`, color: hex(k.color), desc: 'The colour of your slash, your bolts and your dash. Looks only: it changes no number.', skin: k.id, usd: k.usd, cores: k.cores, si: k.si,
       price: k.usd ? `$${k.usd} of $BASECITY` : cost({ si: k.si, cores: k.cores }),
       get: [k.usd ? 'Picked at the Chip Fab and paid for in $BASECITY from your wallet.' : 'Picked at the Chip Fab.'], go: 'fab' });
   }
@@ -82,6 +82,23 @@ function buildEntries() {
       go: T.boss ? 'rift' : 'quarry', goNote: T.boss ? '' : 'Glitches roam around the quarry; the Rift has them in waves.' });
   }
   return out;
+}
+
+// How hard an entry is to come by, read off what it costs and where it drops. Only a frame colour: it
+// changes no number in the game.
+const RARITY = [
+  { id: 'common', label: 'Common' }, { id: 'uncommon', label: 'Uncommon' }, { id: 'rare', label: 'Rare' },
+  { id: 'epic', label: 'Epic' }, { id: 'legendary', label: 'Legendary' },
+];
+function rarityOf(e) {
+  if (e.id === 'core' || e.id === 'fab-trophy' || e.id === 'glitch-boss') return 4;
+  if (e.cat === 'gear') return 3;
+  if (e.cat === 'glitch') return e.id === 'glitch-golem' ? 2 : e.id === 'glitch-wisp' ? 1 : 0;
+  if (e.cat === 'look') return e.usd ? 4 : e.cores ? 3 : e.si ? 2 : 0;
+  if (e.id === 'chips') return 1;
+  if (e.cat === 'tool') return 2;
+  const worth = (e.si || 0) + (e.chips || 0) * 4; // a blueprint or a consumable: by what it costs
+  return worth >= 600 ? 3 : worth >= 200 ? 2 : worth > 0 ? 1 : 0;
 }
 
 const icon = (e, size) => (e.color
@@ -99,7 +116,7 @@ export function createItemGuide({ world, onGo }) {
     <div class="td ig" role="dialog" aria-modal="true" aria-label="Item Guide">
       <div class="td-head">
         ${itemSprite('compass-gold', 38)}
-        <div class="td-title"><b>ITEM GUIDE</b><span>Everything in BaseCity: what it does and where to get it</span></div>
+        <div class="td-title"><b>ITEM GUIDE</b><span>Everything in BaseCity: what it does and where to get it</span><em class="ig-count"></em></div>
         <div class="td-head-acts"><button type="button" class="td-x" data-ig-close>Close</button></div>
       </div>
       <input class="ig-search" type="search" placeholder="Search items, Glitches, costs..." aria-label="Search the item guide" autocomplete="off" spellcheck="false">
@@ -110,9 +127,10 @@ export function createItemGuide({ world, onGo }) {
       </div>
     </div>`;
   document.body.appendChild(wrap);
-  const listEl = wrap.querySelector('.ig-list'), detailEl = wrap.querySelector('.ig-detail'), searchEl = wrap.querySelector('.ig-search');
+  const listEl = wrap.querySelector('.ig-list'), detailEl = wrap.querySelector('.ig-detail'), searchEl = wrap.querySelector('.ig-search'), countEl = wrap.querySelector('.ig-count');
 
   for (const e of entries) {
+    e.rar = RARITY[rarityOf(e)];
     e.nameText = e.name.toLowerCase();
     e.text = [e.name, e.desc, CAT_LABEL[e.cat], e.price, ...(e.get || []), ...(e.stats || []), ...(e.levels || []).map((l) => `lv.${l.lv} ${l.stat} ${l.cost}`)].join(' ').toLowerCase();
   }
@@ -137,13 +155,30 @@ export function createItemGuide({ world, onGo }) {
     return '';
   }
 
+  // Is it in the player's collection? null for what cannot be held (Glitches).
+  function collected(e, col = world.getCollection?.(), p = world.getCombatProfile?.()) {
+    if (!col || !p || e.cat === 'glitch') return null;
+    if (e.cat === 'resource') return e.id === 'core' ? p.cores > 0 : true;
+    if (e.gear === 'armor') return p.maxHp > 100;
+    if (e.gear) return (p.weapons?.[e.gear] || 0) > 0;
+    if (e.id === 'fab-trophy') return col.trophies > 0;
+    if (e.skin) return col.skins.includes(e.skin);
+    if (e.cat === 'use') return col.have.includes(e.id);
+    return col.owned.includes(e.id);
+  }
+
   function renderDetail() {
     const e = entries.find((x) => x.id === picked);
     if (!e) { detailEl.innerHTML = ''; return; }
     const n = e.go ? node(e.go) : null;
-    const mine = yours(e);
+    const mine = yours(e), got = collected(e);
     detailEl.innerHTML = `
-      <div class="ig-d-head">${icon(e, 56)}<div><b>${esc(e.name)}</b><span>${CAT_LABEL[e.cat]}${mine ? ` · <em>${esc(mine)}</em>` : ''}</span></div></div>
+      <div class="ig-show rar-${e.rar.id}${got === false ? ' missing' : ''}">
+        <div class="ig-show-art">${icon(e, 96)}</div>
+        <span class="ig-rar">${e.rar.label}</span>
+        ${got === null ? '' : `<span class="ig-got">${got ? 'Collected' : 'Not yet yours'}</span>`}
+      </div>
+      <div class="ig-d-head"><div><b>${esc(e.name)}</b><span>${CAT_LABEL[e.cat]}${mine ? ` · <em>${esc(mine)}</em>` : ''}</span></div></div>
       <p class="ig-d-desc">${esc(e.desc)}</p>
       ${e.stats ? `<div class="ig-tags">${e.stats.map((s) => `<span>${esc(s)}</span>`).join('')}</div>` : ''}
       ${e.price ? `<div class="ig-row"><small>COST</small><b>${esc(e.price)}</b></div>` : ''}
@@ -157,8 +192,14 @@ export function createItemGuide({ world, onGo }) {
     const rows = shown();
     if (rows.length && !rows.some((e) => e.id === picked)) picked = rows[0].id;
     wrap.querySelectorAll('[data-ig-cat]').forEach((b) => { const on = b.dataset.igCat === cat; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    const col = world.getCollection?.(), p = world.getCombatProfile?.();
+    const state = entries.map((e) => collected(e, col, p)).filter((v) => v !== null);
+    countEl.textContent = state.length ? `Collected ${state.filter(Boolean).length} of ${state.length}` : '';
     listEl.innerHTML = rows.length
-      ? rows.map((e) => `<button type="button" class="ig-item${e.id === picked ? ' on' : ''}" role="option" aria-selected="${e.id === picked}" data-ig-item="${e.id}">${icon(e, 34)}<span><b>${esc(e.name)}</b><small>${CAT_LABEL[e.cat]}</small></span></button>`).join('')
+      ? rows.map((e) => {
+        const got = collected(e, col, p);
+        return `<button type="button" class="ig-item rar-${e.rar.id}${got === false ? ' missing' : ''}${e.id === picked ? ' on' : ''}" role="option" aria-selected="${e.id === picked}" aria-label="${esc(e.name)}, ${e.rar.label}${got === false ? ', not yet yours' : ''}" data-ig-item="${e.id}">${icon(e, 44)}<b>${esc(e.name)}</b></button>`;
+      }).join('')
       : `<p class="ig-empty">Nothing matches "${esc(query)}". Try a shorter word.</p>`;
     if (rows.length) renderDetail(); else detailEl.innerHTML = '';
   }

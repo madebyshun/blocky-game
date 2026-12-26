@@ -2285,6 +2285,15 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     updatePads,
     closeAll,
     getHudSummary,
+    // what the player holds, for the Item Guide's album (read only)
+    getCollection() {
+      return {
+        owned: SHOP_CATALOG.filter((it) => STARTER_BLUEPRINTS.includes(it.id) || ownsShopItem(it)).map((it) => it.id),
+        have: Object.entries(state.consumables || {}).filter(([, n]) => Number(n) > 0).map(([id]) => id),
+        skins: [...(state.skins || [])],
+        trophies: state.trophies || 0,
+      };
+    },
     getPhoneWallet() { return phoneWallet?.account === getWallet().account ? phoneWallet : { stocks: [] }; },
     getPhoneMissions() {
       ensureDaily();
