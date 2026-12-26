@@ -179,3 +179,25 @@ html.embed .mint-cta a[href="/"] { display: none; }
 html.embed .top h1 { display: none; }
 html.embed .top { padding-top: 12px; }
 html.embed .nav-wrap, html.embed .skip-link { display: none; }
+
+/* "What is a Blocky?": the builders' job, how many are minted, the odds */
+.meet { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; padding: 18px; margin: 0 0 12px; align-items: center; }
+.meet h2 { margin: 0 0 8px; }
+.meet p { margin: 0 0 8px; color: var(--soft); font-size: 14px; line-height: 1.65; max-width: 60ch; }
+.meet-stats { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 12px 0 10px; }
+.meet-stats div { display: grid; gap: 1px; }
+.meet-stats .k { font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.meet-stats b { font-size: 20px; }
+.meet-odds { display: flex; flex-wrap: wrap; gap: 6px; }
+.meet-crew { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.meet-crew:empty { display: none; }
+.meet-crew figure { margin: 0; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.meet-crew img { display: block; width: 100%; height: auto; aspect-ratio: 1; }
+.meet-crew figcaption { display: grid; gap: 3px; justify-items: start; padding: 7px 9px 9px; font-size: 12px; }
+.meet-crew figcaption small { color: var(--muted); font-weight: 600; }
+@media (max-width: 760px) {
+  .meet { grid-template-columns: 1fr; }
+  .meet-crew { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .meet-crew figcaption small { display: none; }
+}
+@media (max-width: 460px) { .meet-crew { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

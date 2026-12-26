@@ -42,14 +42,12 @@ function metadata(b, sim, site, openedAt, grants, agent = null) {
   const now = Date.now();
   const here = !Number.isFinite(b.leftAt);
   const citizenAt = Math.max(b.arrivedAt + LEDGER.citizenDays * 86400e3, openedAt); // Infinity until trading opens
-  const blocks = Math.floor(sim.blocksBy(b, now));
   const attributes = [
     { trait_type: 'Rarity', value: b.rarity.label },
     { trait_type: 'Trait', value: b.trait ? TRAIT_LABEL[b.trait] : 'None' },
     { trait_type: 'Role', value: b.role.label },
     { trait_type: 'Status', value: !here ? 'Left the city' : now >= citizenAt ? 'Citizen' : 'Newcomer' },
     { trait_type: 'Origin', value: teamOrigin({ reserve: RESERVE, grants }, b.id, b.from) || 'Bought' },
-    { trait_type: 'Blocks placed', value: blocks, display_type: 'number' },
     { trait_type: 'Arrived', value: Math.floor(b.arrivedAt / 1000), display_type: 'date' },
     ...(here && Number.isFinite(citizenAt) ? [{ trait_type: 'Citizen since', value: Math.floor(citizenAt / 1000), display_type: 'date' }] : []),
     // Blocky Agent (src/blockyagent.js): a citizen that takes paid jobs on Base and earns USDC
@@ -62,9 +60,9 @@ function metadata(b, sim, site, openedAt, grants, agent = null) {
   ];
   return {
     name: b.name,
-    description: `${b.name} is one of the ${NFT.name}: the builders of ${CONFIG.cityName}, a voxel city on Base that grows 24/7 with every ${CONFIG.ticker} buy. Every $${LEDGER.per} of ${CONFIG.ticker} a wallet buys brings one Blocky, up to ${LEDGER.supply.toLocaleString('en-US')} at once. Brought by ${short(b.from)}, ${here ? `it has placed ${blocks.toLocaleString('en-US')} blocks so far` : `it placed ${blocks.toLocaleString('en-US')} blocks before leaving`}.`,
+    description: `${b.name} is a Blocky: one of the builders of ${CONFIG.cityName}, a voxel city on Base. Only ${LEDGER.supply.toLocaleString('en-US')} can ever be minted.`,
     image: `${site}/api/nft/${b.id}.svg?v=${b.seed ?? 0}`,
-    external_url: `${site}/collection.html#${b.id}`,
+    external_url: `${site}/mint`, // the collection page is closed; the mint page says what a Blocky is
     background_color: '0b1020',
     attributes,
   };
@@ -74,7 +72,7 @@ function collection(site) {
   return {
     name: NFT.name,
     symbol: NFT.symbol,
-    description: `${NFT.name} (${NFT.symbol}): the builders of ${CONFIG.cityName}, a voxel city on Base built 24/7. Every $${LEDGER.per} of ${CONFIG.ticker} a wallet buys brings one Blocky to the city, at most ${LEDGER.supply.toLocaleString('en-US')} at once. A newcomer leaves if its wallet sells; a Blocky held ${holdText(LEDGER.citizenDays)} is a citizen for good, and its wallet claims it as an NFT, free to trade at once. Only ${LEDGER.supply.toLocaleString('en-US')} can ever be claimed: first come, first claimed. You don't mint a Blocky, you earn one.`,
+    description: `${NFT.name} (${NFT.symbol}): the builders of ${CONFIG.cityName}, a voxel city on Base. Every $${LEDGER.per} of ${CONFIG.ticker} a wallet buys brings one Blocky to the city, at most ${LEDGER.supply.toLocaleString('en-US')} at once. A newcomer leaves if its wallet sells; a Blocky held ${holdText(LEDGER.citizenDays)} is a citizen for good, and its wallet claims it as an NFT, free to trade at once. Only ${LEDGER.supply.toLocaleString('en-US')} can ever be claimed: first come, first claimed. You don't mint a Blocky, you earn one.`,
     image: `${site}/api/nft/collection.svg`,
     featured_image: `${site}/api/nft/collection.svg`,
     banner_image: `${site}/og.png`,

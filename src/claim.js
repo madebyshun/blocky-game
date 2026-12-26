@@ -54,6 +54,29 @@ function deal() {
   ].join('');
 }
 
+// "What is a Blocky?": its job (building BaseCity), how many are minted and the odds, with real
+// Blockies from the ledger (one of each rarity when it has them)
+function meet(colony) {
+  $('meet-odds').innerHTML = CONFIG.rarity.map((r) => `<span class="rarity ${r.id}">${r.label} ${+(r.chance * 100).toFixed(1)}%</span>`).join('');
+  $('meet-stats').innerHTML = [
+    info.claimed != null ? ['Minted so far', fmt(info.claimed)] : null,
+    ['Most that can exist', fmt(info.max || CONFIG.supply)],
+  ].filter(Boolean).map(([k, v]) => `<div><span class="k">${k}</span><b>${v}</b></div>`).join('');
+  const box = $('meet-crew');
+  const rows = colony?.blockies || [];
+  if (!rows.length || box.childElementCount) return;
+  const held = [];
+  rows.forEach((r, i) => { if (r && r[2] == null) held.push(makeBlocky(i + 1, r[1], r[0], r[3])); });
+  for (const id of ['legendary', 'rare', 'uncommon', 'common']) {
+    const b = held.find((x) => x.rarity.id === id);
+    if (!b) continue;
+    const el = document.createElement('figure');
+    el.innerHTML = `<img alt="${esc(b.name)}" width="256" height="256" /><figcaption><b>${esc(b.name)}</b><span class="rarity ${b.rarity.id}">${b.rarity.label}</span><small>${esc(b.role?.label || 'Builder')}${b.trait ? ` · ${esc(TRAIT_LABEL[b.trait])}` : ''}</small></figcaption>`;
+    box.append(el);
+    lazyPortrait(el.querySelector('img'), b);
+  }
+}
+
 function status() {
   deal();
   const s = $('status');
@@ -223,7 +246,7 @@ function tile(entry, gone) {
   const b = makeBlocky(entry.n, entry.at, viewing, entry.seed);
   const el = document.createElement('div');
   el.className = `tile${gone ? ' gone' : ''}`;
-  el.innerHTML = `<a class="tile-link" href="/collection.html#${b.id}"><div class="pic"><img alt="${esc(b.name)}" width="256" height="256" /></div>
+  el.innerHTML = `<a class="tile-link"${entry.claimed && info.contract ? ` href="${opensea(info.contract, b.id)}" target="_blank" rel="noopener"` : ''}><div class="pic"><img alt="${esc(b.name)}" width="256" height="256" /></div>
     <div class="info"><div class="name">${esc(b.name)}</div>
     <div class="sub"><span class="rarity ${b.rarity.id}">${b.rarity.label}</span><span>${b.trait ? esc(TRAIT_LABEL[b.trait]) : ''}</span></div></div>
     <span class="flag ${gone ? 'gone' : entry.claimed ? 'ok' : citizenNow(entry) ? 'claim' : ''}">${gone ? 'Not earned' : entry.claimed ? 'Minted ' : citizenNow(entry) ? 'Ready to mint' : entry.citizenAt == null ? 'Holding' : `Citizen in ${until(entry.citizenAt)}`}</span></a>${gone ? '' : priceLine(entry)}`;
@@ -459,9 +482,11 @@ document.addEventListener('click', async (e) => {
   onWallets(renderWallets);
   window.dispatchEvent(new Event('eip6963:requestProvider'));
   renderWallets();
-  fetchColony().catch(() => null); // also brings the ledger up to date with the latest buys
+  meet(null);
+  const colony = fetchColony().catch(() => null); // also brings the ledger up to date with the latest buys
   info = await nftInfo();
   status();
+  colony.then(meet);
   const q = new URLSearchParams(location.search).get('address');
   if (q && isAddress(q, { strict: false })) show(getAddress(q));
   else if (q && BASENAME.test(q)) show(q.toLowerCase()); // ?address=name.base.eth
