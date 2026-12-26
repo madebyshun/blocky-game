@@ -3,6 +3,7 @@ import { rigAvatar } from './avatar-rig.js';
 import { DEFAULT_BUILDER_APPEARANCE } from './default-builder.js';
 import { createStreetAudio } from './street-audio.js';
 import { createCombat } from './combat.js';
+import { feelSettings, setFeel, shakeNoise } from './juice.js';
 import { createGlow } from './play-glow.js';
 import { createItemGuide } from './item-guide.js';
 import { createSeasonClient } from './season-client.js';
@@ -137,15 +138,36 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     const textBtn = document.getElementById('play-text-btn');
     const apply = () => {
       if (SIZES[size][0]) document.documentElement.dataset.ui = SIZES[size][0]; else delete document.documentElement.dataset.ui;
-      if (textBtn) textBtn.textContent = size ? `Aa · ${SIZES[size][1]}` : 'Aa';
     };
     apply();
-    textBtn?.addEventListener('click', () => {
-      size = (size + 1) % SIZES.length;
-      try { localStorage.setItem('basecity:text', SIZES[size][0]); } catch { /* none */ }
-      apply();
-      toast?.('TEXT SIZE', SIZES[size][1], 'Press Aa again to change it');
+    // Settings: a small panel under the button. Text size, and how hard a hit shakes, flashes and buzzes
+    const panel = document.createElement('div');
+    panel.className = 'play-settings'; panel.hidden = true;
+    const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    const seg = (name, cur, opts) => `<div class="ps-seg" role="group">${opts.map(([v, l]) => `<button type="button" data-ps="${name}" data-v="${v}" class="${String(cur) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+    const draw = () => {
+      panel.innerHTML = `
+        <b>SETTINGS</b>
+        <label>Text size</label>${seg('text', size, SIZES.map(([, l], i) => [i, l]))}
+        <label>Screen shake</label>${seg('shake', feelSettings.shake, [[0, 'Off'], [0.5, 'Low'], [1, 'Full']])}
+        <label>Hit flashes</label>${seg('flash', feelSettings.flash, [[false, 'Off'], [true, 'On']])}
+        ${touch ? `<label>Vibration</label>${seg('buzz', feelSettings.buzz, [[false, 'Off'], [true, 'On']])}` : ''}
+        <small>Saved on this device. Keys and how to play are under Help.</small>`;
+    };
+    (textBtn?.closest('.play-hud') || document.body).append(panel); // above the tracker, not under it
+    textBtn?.addEventListener('click', (e) => { e.stopPropagation(); panel.hidden = !panel.hidden; if (!panel.hidden) draw(); });
+    panel.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const b = e.target.closest('[data-ps]');
+      if (!b) return;
+      const v = b.dataset.v;
+      if (b.dataset.ps === 'text') { size = Number(v); try { localStorage.setItem('basecity:text', SIZES[size][0]); } catch { /* none */ } apply(); }
+      else if (b.dataset.ps === 'shake') setFeel('shake', Number(v));
+      else setFeel(b.dataset.ps, v === 'true');
+      draw();
     });
+    addEventListener('click', () => { panel.hidden = true; });
+    addEventListener('keydown', (e) => { if (e.code === 'Escape') panel.hidden = true; });
   }
   const soundBtn = document.getElementById('play-sound');
   const streetAudio = createStreetAudio();
@@ -898,7 +920,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         knockX += x; knockZ += z;
         if (up > 0 && mode === 'walk') { vy = Math.max(vy, up); grounded = false; }
       },
-      blink: (sec) => { hurtBlink = Math.max(hurtBlink, sec); },
+      blink: (sec) => { if (feelSettings.flash) hurtBlink = Math.max(hurtBlink, sec); },
       respawn: ([x, z]) => { pos.set(x, 0, z); vy = 0; grounded = true; },
       onEnterRift: (arena, spawnAt) => {
         closeInspect();
@@ -2130,9 +2152,10 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     const desiredHeight = (mode === 'skate' ? Math.max(groundY, pos.y) : groundY) + (mode === 'car' ? 1.77 : 1.5);
     cameraHeight += (desiredHeight - cameraHeight) * (1 - Math.exp(-dt * 4.5));
     const sh = (skateFx?.shakeAmt || 0) + combat.shake * 0.75;
-    const sx = sh > 0.005 ? (Math.random() - 0.5) * sh : 0;
-    const sy = sh > 0.005 ? (Math.random() - 0.5) * sh : 0;
-    camTarget.set(pos.x + sx, cameraHeight + sy, pos.z);
+    const sx = sh > 0.005 ? shakeNoise(t, 1.3) * 0.5 * sh : 0;
+    const sy = sh > 0.005 ? shakeNoise(t, 7.9) * 0.5 * sh : 0;
+    const kick = combat.kick;
+    camTarget.set(pos.x + sx + kick.x, cameraHeight + sy, pos.z + kick.z);
     camWant.set(
       camTarget.x + Math.sin(yaw) * Math.cos(camPitch) * dist,
       camTarget.y + Math.sin(camPitch) * dist + 0.6,

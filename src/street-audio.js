@@ -116,6 +116,7 @@ export function createStreetAudio() {
     if (on) grindOsc.frequency.setTargetAtTime(175 + Math.random() * 45, t, 0.04);
   }
 
+  const vary = () => 0.93 + Math.random() * 0.14; // a sound never plays twice at the same pitch
   function noiseHit(freq, dur, vol) {
     if (!enabled || context?.state !== 'running') return;
     const t = context.currentTime;
@@ -135,12 +136,17 @@ export function createStreetAudio() {
 
   // combat (src/combat.js)
   const fx = {
-    swing() { noiseHit(1800, 0.09, 0.18); toneBurst(320, 140, 0.08, 'triangle', 0.06); },
+    swing() { const p = vary(); noiseHit(1800 * p, 0.09, 0.18); toneBurst(320 * p, 140, 0.08, 'triangle', 0.06); },
     shot() { toneBurst(1400, 380, 0.09, 'square', 0.05); },
     zap() { toneBurst(900, 2400, 0.16, 'sawtooth', 0.06); noiseHit(4200, 0.14, 0.1); },
-    hit(crit) { noiseHit(crit ? 900 : 650, 0.07, 0.22); toneBurst(crit ? 260 : 200, 90, 0.07, 'square', 0.07); },
-    hurt() { toneBurst(240, 70, 0.22, 'sawtooth', 0.12); noiseHit(380, 0.18, 0.2); },
-    kill(big) { toneBurst(big ? 300 : 520, big ? 60 : 1300, big ? 0.5 : 0.16, 'triangle', 0.12); noiseHit(big ? 300 : 2400, big ? 0.4 : 0.12, 0.16); },
+    // pitch moves a little every time, climbs with the combo, and a heavy hit has a low thud under it
+    hit(crit, combo = 0, heavy = false) {
+      const p = vary() * (1 + Math.min(6, combo) * 0.05);
+      noiseHit((crit ? 900 : 650) * p, 0.07, 0.22); toneBurst((crit ? 260 : 200) * p, 90, 0.07, 'square', 0.07);
+      if (heavy) toneBurst(120, 46, 0.16, 'sine', 0.16);
+    },
+    hurt() { const p = vary(); toneBurst(240 * p, 70, 0.22, 'sawtooth', 0.12); noiseHit(380 * p, 0.18, 0.2); },
+    kill(big) { const p = vary(); toneBurst((big ? 300 : 520) * p, big ? 60 : 1300 * p, big ? 0.5 : 0.16, 'triangle', 0.12); noiseHit((big ? 300 : 2400) * p, big ? 0.4 : 0.12, 0.16); },
     loot() { toneBurst(880, 1320, 0.08, 'sine', 0.08); },
     dash() { noiseHit(2600, 0.16, 0.14); },
     wave() { toneBurst(220, 440, 0.35, 'triangle', 0.14); setTimeout(() => toneBurst(330, 660, 0.4, 'triangle', 0.12), 180); },

@@ -2110,3 +2110,13 @@ html[data-ui] .gm-qtracker { max-height: calc((100vh - 310px) / var(--uiz)); }
 .rg-skip { border: 0; background: none; color: #9aa6b8; font: 600 12.5px Inter, sans-serif; text-decoration: underline; cursor: pointer; padding: 6px 10px; }
 .rg-skip:hover { color: #fff; }
 @media (max-width: 520px) { .rg-tier { grid-template-columns: 62px 1fr auto; } .rg-tier em { display: none; } }
+
+/* Settings: a small panel under its button */
+.play-settings { position: fixed; left: 16px; top: calc(max(12px, env(safe-area-inset-top)) + 46px); z-index: 80; width: 250px; display: grid; gap: 6px; padding: 12px; border-radius: 8px; background: rgba(13, 14, 17, 0.97); border: 1px solid #2f3542; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55); color: #e2e8f0; pointer-events: auto; }
+.play-settings b { font: 700 11px 'Silkscreen', Inter, sans-serif; color: #ffc83d; }
+.play-settings label { font: 700 11.5px Inter, sans-serif; color: #c9d3e3; margin-top: 4px; }
+.play-settings small { color: #8b96a8; font-size: 11px; line-height: 1.4; margin-top: 4px; }
+.ps-seg { display: flex; gap: 4px; }
+.ps-seg button { flex: 1; padding: 7px 4px; border-radius: 5px; border: 1px solid #2f3542; background: #171a21; color: #c9d3e3; font: 700 12px Inter, sans-serif; cursor: pointer; }
+.ps-seg button:hover { border-color: #0052ff; color: #fff; }
+.ps-seg button.on { background: #0052ff; border-color: #0052ff; color: #fff; }

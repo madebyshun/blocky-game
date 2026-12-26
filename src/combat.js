@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { WEAPON_DMG, FAB_RECIPES, SHOP_CATALOG } from './game-world.js';
 import { itemSprite } from './items.js';
+import { FEEL, feelSettings, buzz } from './juice.js';
 import { MODES, waveMix, scoreRun, weekMutation, outbreakAt, cleanTier, MAX_TIER, tierPoints, tierLoot } from './season-rules.js';
 import { makeGlitch } from './glitch-models.js';
 import { createCombatFx } from './combat-fx.js';
@@ -359,9 +360,9 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     if (heavy) vfx.ring(p.x, p.z, 0xffffff, 0.2, 1.1 + e.T.size, 0.18);
     // thrown back over a few frames, not moved in one: you see the hit carry
     if (knock && from && !e.T.boss && e.atk !== 'fuse') { tmp.set(p.x - from.x, 0, p.z - from.z).normalize().multiplyScalar(knock * (e.elite ? 0.4 : 1) * KNOCK_RATE); e.kx += tmp.x; e.kz += tmp.z; }
-    hitstop = Math.max(hitstop, heavy ? 0.09 : crit ? 0.07 : 0.04);
-    trauma = Math.min(1, trauma + (heavy ? 0.3 : crit ? 0.22 : 0.12));
-    fx.hit?.(crit);
+    feel(heavy ? 'hitHeavy' : crit ? 'hitCrit' : 'hitLight', from ? tmp.set(p.x - from.x, 0, p.z - from.z).normalize() : null);
+    jitterOf = e; e.jdx = from ? tmp.x : 1; e.jdz = from ? tmp.z : 0; // it shakes on the spot while the world is stopped
+    fx.hit?.(crit, comboN, heavy);
     if (e.hp <= 0) kill(e);
   }
 
@@ -381,7 +382,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     vfx.ring(p.x, p.z, 0xffffff, 0.2, 1.2 + e.T.size, 0.22);
     vfx.scorch(p.x, p.z, e.T.color, 0.35 + e.T.size * 0.5);
     if (!quiet) fx.kill?.(big);
-    trauma = Math.min(1, trauma + (e.T.boss ? 0.9 : e.elite ? 0.5 : 0.15));
+    feel(e.T.boss ? 'killBoss' : e.elite ? 'killElite' : 'kill');
     const prof = world.getCombatProfile();
     const [s0, s1, c0, c1, coreP] = e.T.loot;
     const tier = run?.mode === 'rift' ? run.tier : 1;
@@ -412,7 +413,6 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     removeEnemy(e);
     if (e.T.boss) { // the rest go down with it: nobody dies to a leftover bug after beating the boss
       for (let i = 0; i < 4; i++) later(i * 0.18, () => { vfx.ring(p.x, p.z, i % 2 ? 0xffc83d : 0xff1744, 0.5, 9 + i * 2, 0.6); vfx.pillar(p.x + rnd(-2, 2), p.z + rnd(-2, 2), 0xffc83d, { h: 12, w: 1.2, dur: 0.7 }); burst(p.x, 1.5, p.z, 0xffc83d, 10); });
-      hitstop = 0.25;
       for (const o of [...enemies]) { burst(o.group.position.x, 0.6, o.group.position.z, o.T.color, 6); removeEnemy(o); }
       clearShots();
       if (run) run.queue = [];
@@ -426,7 +426,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     vfx.ring(x, z, 0xffffff, 0.2, r * 0.8, 0.22);
     vfx.flash(x, 0.8, z, color, r * 1.6, 0.18);
     burst(x, 0.3, z, color, 12);
-    trauma = Math.min(1, trauma + 0.35);
+    feel('blast');
     fx.boom?.() ?? fx.kill?.(true);
     const { pos } = getPlayer();
     if (Math.hypot(pos.x - x, pos.z - z) <= r) hurtPlayer(dmg, src);
@@ -445,15 +445,13 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     if (dead || iframes > 0) return;
     hp -= dmg; lastHurt = clock;
     const heavy = Boolean(src?.T?.boss) || dmg >= 20; // a boss or a big hit: thrown into the air, the screen jumps
-    trauma = Math.min(1, trauma + (heavy ? 0.8 : 0.45));
-    if (heavy) hitstop = Math.max(hitstop, 0.09);
-    hooks.blink?.(heavy ? 0.9 : 0.5);
     fx.hurt?.();
     const { pos } = getPlayer();
+    feel(heavy ? 'hurtHeavy' : 'hurtLight', src?.group ? tmp.set(pos.x - src.group.position.x, 0, pos.z - src.group.position.z).normalize() : null);
     pop(pos.x, 2.4, pos.z, `-${dmg}`, 'hurt');
     vfx.flash(pos.x, 1.2, pos.z, 0xf87171, 1.6, 0.16);
     burst(pos.x, 1.2, pos.z, 0xf87171, 4);
-    veil.hidden = false; veil.classList.remove('in'); void veil.offsetWidth; veil.classList.add('in');
+    if (feelSettings.flash && clock - lastVeil > 0.34) { lastVeil = clock; veil.hidden = false; veil.classList.remove('in'); void veil.offsetWidth; veil.classList.add('in'); }
     if (src?.group) {
       tmp.set(pos.x - src.group.position.x, 0, pos.z - src.group.position.z);
       if (tmp.lengthSq() < 0.01) tmp.set(0, 0, 1);
@@ -544,6 +542,18 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     return hit;
   }
 
+  // every combat event goes through here for its feel (src/juice.js holds the numbers)
+  let slowT = 0, slowDur = 1, slowTo = 1, kickX = 0, kickZ = 0, lastVeil = -9, jitterOf = null;
+  function feel(name, dir = null) {
+    const f = FEEL[name];
+    if (!f) return;
+    if (f.stop) hitstop = Math.max(hitstop, f.stop); // the longest stop wins, they never add up
+    if (f.trauma) trauma = Math.min(1, trauma + f.trauma);
+    if (f.kick && dir) { kickX += dir.x * f.kick; kickZ += dir.z * f.kick; }
+    if (f.blink && feelSettings.flash) hooks.blink?.(f.blink);
+    if (f.slow) { slowT = slowDur = f.slow.time; slowTo = f.slow.scale; }
+    buzz(f.buzz);
+  }
   let armedAt = -99; // clock of the last swing: the weapon goes away a few seconds later
   function attack() {
     if (!active || dead || cd > 0) return;
@@ -625,7 +635,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     const face = avatar?.group.rotation.y ?? 0;
     if (wid === 'pickaxe') { // Quake: slam the ground, everything near you is thrown back
       const R = 4.6;
-      swingT = 0.3; trauma = Math.min(1, trauma + 0.55); hitstop = 0.08;
+      swingT = 0.3; trauma = Math.min(1, trauma + 0.55); hitstop = Math.max(hitstop, 0.08);
       vfx.ring(pos.x, pos.z, prof.fxColor, 0.4, R, 0.4); vfx.ring(pos.x, pos.z, 0xffffff, 0.3, R * 0.6, 0.28); later(0.08, () => vfx.ring(pos.x, pos.z, prof.fxColor, 0.4, R * 0.85, 0.35));
       burst(pos.x, 0.3, pos.z, 0xa8a29e, 18);
       for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283; vfx.pillar(pos.x + Math.cos(a) * R * 0.6, pos.z + Math.sin(a) * R * 0.6, prof.fxColor, { h: 2.5, w: 0.5, dur: 0.35 }); }
@@ -1048,7 +1058,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
       blast(p.x, p.z, SLAM_R, 26 + (run ? (run.tier - 1) * 6 : 0), 0xff1744, e);
       for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283; vfx.pillar(p.x + Math.cos(a) * SLAM_R * 0.75, p.z + Math.sin(a) * SLAM_R * 0.75, 0xff1744, { h: 3, w: 0.6, dur: 0.35 }); }
       vfx.ring(p.x, p.z, 0xff1744, 0.5, SLAM_R * 1.9, 0.5); // the shock runs out past the hit
-      trauma = Math.min(1, trauma + 0.7); hitstop = Math.max(hitstop, 0.07);
+      feel('slam');
     } else if (kind === 'swipe') {
       vfx.slash(p.x, p.z, e.group.rotation.y, { range: e.T.reach * 1.35, arc: 1.3, color: 0xfb923c, dur: 0.22, y: 1.4 });
       if (dP < e.T.reach * 1.3) hurtPlayer(e.dmg, e);
@@ -1092,6 +1102,12 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     animateLandmarks(t);
     if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) banner.hidden = true; } // a banner fades also while a window is open
     if (locked) return; // a window is open: the fight waits
+    if (slowT > 0) { // real time runs the slow motion out; the world gets the scaled step
+      slowT = Math.max(0, slowT - dt);
+      const back = 1 - slowT / slowDur;
+      dt *= slowTo + (1 - slowTo) * back * back;
+    }
+    { const k = Math.min(1, dt * 12); kickX -= kickX * k; kickZ -= kickZ * k; }
     clock += dt;
     const { pos, avatar } = getPlayer();
     cd = Math.max(0, cd - dt); lungeCd = Math.max(0, lungeCd - dt); dashCd = Math.max(0, dashCd - dt); iframes = Math.max(0, iframes - dt); swingT = Math.max(0, swingT - dt);
@@ -1137,6 +1153,14 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     const frozen = hitstop > 0;
     hitstop = Math.max(0, hitstop - dt);
     const edt = frozen ? 0 : dt;
+    if (jitterOf) {
+      const e = jitterOf, p = e.group.position;
+      p.x -= e.jx || 0; p.z -= e.jz || 0; e.jx = e.jz = 0;
+      if (frozen && enemies.includes(e) && !e.T.boss) {
+        const a = Math.min(0.14, hitstop * 1.6) * Math.max(0.7, e.T.size) * (Math.floor(t * 60) % 2 ? 1 : -1);
+        e.jx = e.jdx * a; e.jz = e.jdz * a; p.x += e.jx; p.z += e.jz;
+      } else jitterOf = null;
+    }
     const camQ = cam.quaternion;
     const frenzy = mutation()?.id === 'frenzy' ? 1.2 : 1;
 
@@ -1316,7 +1340,9 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     get dashVel() { const sp = lunge ? LUNGE.speed : DASH.speed; return dashT > 0 ? { x: dashDir.x * sp, z: dashDir.y * sp } : null; },
     get lunging() { return Boolean(lunge) && dashT > 0; },
     get swing() { return swingT; },
-    get shake() { return trauma * trauma; },
+    get shake() { return trauma * trauma * feelSettings.shake; },
+    get kick() { return { x: kickX * feelSettings.shake, z: kickZ * feelSettings.shake }; }, // the camera is shoved along a hit, then comes back
+    get timeScale() { return slowT > 0 ? slowTo + (1 - slowTo) * (1 - slowT / slowDur) ** 2 : 1; },
     get heat() { return heat; },
     get inRift() { return run?.mode === 'rift'; },
     get running() { return run?.mode || null; },
