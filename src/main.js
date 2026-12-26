@@ -1489,6 +1489,7 @@ function frame() {
   updateDistricts();
   requestAnimationFrame(frame);
 }
+if (import.meta.env?.DEV) window.__frame = frame; // local filming and tests: step the game frame by frame while the tab is hidden
 
 // the side panels start right under the stats panel, however tall it grows (the live row, wrapping)
 const stats = document.querySelector('.stats');

@@ -7,7 +7,8 @@
 // Everything a player does goes through play.js (input, movement, camera); this file owns enemies, weapons,
 // health, waves and the combat HUD. Numbers are tuned constants at the top.
 import * as THREE from 'three';
-import { WEAPON_DMG } from './game-world.js';
+import { WEAPON_DMG, FAB_RECIPES, SHOP_CATALOG } from './game-world.js';
+import { itemSprite } from './items.js';
 import { MODES, waveMix, scoreRun, weekMutation, outbreakAt, cleanTier, MAX_TIER, tierPoints, tierLoot } from './season-rules.js';
 import { makeGlitch } from './glitch-models.js';
 import { createCombatFx } from './combat-fx.js';
@@ -34,7 +35,7 @@ const MITE_R = 2.5; // the mite's blast
 const SLAM_R = 4.4; // The Rugger's slam
 const WEAPONS = {
   pickaxe: { label: 'Pickaxe', cd: 0.42, range: 2.5, arc: 1.15, skill: { name: 'Quake', cd: 8 } }, // Quake runs on its cooldown alone: mining must not leave you without your one big move
-  blaster: { label: 'Blaster', cd: 0.3, range: 16, ammo: 1, skill: { name: 'Overcharge', ammo: 8, cd: 8 } },
+  blaster: { label: 'Blaster', cd: 0.3, range: 16, mag: 12, reload: 1.5, skill: { name: 'Overcharge', cd: 8 } }, // its own magazine that reloads itself: shooting never eats the silicon you build with
   arc: { label: 'Arc Staff', cd: 0.85, range: 12, energy: 5, chain: 3, skill: { name: 'Storm', energy: 30, cd: 10 } },
 };
 const KILL_ENERGY = 4; // fighting keeps the Arc Staff and the dash going
@@ -123,6 +124,8 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
   const hazards = []; // gas clouds: { x, z, r, t, tick }
   const timers = []; // delayed hits: { t, fn, tele }
   let comboN = 0, comboT = 0, skillCd = 0, ghostT = 0, hintShown = false, fellBack = '';
+  let mag = WEAPONS.blaster.mag, reloadT = 0; // the Blaster's shots left, and the reload running
+  let arcBack = false, arcBackT = 0; // the game took the Arc Staff away for lack of Energy: it hands it back
   const mutation = () => (run?.mode === 'rift' ? run.mut : null);
 
   // ---------- HUD ----------
@@ -131,7 +134,57 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
   bar.innerHTML = `
     <div class="cb-hp"><i></i><b>100 / 100</b></div>
     <div class="cb-en"><i></i></div>
-    <div class="cb-row"><span class="cb-weapon"></span><span class="cb-skill"></span><span class="cb-kits"></span><span class="cb-cores"></span></div>`;
+    <div class="cb-row"><button type="button" class="cb-weapon" aria-label="Switch weapon"></button><span class="cb-skill"></span><span class="cb-kits"></span><span class="cb-cores"></span></div>
+    <div class="cb-hot" role="toolbar" aria-label="Weapons and items"></div>
+    <div class="cb-tip" hidden></div>`;
+  // The hotbar: every weapon and every consumable in one row. Click one to hold it or use it; hover for what it does.
+  const HOT = [
+    ...['pickaxe', 'blaster', 'arc'].map((id) => ({ kind: 'weapon', id, r: FAB_RECIPES.find((x) => x.id === id) })),
+    ...['patch-kit', 'gm-espresso', 'overclock-core', 'warp-beacon'].map((id) => ({ kind: 'use', id, r: SHOP_CATALOG.find((x) => x.id === id) })),
+  ].filter((h) => h.r);
+  const hot = bar.querySelector('.cb-hot'), tip = bar.querySelector('.cb-tip');
+  hot.innerHTML = HOT.map((h, i) => `${h.kind === 'use' && HOT[i - 1]?.kind === 'weapon' ? '<i class="cb-hot-gap"></i>' : ''}<button type="button" class="cb-slot" data-hot="${i}" aria-label="${h.r.name}">${itemSprite(h.kind === 'weapon' ? h.r.sprite : h.id, 30)}<em></em></button>`).join('');
+  const WEAPON_NOTE = {
+    pickaxe: ['Close range, costs nothing', 'Three swings in a row end in a spin'],
+    blaster: [`Long range · ${WEAPONS.blaster.mag} shots, then it reloads itself`],
+    arc: [`Jumps to ${WEAPONS.arc.chain} Glitches · ${WEAPONS.arc.energy} Energy a hit`],
+  };
+  function tipFor(h) {
+    const p = world.getCombatProfile();
+    if (h.kind === 'weapon') {
+      const lv = p.weapons[h.id] || 0;
+      const lines = lv
+        ? [`${WEAPON_DMG[h.id][lv - 1]} damage a hit`, ...WEAPON_NOTE[h.id], `Skill: ${WEAPONS[h.id].skill.name}${touchy ? '' : ' (G)'}`, p.weapon === h.id ? 'In your hands' : 'Click to hold it']
+        : [...WEAPON_NOTE[h.id], 'Not made yet: Chip Fab (U)'];
+      return { name: `${h.r.name}${lv ? ` · Lv.${lv}` : ''}`, lines };
+    }
+    const n = world.getCollection?.().have.includes(h.id) ? null : 0;
+    return { name: h.r.name, lines: [h.r.desc.replace(/\s*\(Key [^)]+\)/, ''), n === 0 ? 'None left: made in the Blueprint Shop or the Chip Fab' : 'Click to use one'] };
+  }
+  function showTip(i) {
+    const h = HOT[i]; if (!h) return;
+    const t = tipFor(h);
+    tip.innerHTML = `<b></b>${t.lines.map(() => '<span></span>').join('')}`;
+    tip.firstChild.textContent = t.name;
+    tip.querySelectorAll('span').forEach((el, k) => { el.textContent = t.lines[k]; });
+    tip.hidden = false;
+  }
+  let tipTimer = 0;
+  hot.addEventListener('pointerover', (e) => { const b = e.target.closest('[data-hot]'); if (b && e.pointerType === 'mouse') showTip(+b.dataset.hot); });
+  hot.addEventListener('pointerout', (e) => { if (e.pointerType === 'mouse') tip.hidden = true; });
+  hot.addEventListener('focusin', (e) => { const b = e.target.closest('[data-hot]'); if (b) showTip(+b.dataset.hot); });
+  hot.addEventListener('focusout', () => { tip.hidden = true; });
+  hot.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-hot]'); if (!b) return;
+    const h = HOT[+b.dataset.hot];
+    if (h.kind === 'weapon') {
+      if (world.setWeapon(h.id) !== false) { fellBack = ''; arcBack = false; }
+    } else world.useConsumable(h.id);
+    syncHud();
+    showTip(+b.dataset.hot); // on a touch screen a tap is also how you read what it is
+    clearTimeout(tipTimer); tipTimer = setTimeout(() => { if (!hot.matches(':hover')) tip.hidden = true; }, 2200);
+    b.blur();
+  });
   const banner = document.createElement('div');
   banner.className = 'cb-banner'; banner.hidden = true;
   const bossBar = document.createElement('div');
@@ -160,12 +213,17 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
   gate.className = 'gm-modal-wrap'; gate.hidden = true;
   document.body.appendChild(gate);
   hud?.append(bar, banner, bossBar, runBox, pad, numLayer, veil, low, glory);
-  let holdAttack = false;
+  bar.querySelector('.cb-weapon').addEventListener('click', () => swapWeapon()); // the weapon chip is the switch, on any screen
+  let holdAttack = false; // the Attack button is held down (touch)
+  let holdKey = false; // F is held down (keyboard): the same thing, so nobody has to hammer a key
+  let attackTapAt = 0;
   pad.addEventListener('pointerdown', (e) => {
     const b = e.target.closest('[data-cb]')?.dataset.cb;
     if (!b) return;
     e.preventDefault();
-    if (b === 'attack') { holdAttack = true; attack(); }
+    if (b === 'attack') { holdAttack = true; attackTapAt = performance.now(); attack(); }
+    // Switch sits right under Attack: a thumb that slips mid-fight must not change the weapon
+    if (b === 'swap' && (holdAttack || performance.now() - attackTapAt < 400)) return;
     if (b === 'skill') skill();
     if (b === 'dash') dash();
     if (b === 'swap') swapWeapon();
@@ -184,13 +242,26 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
 
   function syncHud() {
     const p = world.getCombatProfile();
+    // nothing to switch to with one weapon: the button only got in the way
+    pad.querySelector('[data-cb="swap"]').hidden = ['pickaxe', 'blaster', 'arc'].filter((w) => p.weapons[w] > 0).length < 2;
     if (p.maxHp !== maxHp) { hp = Math.min(p.maxHp, hp + Math.max(0, p.maxHp - maxHp)); maxHp = p.maxHp; }
     bar.querySelector('.cb-hp i').style.width = `${(hp / maxHp) * 100}%`;
     bar.querySelector('.cb-hp b').textContent = `${Math.ceil(hp)} / ${maxHp}`;
     bar.querySelector('.cb-hp').classList.toggle('low', hp / maxHp < 0.3);
     bar.querySelector('.cb-en i').style.width = `${(p.energy / Math.max(1, p.maxEnergy)) * 100}%`;
     const w = WEAPONS[p.weapon];
-    bar.querySelector('.cb-weapon').textContent = `${w.label} Lv.${p.weapons[p.weapon]}${p.weapon === 'blaster' ? ` · ${p.silicon} Si` : ''}${p.overdrive ? ' · 2× DMG' : ''}`;
+    const many = ['pickaxe', 'blaster', 'arc'].filter((id) => p.weapons[id] > 0).length > 1;
+    const wb = bar.querySelector('.cb-weapon');
+    wb.textContent = `${many ? '⇄ ' : ''}${w.label} Lv.${p.weapons[p.weapon]}${p.weapon === 'blaster' ? (reloadT > 0 ? ' · Reloading' : ` · ${mag}/${w.mag}`) : ''}${p.overdrive ? ' · 2× DMG' : ''}${many && !touchy ? ' (R)' : ''}`;
+    wb.classList.toggle('can-swap', many);
+    const col = world.getCollection?.(), have = col?.have || [];
+    hot.querySelectorAll('[data-hot]').forEach((b) => {
+      const h = HOT[+b.dataset.hot];
+      const owned = h.kind === 'weapon' ? p.weapons[h.id] > 0 : have.includes(h.id);
+      b.classList.toggle('empty', !owned);
+      b.classList.toggle('on', h.kind === 'weapon' && p.weapon === h.id);
+      b.lastChild.textContent = h.kind === 'weapon' ? (owned ? `${p.weapons[h.id]}` : '') : `${Number(col?.counts?.[h.id] || 0)}`;
+    });
     const sk = bar.querySelector('.cb-skill');
     sk.textContent = skillCd > 0 ? `${w.skill.name} ${Math.ceil(skillCd)}s` : `${w.skill.name}${touchy ? '' : ' (G)'}`;
     sk.classList.toggle('ready', skillCd <= 0);
@@ -439,7 +510,8 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     const p = world.getCombatProfile();
     if (p.weapon === 'pickaxe') return;
     world.setWeapon('pickaxe');
-    if (fellBack !== why) { fellBack = why; toast?.(why === 'si' ? 'OUT OF SILICON' : 'OUT OF ENERGY', 'Back to the pickaxe', why === 'si' ? 'The Blaster burns 1 silicon a shot. R switches back.' : 'The Arc Staff runs on Energy. Kills give some back.'); }
+    arcBack = true;
+    if (fellBack !== why) { fellBack = why; toast?.('OUT OF ENERGY', 'Pickaxe for now', 'The Arc Staff comes back by itself once Energy returns. Kills give some back.'); }
     syncHud();
   }
 
@@ -467,7 +539,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     if (getPlayer().mode === 'car') hooks.toWalk?.();
     let prof = world.getCombatProfile();
     // a weapon that has nothing left to burn hands over to the pickaxe
-    if (prof.weapon === 'blaster' && prof.silicon < WEAPONS.blaster.ammo) { fallBack('si'); prof = world.getCombatProfile(); }
+    if (prof.weapon === 'blaster' && reloadT > 0) return; // reloading
     if (prof.weapon === 'arc' && prof.energy < WEAPONS.arc.energy) { fallBack('en'); prof = world.getCombatProfile(); }
     const wid = prof.weapon, lv = prof.weapons[wid] || 1, W = WEAPONS[wid];
     const { pos, avatar } = getPlayer();
@@ -495,7 +567,9 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     }
     const t = target(W.range, 1.8);
     if (wid === 'blaster') {
-      world.spendSilicon(W.ammo);
+      mag -= 1;
+      if (mag <= 0) reloadT = W.reload;
+      syncHud();
       cd = W.cd; fx.shot?.(); swingT = 0.1;
       if (t) faceTo(t);
       const face = avatar?.group.rotation.y ?? 0;
@@ -550,7 +624,6 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
         if (d <= R) { const { d: dmg, crit } = dmgFor('pickaxe', lv); hurtEnemy(e, dmg * 2.2, { crit, knock: 2.6, from: pos, heavy: true }); }
       }
     } else if (wid === 'blaster') { // Overcharge: one beam through everything in a line
-      if (!world.spendSilicon(S.ammo)) { toast?.('OUT OF SILICON', `Overcharge burns ${S.ammo} silicon`, ''); return; }
       const t = target(18, 1.8); if (t) faceTo(t);
       const f2 = avatar?.group.rotation.y ?? face;
       const dir = new THREE.Vector3(Math.sin(f2), 0, Math.cos(f2));
@@ -600,7 +673,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     const next = order[(order.indexOf(p.weapon) + 1) % order.length];
     if (next === p.weapon) { toast?.('ONE WEAPON', 'Make a Blaster or an Arc Staff at the Chip Fab', ''); return; }
     world.setWeapon(next);
-    fellBack = '';
+    fellBack = ''; arcBack = false; // the player's own choice stands
     syncHud();
   }
 
@@ -994,6 +1067,14 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     const { pos, avatar } = getPlayer();
     cd = Math.max(0, cd - dt); lungeCd = Math.max(0, lungeCd - dt); dashCd = Math.max(0, dashCd - dt); iframes = Math.max(0, iframes - dt); swingT = Math.max(0, swingT - dt);
     comboT = Math.max(0, comboT - dt); skillCd = Math.max(0, skillCd - dt);
+    if (reloadT > 0) { reloadT -= dt; if (reloadT <= 0) { reloadT = 0; mag = WEAPONS.blaster.mag; syncHud(); } }
+    arcBackT -= dt;
+    if (arcBack && arcBackT <= 0) { // Energy is back: the staff the game took away returns on its own
+      arcBackT = 0.4;
+      const p = world.getCombatProfile();
+      if (p.weapon !== 'pickaxe') arcBack = false;
+      else if (p.energy >= WEAPONS.arc.energy * 4) { arcBack = false; world.setWeapon('arc'); fellBack = ''; syncHud(); }
+    }
     if (dashT > 0) {
       dashT -= dt; ghostT -= dt;
       if (lunge) { // run at it: keep turning toward it, kick up dust, and swing on arrival
@@ -1010,7 +1091,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
       } else if (ghostT <= 0) { ghostT = 0.035; vfx.ghost(pos.x, pos.z, avatar?.group.rotation.y ?? 0, world.getCombatProfile().fxColor); }
     }
     trauma = Math.max(0, trauma - dt * 1.6);
-    if (holdAttack && !locked) attack();
+    if ((holdAttack || holdKey) && !locked) attack();
 
     if (dead) {
       respawnT -= dt;
@@ -1185,8 +1266,10 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
 
   return {
     update, attack, skill, dash, swapWeapon, heal, startNight, enterRift, openGate, endRun,
+    holdAttack(on) { holdKey = Boolean(on); },
     setActive(on) {
       active = on;
+      if (!on) holdKey = holdAttack = false;
       bar.hidden = pad.hidden = !on;
       portal.visible = beacon.visible = on;
       if (!on) { if (run) endRun(false); clearEnemies(); vfx.clear(); banner.hidden = true; gate.hidden = true; obMark.visible = false; heat = 0; low.style.opacity = '0'; lowShown = 0; }

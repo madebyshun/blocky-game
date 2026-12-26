@@ -76,7 +76,7 @@ export const FAB_RECIPES = [
   { id: 'patch-kit', name: 'Patch Kit', desc: 'Heals 50 HP (H).', si: 8, chips: 2, cores: 0, sprite: 'patch-kit' },
   { id: 'core', name: 'Core Forge', desc: 'Press spare silicon and chips into one Core.', si: 120, chips: 40, cores: 0, sprite: 'core' },
   { id: 'pickaxe', name: 'Pickaxe Edge', desc: 'Sharpen your pickaxe for fighting. Skill: Quake (G).', levels: [null, { si: 30, chips: 12, cores: 1 }, { si: 90, chips: 45, cores: 5 }, { si: 800, chips: 350, cores: 28 }, { si: 3000, chips: 1200, cores: 80 }], sprite: 'pickaxe-2' },
-  { id: 'blaster', name: 'Chip Blaster', desc: 'Shoots from range. Each shot burns 1 silicon. Skill: Overcharge (G).', levels: [{ si: 30, chips: 12, cores: 0 }, { si: 60, chips: 30, cores: 2 }, { si: 120, chips: 60, cores: 6 }, { si: 850, chips: 380, cores: 28 }, { si: 3000, chips: 1200, cores: 80 }], sprite: 'blaster' },
+  { id: 'blaster', name: 'Chip Blaster', desc: 'Shoots from range. 12 shots, then it reloads by itself. Skill: Overcharge (G).', levels: [{ si: 30, chips: 12, cores: 0 }, { si: 60, chips: 30, cores: 2 }, { si: 120, chips: 60, cores: 6 }, { si: 850, chips: 380, cores: 28 }, { si: 3000, chips: 1200, cores: 80 }], sprite: 'blaster' },
   { id: 'arc', name: 'Arc Staff', desc: 'Lightning that jumps between Glitches. Costs Energy. Skill: Storm (G).', levels: [{ si: 40, chips: 30, cores: 3 }, { si: 80, chips: 60, cores: 6 }, { si: 160, chips: 110, cores: 12 }, { si: 950, chips: 450, cores: 34 }, { si: 3400, chips: 1400, cores: 90 }], sprite: 'arc-staff' },
   { id: 'armor', name: 'Plate Armor', desc: '+25 max HP each level.', levels: [{ si: 25, chips: 10, cores: 0 }, { si: 60, chips: 25, cores: 3 }, { si: 120, chips: 50, cores: 8 }, { si: 800, chips: 350, cores: 28 }, { si: 3000, chips: 1200, cores: 80 }], sprite: 'armor' },
   { id: 'trophy', name: 'City Trophy', desc: 'A star by your name on every run card. Looks only. Each one costs more.', trophy: true, sprite: 'core' },
@@ -2290,6 +2290,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
       return {
         owned: SHOP_CATALOG.filter((it) => STARTER_BLUEPRINTS.includes(it.id) || ownsShopItem(it)).map((it) => it.id),
         have: Object.entries(state.consumables || {}).filter(([, n]) => Number(n) > 0).map(([id]) => id),
+        counts: { ...(state.consumables || {}) },
         skins: [...(state.skins || [])],
         trophies: state.trophies || 0,
       };

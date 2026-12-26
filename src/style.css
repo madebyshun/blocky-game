@@ -1972,3 +1972,27 @@ body.in-rift :is(.play-minimap, .gm-qtracker, .play-dock, .gm-emotes, .play-cta-
 .ig-show.missing .ig-got { color: #9aa6b8; }
 @media (prefers-reduced-motion: reduce) { .ig-show::after, .ig-show-art { animation: none; } .ig-item { transition: none; } }
 @media (max-width: 720px) { .ig-list { grid-template-columns: repeat(4, minmax(0, 1fr)); max-height: 34vh; } .ig-show { height: 132px; } }
+
+/* the weapon chip under the health bar is the switch-weapon button */
+.cb-row .cb-weapon { background: rgba(15, 20, 32, 0.8); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 4px; padding: 2px 6px; font: inherit; font-size: 10px; color: #fff; white-space: nowrap; }
+.cb-row .cb-weapon.can-swap { pointer-events: auto; cursor: pointer; border-color: rgba(125, 177, 255, 0.7); background: rgba(0, 82, 255, 0.35); }
+.cb-row .cb-weapon.can-swap:hover { background: rgba(0, 82, 255, 0.6); }
+@media (max-width: 900px), (pointer: coarse) { .cb-row .cb-weapon.can-swap { padding: 6px 9px; font-size: 11px; } }
+
+/* Hotbar under the health bar: weapons and consumables, click to hold or use, hover for what each does */
+.cb-hot { display: flex; gap: 4px; justify-content: center; align-items: center; flex-wrap: wrap; pointer-events: auto; }
+.cb-hot-gap { width: 6px; }
+.cb-slot { position: relative; padding: 0; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(15, 20, 32, 0.85); cursor: pointer; line-height: 0; transition: transform 0.1s ease, border-color 0.1s ease; }
+.cb-slot .mc-slot { background: transparent; border-color: transparent; padding: 2px; }
+.cb-slot:hover { transform: translateY(-2px); border-color: #7db1ff; }
+.cb-slot.on { border-color: #ffc83d; box-shadow: 0 0 0 1px #ffc83d, 0 0 12px rgba(255, 200, 61, 0.45); }
+.cb-slot.empty .mc-slot { filter: grayscale(1) brightness(0.5); }
+.cb-slot em { position: absolute; right: 2px; bottom: 1px; font: 800 9px/1 'JetBrains Mono', ui-monospace, monospace; font-style: normal; color: #fff; text-shadow: 0 1px 0 #000, 0 0 3px #000; }
+.cb-slot:focus-visible { outline: 2px solid #2e7dff; outline-offset: 1px; }
+.cb-tip { justify-self: center; max-width: 250px; padding: 8px 10px; border-radius: 6px; border: 1px solid #3a2a6b; background: rgba(18, 10, 36, 0.96); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5); display: grid; gap: 3px; }
+.cb-tip[hidden] { display: none; }
+.cb-tip b { font: 800 12px Inter, sans-serif; color: #fff; }
+.cb-tip span { font: 600 11px/1.35 Inter, sans-serif; color: #b9c6ff; }
+.cb-tip span:last-child { color: #ffc83d; }
+@media (max-width: 599px) { .cb-hot { justify-content: flex-start; } .cb-slot .mc-slot { width: 26px !important; height: 26px !important; } .cb-tip { justify-self: start; } }
+@media (prefers-reduced-motion: reduce) { .cb-slot { transition: none; } }

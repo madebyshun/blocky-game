@@ -2116,6 +2116,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     }
     if (e.target.closest?.('input, textarea, select') || modalOpen()) return;
     keys.add(e.code);
+    if (e.repeat) return; // a key held a moment too long must not fire twice (two weapon switches, a map that opens and shuts)
     if (e.code === 'KeyE') interact();
     if (e.code === 'KeyC') openLocker();
     if (e.code === 'KeyU') openCraft();
@@ -2129,7 +2130,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       if (e.code === 'KeyJ') skatePlaza.requestAirTrick('kickflip');
       if (e.code === 'KeyK') skatePlaza.requestAirTrick('spin360');
     }
-    if (e.code === 'KeyF') combat.attack();
+    if (e.code === 'KeyF') { combat.attack(); combat.holdAttack(true); } // hold F to keep swinging
     if (e.code === 'KeyG') combat.skill();
     if (e.code === 'KeyQ') combat.dash();
     if (e.code === 'KeyR') combat.swapWeapon();
@@ -2141,7 +2142,8 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     if (e.code === 'Digit2') triggerEmote('jump');
     if (e.code === 'Digit3') triggerEmote('photo');
   });
-  addEventListener('keyup', (e) => keys.delete(e.code));
+  addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyF') combat.holdAttack(false); });
+  addEventListener('blur', () => combat.holdAttack(false)); // the key-up never arrives once the window loses focus
 
   const canvas = renderer.domElement;
   const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
