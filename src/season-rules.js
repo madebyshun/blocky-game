@@ -13,6 +13,19 @@ export const SEASON = {
   bestPerDay: 3,
 };
 
+// The Rift Cup: one week inside the season. Season points a player adds with Rift runs between these two moments
+// are their cup score, so the cup follows the season's own limits (the best 3 runs of a day). Prizes are looks only.
+export const CUP = {
+  id: 'cup1',
+  name: 'Rift Cup',
+  startsAt: Date.UTC(2026, 11, 28),
+  endsAt: Date.UTC(2027, 0, 3, 23, 59, 59),
+  top: 10, // the top 10 take the cup's fight colour
+  podium: 3, // the top 3 carry a cup mark on the season board
+  skin: 'cup',
+};
+export const cupPhase = (t = Date.now()) => (t < CUP.startsAt ? 'soon' : t <= CUP.endsAt ? 'live' : 'ended');
+
 export const MODES = {
   rift: { waves: 6, bossWave: 6, label: 'Rift' },
   night: { waves: 5, bossWave: 0, label: 'Night Shift' },

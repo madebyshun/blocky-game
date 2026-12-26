@@ -69,9 +69,9 @@ function buildEntries() {
   }
 
   for (const k of FX_SKINS) {
-    add({ id: `skin-${k.id}`, cat: 'look', name: `${k.name} slash`, color: hex(k.color), desc: 'The colour of your slash, your bolts and your dash. Looks only: it changes no number.', skin: k.id, usd: k.usd, cores: k.cores, si: k.si,
-      price: k.usd ? `$${k.usd} of $BASECITY` : cost({ si: k.si, cores: k.cores }),
-      get: [k.usd ? 'Picked at the Chip Fab and paid for in $BASECITY from your wallet.' : 'Picked at the Chip Fab.'], go: 'fab' });
+    add({ id: `skin-${k.id}`, cat: 'look', name: `${k.name} slash`, color: hex(k.color), desc: 'The colour of your slash, your bolts and your dash. Looks only: it changes no number.', skin: k.id, usd: k.usd, cores: k.cores, si: k.si, cup: k.cup,
+      price: k.cup ? 'Won, not sold' : k.usd ? `$${k.usd} of $BASECITY` : cost({ si: k.si, cores: k.cores }),
+      get: [k.cup ? 'Finish in the top 10 of the Rift Cup. Then pick it at the Chip Fab.' : k.usd ? 'Picked at the Chip Fab and paid for in $BASECITY from your wallet.' : 'Picked at the Chip Fab.'], go: 'fab' });
   }
 
   for (const [id, T] of Object.entries(GLITCH_TYPES)) {
@@ -94,7 +94,7 @@ function rarityOf(e) {
   if (e.id === 'core' || e.id === 'fab-trophy' || e.id === 'glitch-boss') return 4;
   if (e.cat === 'gear') return 3;
   if (e.cat === 'glitch') return e.id === 'glitch-golem' ? 2 : e.id === 'glitch-wisp' ? 1 : 0;
-  if (e.cat === 'look') return e.usd ? 4 : e.cores ? 3 : e.si ? 2 : 0;
+  if (e.cat === 'look') return e.usd || e.cup ? 4 : e.cores ? 3 : e.si ? 2 : 0;
   if (e.id === 'chips') return 1;
   if (e.cat === 'tool') return 2;
   const worth = (e.si || 0) + (e.chips || 0) * 4; // a blueprint or a consumable: by what it costs

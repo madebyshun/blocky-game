@@ -98,6 +98,8 @@ export const FX_SKINS = [
   { id: 'ember', name: 'Ember', color: 0xfb7185, si: 250, cores: 0 },
   { id: 'rift', name: 'Rift Violet', color: 0xe879f9, si: 400, cores: 3 },
   { id: 'base', name: 'Base Blue', color: 0x2e7dff, si: 600, cores: 5 },
+  // Won, never sold: the top 10 of the Rift Cup (src/season-rules.js CUP) get it when the cup ends.
+  { id: 'cup', name: 'Cup Champion', color: 0xfff3b0, cup: true },
   // Paid for in $BASECITY (`usd` worth at the pool's price, sent to the Flywheel vault). Looks only, like the rest.
   { id: 'prism', name: 'City Prism', color: 0x22e6ff, usd: 2 },
   { id: 'solar', name: 'Solar Flare', color: 0xff8a1f, usd: 2 },
@@ -1053,11 +1055,11 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
         <h4 class="fab-h">FIGHT COLOURS <small>the glow of your slash, bolts and dash · looks only</small></h4>
         <div class="fab-skins">${FX_SKINS.map((k) => {
           const own = state.skins.includes(k.id), on = state.skin === k.id;
-          const can = own || (k.usd ? CONFIG.showMint : state.silicon >= k.si && state.cores >= k.cores);
+          const can = own || (k.cup ? false : k.usd ? CONFIG.showMint : state.silicon >= k.si && state.cores >= k.cores);
           if (k.usd && !own && !CONFIG.showMint) return '';
           return `<button type="button" class="fab-skin${on ? ' on' : ''}${k.usd ? ' token' : ''}" data-skin="${k.id}" ${can ? '' : 'disabled'}>
             <i style="background:#${k.color.toString(16).padStart(6, '0')}"></i><b>${esc(k.name)}</b>
-            <small>${on ? 'In use' : own ? 'Use' : k.usd ? `$${k.usd} in $BASECITY` : `${k.si} Si${k.cores ? ` · ${k.cores} Cores` : ''}`}</small></button>`;
+            <small>${on ? 'In use' : own ? 'Use' : k.cup ? 'Rift Cup top 10' : k.usd ? `$${k.usd} in $BASECITY` : `${k.si} Si${k.cores ? ` · ${k.cores} Cores` : ''}`}</small></button>`;
         }).join('')}</div>
         <p class="gmu-muted fab-pay" id="fab-pay" ${payNote ? '' : 'hidden'}>${payNote}</p>
         <div class="fab-wallets" id="fab-wallets" hidden></div>`;
@@ -2198,11 +2200,20 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     } finally { paying = false; }
   }
 
+  // a fight colour that is won: the season board says who placed (src/play.js applySeason)
+  function grantSkin(id) {
+    const k = FX_SKINS.find((x) => x.id === id);
+    if (!k?.cup || state.skins.includes(id)) return false;
+    state.skins = [...state.skins, id];
+    saveState(true);
+    return true;
+  }
+
   function buySkin(id) {
     const k = FX_SKINS.find((x) => x.id === id);
     if (!k) return false;
     if (!state.skins.includes(id)) {
-      if (k.usd) return false; // bought with $BASECITY (buySkinWithToken)
+      if (k.usd || k.cup) return false; // bought with $BASECITY (buySkinWithToken), or won in the Rift Cup (grantSkin)
       if (state.silicon < k.si || state.cores < k.cores) return false;
       state.silicon -= k.si; state.cores -= k.cores;
       state.skins = [...state.skins, id];
@@ -2257,7 +2268,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     get account() { return getWallet().account || ''; },
     getCombatProfile, setWeapon, spendSilicon, spendEnergy, grantLoot, recordKills, recordRun, recordDeath,
     grantEnergy(n) { rechargeEnergy(); state.energy = Math.min(state.maxEnergy, state.energy + n); },
-    getPlotStructures, breakStructures, setCityDefended, craftFab, recordOutbreak, syncRiftTier, claimRaid, grantRaid, buySkin,
+    getPlotStructures, breakStructures, setCityDefended, craftFab, recordOutbreak, syncRiftTier, claimRaid, grantRaid, buySkin, grantSkin,
     get riftTier() { return Math.max(1, state.stats.riftTier || 1); },
     get raidClaimed() { return [...state.raidClaimed]; },
     get silicon() { return state.silicon; },

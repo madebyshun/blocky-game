@@ -6,6 +6,8 @@
 //   POST { action: 'kills', n }                       glitches cleared outside a run (the quarry), for the city goal
 //   POST { action: 'crew', tag, name }                join or start a crew (signed in)
 //   POST { action: 'raidclaim' }                      your shares of the weekly raid's reward not handed out yet
+// The Rift Cup (CUP in src/season-rules.js) is a second board inside the season: the season points a Rift run adds
+// while the cup is on also add to the cup. After it ends nothing is added, so the board that stands is the result.
 // Signed in = an accepted player's game pass (header x-game-pass, from the X sign-in): the run counts for that X
 // account. Where the game is behind the guest list (production), nothing else reaches the board, the raid or the
 // city goal: a wallet's save session (x-rpg-token) alone counts only in `npm run dev`. What a wallet earned before
@@ -17,7 +19,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { kv, kvPipe, useKv, KEY_BASE, env } from './_store.js';
 import { sessionAddress } from './rpg-state.js';
 import { passPlayer, statusesOf } from './game-access.js';
-import { SEASON, MODES, scoreRun, dayTotal, cleanTag, cleanName, CITY_GOAL, utcDay, utcWeek, cleanTier, RAID, weekMutation, raidState, goalStage, raidShares, RAID_DAILY_CAP, GOAL_DAILY_CAP, CREW_SWITCH_S } from '../src/season-rules.js';
+import { SEASON, MODES, scoreRun, dayTotal, cleanTag, cleanName, CITY_GOAL, utcDay, utcWeek, cleanTier, RAID, weekMutation, raidState, goalStage, raidShares, RAID_DAILY_CAP, GOAL_DAILY_CAP, CREW_SWITCH_S, CUP, cupPhase } from '../src/season-rules.js';
 
 const K = `${KEY_BASE}:season:${SEASON.id}`;
 // behind the guest list? Then only an accepted X account counts. Tests flip this.
@@ -136,14 +138,20 @@ async function readShared() {
   const week = utcWeek();
   const raw = await Promise.all([
     S.ztop(`${K}:board`, 80), S.ztop(`${K}:crews`, 20), S.get(`${KEY_BASE}:goal:${utcDay()}`), S.list(`${K}:feed`, 20),
-    S.ztop(`${K}:crewsweek:${week}`, 10), S.get(`${K}:raid:${week}`),
+    S.ztop(`${K}:crewsweek:${week}`, 10), S.get(`${K}:raid:${week}`), S.ztop(`${K}:cup:${CUP.id}`, 40),
   ]);
-  const [top, crews, cleared, feedRaw, weekCrews, raidDmg] = raw;
+  const [top, crews, cleared, feedRaw, weekCrews, raidDmg, cupTop] = raw;
   const infos = await S.hmget(`${K}:players`, top.map(([a]) => a));
   // a player the team declined leaves the board at once; so does anything that is not an accepted X account
   const status = deps.gated() ? await statusesOf(top.map(([a]) => a)).catch(() => null) : null;
+  // the cup's board, by the same rule: only accepted players stand on it
+  const cupInfos = await S.hmget(`${K}:players`, cupTop.map(([a]) => a));
+  const cupStatus = deps.gated() && cupTop.length ? await statusesOf(cupTop.map(([a]) => a)).catch(() => null) : null;
+  const cupPlayers = cupTop.map(([a, points], i) => ({ a, points, p: parse(cupInfos[i], {}), ok: !cupStatus || cupStatus[i] === 'approved' }))
+    .filter((x) => x.ok && x.points > 0).slice(0, 20).map(({ a, points, p }, i) => ({ rank: i + 1, name: p.name || short(a), crew: p.crew || '', points, a }));
+  const podium = cupPhase() === 'ended' ? new Map(cupPlayers.slice(0, CUP.podium).map((x) => [x.a, x.rank])) : new Map();
   const players = top.map(([a, points], i) => ({ a, points, p: parse(infos[i], {}), ok: !status || status[i] === 'approved' }))
-    .filter((x) => x.ok).slice(0, 50).map(({ a, points, p }, i) => ({ rank: i + 1, name: p.name || short(a), crew: p.crew || '', points, a }));
+    .filter((x) => x.ok).slice(0, 50).map(({ a, points, p }, i) => ({ rank: i + 1, name: p.name || short(a), crew: p.crew || '', points, a, ...(podium.has(a) ? { cup: podium.get(a) } : {}) }));
   const crewInfo = await S.hmget(`${K}:crewinfo`, crews.map(([t]) => t));
   const crewList = crews.map(([tag, points], i) => ({ rank: i + 1, tag, name: parse(crewInfo[i], {}).name || tag, points }));
   const weekInfo = await S.hmget(`${K}:crewinfo`, weekCrews.map(([t]) => t));
@@ -151,7 +159,7 @@ async function readShared() {
   const raid = raidState(raidDmg);
   const goal = goalStage(Number(cleared || 0));
   return {
-    players, crews: crewList, crewsWeek, week, mutation: weekMutation(),
+    players, crews: crewList, crewsWeek, week, mutation: weekMutation(), cupPlayers,
     // one boss for the whole city each week: every point scored in a run is damage. It returns a level stronger each time it falls
     raid: { name: RAID.name, week, level: raid.level, max: raid.max, hp: raid.hp, cleared: raid.cleared, down: raid.cleared > 0, reward: RAID.reward },
     goal: { date: utcDay(), cleared: Number(cleared || 0), target: goal.target, stage: goal.stage, bonus: goal.bonus },
@@ -177,7 +185,11 @@ export async function seasonView(addr = '', myName = '') {
     const claimed = Number(await S.hget(`${K}:raidclaimed:${week}`, addr) || 0);
     me = { points: pos?.points || 0, rank: pos?.rank || null, name: info.name, crew: info.crew, today: d.top, runsToday: d.n, todayCounted: dayTotal(d.top), tier: cleanTier(tier), raidDealt: Number(dealt || 0), raidClaimed: claimed };
   }
-  return { season: { ...SEASON, now: Date.now() }, ...sv, players: sv.players.map(({ a, ...p }) => ({ ...p, you: a === addr })), me };
+  const { cupPlayers, ...rest } = sv;
+  const mine = addr ? cupPlayers.find((x) => x.a === addr) : null;
+  const cupMine = addr && !mine ? await S.zme(`${K}:cup:${CUP.id}`, addr) : null; // below the listed places: the points, no place
+  const cup = { ...CUP, phase: cupPhase(), players: cupPlayers.map(({ a, ...p }) => ({ ...p, you: a === addr })), me: mine ? { rank: mine.rank, points: mine.points } : cupMine ? { rank: null, points: cupMine.points } : null };
+  return { season: { ...SEASON, now: Date.now() }, ...rest, cup, players: sv.players.map(({ a, ...p }) => ({ ...p, you: a === addr })), me };
 }
 
 export default async function handler(req, res) {
@@ -257,6 +269,7 @@ export default async function handler(req, res) {
         if (delta > 0) {
           await S.zincr(`${K}:board`, delta, run.addr);
           if (info.crew) { await S.zincr(`${K}:crews`, delta, info.crew); await S.zincr(`${K}:crewsweek:${week}`, delta, info.crew); }
+          if (run.mode === 'rift' && cupPhase(now) === 'live') { await S.zincr(`${K}:cup:${CUP.id}`, delta, run.addr); out.cupAdded = delta; }
         }
         out.counted = delta > 0;
         out.added = delta;

@@ -26,7 +26,7 @@ import { PROJECTS } from './projects.js';
 import { createGameWorld, GAME_NODES } from './game-world.js';
 import { createSkatePlaza, createSkateRoom, makeSkateboardMesh, getPlazaSurface, isInsideSkatePlaza, SKATE_PLAZA } from './skate-plaza.js';
 import { createTaskBoard } from './task-board.js';
-import { goalStage, raidShares, RAID_SHARE } from './season-rules.js';
+import { goalStage, raidShares, RAID_SHARE, CUP } from './season-rules.js';
 import { itemSprite, itemIcon, poiSpriteId, rarityGemId } from './items.js';
 
 const v3 = () => new THREE.Vector3();
@@ -280,6 +280,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     trackerEl.addEventListener('click', (e) => {
       const destination = e.target.closest('[data-shift-go]')?.dataset.shiftGo;
       if (destination) { routeFirstShift(destination); return; }
+      if (e.target.closest('[data-cup-board]')) { openTasks('season'); return; }
       const claimId = e.target.closest('[data-qt-claim]')?.dataset.qtClaim;
       if (claimId) { world.claimDailyMission(claimId); return; }
       if (e.target.closest('[data-qt-open]')) { openTasks('shift'); return; }
@@ -304,8 +305,25 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   }
 
   // Until the First Shift is done the game shows only the game: no mint link, no paid-task tab, no ad boards.
+  // The Rift Cup in the corner of the screen: when it starts, how long is left and where you stand. The clock is
+  // the season board's (its `now`), so a wrong clock on this device shows the same countdown as everyone's.
+  let cupView = null, cupSeenAt = 0, newcomerDone = false;
+  function cupChip() {
+    const v = cupView, c = v?.cup;
+    if (!c || !newcomerDone) return '';
+    const now = v.season.now + (Date.now() - cupSeenAt);
+    const span = (ms) => { const d = Math.floor(ms / 86400000), h = Math.floor((ms % 86400000) / 3600000), m = Math.floor((ms % 3600000) / 60000); return d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${m}m` : `${Math.max(1, m)}m`; };
+    let line;
+    if (now < c.startsAt) line = `Starts in ${span(c.startsAt - now)} · top ${c.top} win a fight colour`;
+    else if (now <= c.endsAt) line = `${c.me?.rank ? `You are #${c.me.rank}` : c.me?.points ? `${c.me.points.toLocaleString()} pts` : 'Run the Rift to score'} · ends in ${span(c.endsAt - now)}`;
+    else if (now - c.endsAt < 3 * 86400e3) line = c.me?.rank ? `Final: you placed #${c.me.rank}` : 'It is over. See who won';
+    else return '';
+    return `<div class="qt-ob qt-cup"><div><b>${esc(c.name.toUpperCase())}</b><small>${line}</small></div><button type="button" class="qt-claim" data-cup-board="1">Board</button></div>`;
+  }
+
   function syncNewcomer(p = world.getProgressionSummary()) {
     const done = firstShiftStops.every(({ flag }) => p.firstShift[flag]);
+    newcomerDone = done;
     const mint = document.getElementById('play-mint');
     if (mint) mint.hidden = !CONFIG.showMint || !done;
     const earn = document.querySelector('#gm-tasks-tabs [data-ttab="board"]');
@@ -334,6 +352,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         <button type="button" class="btn primary" data-shift-go="${nextStop.id}">Set GPS</button>
       </div>` : ''}
       ${obLeft && nextStop?.id !== 'outbreak' ? `<div class="qt-ob"><div><b>OUTBREAK</b><small>${ob.fighting ? `${ob.left} Glitch${ob.left === 1 ? '' : 'es'} left · red bars show through walls` : `${esc(ob.name)} · ${obLeft}m left`}</small></div><button type="button" class="qt-claim" data-shift-go="outbreak">GPS</button></div>` : ''}
+      ${cupChip()}
       <div class="qt-head" data-qt-toggle="1">
         ${itemIcon('quest-medal', 16)}
         <b>LV.${p.level} · ${esc(p.rankTitle)}${world.trophies ? ` ★${world.trophies}` : ''}</b>
@@ -964,8 +983,16 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     goalTimer = setTimeout(checkCityGoal, 5 * 60e3);
   }
   // what the season board knows about you that the game should act on: your open tier, a raid reward waiting
+  let cupToldAt = '';
   function applySeason(v) {
     if (!v) return;
+    if (v.cup) {
+      const fresh = !cupView || cupView.cup.phase !== v.cup.phase || cupView.cup.me?.rank !== v.cup.me?.rank;
+      cupView = v; cupSeenAt = Date.now();
+      // the cup is over and you placed: the fight colour is yours, once
+      if (v.cup.phase === 'ended' && v.cup.me?.rank && v.cup.me.rank <= v.cup.top && world.grantSkin(v.cup.skin)) toast?.('RIFT CUP', `You placed #${v.cup.me.rank}`, 'The Cup Champion fight colour is yours. Pick it at the Chip Fab.');
+      if (fresh) renderQuestTracker();
+    }
     world.setCityDefended(goalStage(v.goal.cleared).bonus);
     if (v.me) { setCrew(v.me.crew); world.syncRiftTier(v.me.tier); }
     if (v.me) {
@@ -1001,7 +1028,16 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     const inviteShare = `https://x.com/intent/post?text=${encodeURIComponent(`Join my crew [${myCrew}] in BaseCity. We're taking down ${v.raid.name} this week 🟦`)}&url=${encodeURIComponent(invite)}`;
     const signed = season.signedIn; // a wallet, or the X sign-in that opened the game
     const session = world.account ? await world.getSessionToken() : null;
-    body.innerHTML = `
+    const cup = v.cup, cupNow = v.season.now;
+    const cupDay = (t) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+    const cupClock = !cup ? '' : cup.phase === 'soon' ? `Starts in ${fmtLeft(cup.startsAt - cupNow)}` : cup.phase === 'live' ? `Ends in ${fmtLeft(Math.max(0, cup.endsAt - cupNow))}` : 'Final result';
+    const cupHtml = !cup ? '' : `
+      <section class="ss-goal ss-cup${cup.phase === 'live' ? ' live' : ''}">
+        <div><b>${esc(cup.name.toUpperCase())} · ${cupDay(cup.startsAt)} – ${cupDay(cup.endsAt)} (UTC)</b><span>${cupClock}${cup.me ? ` · you: ${cup.me.rank ? `#${cup.me.rank} · ` : ''}${cup.me.points.toLocaleString()} pts` : ''}</span></div>
+        <small>One week, Rift only. The season points your Rift runs add while the cup is on are your cup score: your best 3 runs each day count, on any tier. The top ${cup.top} win the Cup Champion fight colour, and the top ${cup.podium} carry a cup mark on the season board. Prizes are looks only.</small>
+        ${cup.players.length ? `<div class="ss-cup-list">${cup.players.slice(0, cup.top).map((p) => `<div class="ss-row${p.you ? ' you' : ''}"><i>${p.rank}</i><b>${esc(p.name)}${p.crew ? ` <em>[${esc(p.crew)}]</em>` : ''}</b><span>${p.points.toLocaleString()}</span></div>`).join('')}</div>` : `<small class="ss-mut">${cup.phase === 'soon' ? 'The board opens when the cup starts. Warm up in the Rift: opening a higher tier now means more points then.' : cup.phase === 'live' ? 'Nobody has scored yet. Be first: enter the Rift.' : 'Nobody scored in this cup.'}</small>`}
+      </section>`;
+    body.innerHTML = `${cupHtml}
       <section class="ss-goal">
         <div><b>CITY GOAL TODAY</b><span>${v.goal.cleared.toLocaleString()} / ${gs.target.toLocaleString()} Glitches cleared by everyone</span></div>
         <div class="ss-meter"><i style="width:${pct}%"></i></div>
@@ -1020,7 +1056,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         <span class="ss-left">Ends in ${fmtLeft(Math.max(0, left))}</span>
       </section>
       <div class="ss-cols">
-        <section><h4>PLAYERS</h4>${v.players.length ? v.players.slice(0, 20).map((p) => `<div class="ss-row${p.you ? ' you' : ''}"><i>${p.rank}</i><b>${esc(p.name)}${p.crew ? ` <em>[${esc(p.crew)}]</em>` : ''}</b><span>${p.points.toLocaleString()}</span></div>`).join('') : '<p class="gmu-muted">Nobody yet. Be first: enter the Rift.</p>'}</section>
+        <section><h4>PLAYERS</h4>${v.players.length ? v.players.slice(0, 20).map((p) => `<div class="ss-row${p.you ? ' you' : ''}"><i>${p.rank}</i><b>${esc(p.name)}${p.crew ? ` <em>[${esc(p.crew)}]</em>` : ''}${p.cup ? ` <u class="ss-cupmark" title="Rift Cup, place ${p.cup}">CUP #${p.cup}</u>` : ''}</b><span>${p.points.toLocaleString()}</span></div>`).join('') : '<p class="gmu-muted">Nobody yet. Be first: enter the Rift.</p>'}</section>
         <section><h4>CREWS THIS WEEK</h4>${v.crewsWeek.length ? v.crewsWeek.slice(0, 5).map((c) => `<div class="ss-row${c.tag === myCrew ? ' you' : ''}"><i>${c.rank}</i><b>[${esc(c.tag)}] ${esc(c.name)}</b><span>${c.points.toLocaleString()}</span></div>`).join('') : '<p class="gmu-muted">No crew has scored this week yet.</p>'}
           <h4 style="margin-top:10px">CREWS · SEASON</h4>${v.crews.length ? v.crews.slice(0, 10).map((c) => `<div class="ss-row${c.tag === myCrew ? ' you' : ''}"><i>${c.rank}</i><b>[${esc(c.tag)}] ${esc(c.name)}</b><span>${c.points.toLocaleString()}</span></div>`).join('') : '<p class="gmu-muted">No crews yet. Start one below.</p>'}
           <form class="ss-crew" id="ss-crew">
@@ -1071,7 +1107,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     const stars = world.trophies ? ` ★${world.trophies}` : '';
     const counted = !season.signedIn ? 'Sign in with X to put your runs on the season board'
       : !r.counted ? 'This run did not reach the season board. Your loot is safe.'
-      : r.counted.counted ? `+${r.counted.added.toLocaleString()} on the season board`
+      : r.counted.counted ? `+${r.counted.added.toLocaleString()} on the season board${r.counted.cupAdded ? ' and in the Rift Cup' : ''}`
       : r.counted.added === undefined ? 'Sign in on the Season tab so your next run counts' : 'Not in your best 3 today';
     const tierTxt = r.tier > 1 ? ` Tier ${r.tier}` : '';
     if (!season.signedIn && r.points > 0) { try { const k = `basecity:raid:${season.cached?.raid?.week ?? 0}`; localStorage.setItem(k, String(Number(localStorage.getItem(k) || 0) + r.points)); } catch { /* none */ } }

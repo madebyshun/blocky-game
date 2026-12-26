@@ -1708,6 +1708,12 @@ body > dialog.game-access[open] { display: grid; }
 #play-quest.has-claim::after { content: attr(data-claims); position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 99px; background: #2ee87a; color: #0b1220; font: 800 10px/16px Inter, sans-serif; text-align: center; box-shadow: 0 0 0 2px #0d0e11; }
 /* season: the raid, the invite */
 .ss-raid { border-color: rgba(56, 189, 248, 0.45); background: rgba(14, 116, 144, 0.14); }
+.ss-cup { border-color: rgba(255, 200, 61, 0.55); background: linear-gradient(135deg, rgba(255, 200, 61, 0.14), rgba(232, 121, 249, 0.1)); }
+.ss-cup.live { box-shadow: 0 0 0 1px rgba(255, 200, 61, 0.25), 0 0 18px rgba(255, 200, 61, 0.12); }
+.ss-cup-list { display: grid; gap: 2px; }
+.ss-cupmark { text-decoration: none; margin-left: 6px; padding: 1px 5px; border-radius: 4px; font: 700 9px 'Silkscreen', Inter, sans-serif; color: #1a1200; background: #ffc83d; }
+.qt-cup { background: rgba(255, 200, 61, 0.12); border-color: rgba(255, 200, 61, 0.5); }
+.qt-cup b { color: #ffc83d; }
 .ss-raid.down { border-color: rgba(46, 232, 122, 0.5); }
 .ss-meter.raid i { background: linear-gradient(90deg, #f43f5e, #fb923c); }
 .ss-mut b { color: #fda4af; }
