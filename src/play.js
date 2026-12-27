@@ -8,6 +8,7 @@ import { createGlow } from './play-glow.js';
 import { createItemGuide } from './item-guide.js';
 import { createSeasonClient } from './season-client.js';
 import { gamePass, gameHandle } from './game-access.js';
+import { LANGS, currentLang, setLang } from './i18n.js';
 // BaseCity Game Mode (GTA / Minecraft-inspired third-person voxel explorer):
 // - Over-the-shoulder smooth camera with dynamic sprint/drive FOV
 // - Walk & tuned Drive modes (Boat removed due to small river network)
@@ -153,6 +154,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     const draw = () => {
       panel.innerHTML = `
         <b>SETTINGS</b>
+        <label>Language</label><div data-noi18n>${seg('lang', currentLang(), LANGS)}</div>
         <label>Text size</label>${seg('text', size, SIZES.map(([, l], i) => [i, l]))}
         <label>Screen shake</label>${seg('shake', feelSettings.shake, [[0, 'Off'], [0.5, 'Low'], [1, 'Full']])}
         <label>Hit flashes</label>${seg('flash', feelSettings.flash, [[false, 'Off'], [true, 'On']])}
@@ -166,6 +168,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       const b = e.target.closest('[data-ps]');
       if (!b) return;
       const v = b.dataset.v;
+      if (b.dataset.ps === 'lang') { if (v !== currentLang()) setLang(v); return; }
       if (b.dataset.ps === 'text') { size = Number(v); try { localStorage.setItem('basecity:text', SIZES[size][0]); } catch { /* none */ } apply(); }
       else if (b.dataset.ps === 'shake') setFeel('shake', Number(v));
       else setFeel(b.dataset.ps, v === 'true');

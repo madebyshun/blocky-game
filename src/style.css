@@ -2117,6 +2117,8 @@ html[data-ui] .gm-qtracker { max-height: calc((100vh - 310px) / var(--uiz)); }
 .play-settings label { font: 700 11.5px Inter, sans-serif; color: #c9d3e3; margin-top: 4px; }
 .play-settings small { color: #8b96a8; font-size: 11px; line-height: 1.4; margin-top: 4px; }
 .ps-seg { display: flex; gap: 4px; }
+/* Tiếng Việt: the pixel heading font has no accented letters, so a word would mix two fonts. One font instead. */
+html[data-lang="vi"] body, html[data-lang="vi"] body *:not(code):not(pre):not(kbd) { font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif !important; }
 .ps-seg button { flex: 1; padding: 7px 4px; border-radius: 5px; border: 1px solid #2f3542; background: #171a21; color: #c9d3e3; font: 700 12px Inter, sans-serif; cursor: pointer; }
 .ps-seg button:hover { border-color: #0052ff; color: #fff; }
 .ps-seg button.on { background: #0052ff; border-color: #0052ff; color: #fff; }

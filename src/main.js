@@ -41,6 +41,9 @@ import { createRanksModal } from './ranks.js';
 import { browserWallets, smartWallet, connect, restoreWallet, forgetWallet, rejected } from './wallet.js';
 import { privyConfigured, loginWithPrivyOAuth, sendPrivyEmailCode, verifyPrivyEmailCode, shouldResumePlayAfterPrivy, consumeLastPrivyError } from './privy.js';
 import { initBaseCitySelects } from './select-ui.js';
+import { startI18n } from './i18n.js';
+
+startI18n(); // Tiếng Việt / 中文 over the panels, when chosen
 
 initBaseCitySelects();
 
