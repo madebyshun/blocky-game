@@ -201,3 +201,5 @@ html.embed .nav-wrap, html.embed .skip-link { display: none; }
   .meet-crew figcaption small { display: none; }
 }
 @media (max-width: 460px) { .meet-crew { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.meet p a { color: inherit; text-decoration: underline; }
+.meet p b { color: var(--text, #fff); }

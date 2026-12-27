@@ -60,7 +60,7 @@ function metadata(b, sim, site, openedAt, grants, agent = null) {
   ];
   return {
     name: b.name,
-    description: `${b.name} is a Blocky: one of the builders of ${CONFIG.cityName}, a voxel city on Base. Only ${LEDGER.supply.toLocaleString('en-US')} can ever be minted.`,
+    description: `${b.name} is a Blocky: one of the builders of ${CONFIG.cityName}, a free voxel game on Base. A collectible: it adds no power in the game. Only ${LEDGER.supply.toLocaleString('en-US')} can ever be minted.`,
     image: `${site}/api/nft/${b.id}.svg?v=${b.seed ?? 0}`,
     external_url: `${site}/mint`, // the collection page is closed; the mint page says what a Blocky is
     background_color: '0b1020',
@@ -72,7 +72,7 @@ function collection(site) {
   return {
     name: NFT.name,
     symbol: NFT.symbol,
-    description: `${NFT.name} (${NFT.symbol}): the builders of ${CONFIG.cityName}, a voxel city on Base. Every $${LEDGER.per} of ${CONFIG.ticker} a wallet buys brings one Blocky to the city, at most ${LEDGER.supply.toLocaleString('en-US')} at once. A newcomer leaves if its wallet sells; a Blocky held ${holdText(LEDGER.citizenDays)} is a citizen for good, and its wallet claims it as an NFT, free to trade at once. Only ${LEDGER.supply.toLocaleString('en-US')} can ever be claimed: first come, first claimed. You don't mint a Blocky, you earn one.`,
+    description: `${NFT.name} (${NFT.symbol}): the builders of ${CONFIG.cityName}, a free voxel game on Base where you mine, craft, build your plot and fight Glitches. Playing needs no wallet, token or NFT. Every $${LEDGER.per} of ${CONFIG.ticker} a wallet holds for ${holdText(LEDGER.citizenDays)} earns one Blocky to mint, free to trade at once. A collectible: it adds no power in the game. Only ${LEDGER.supply.toLocaleString('en-US')} can ever be minted.`,
     image: `${site}/api/nft/collection.svg`,
     featured_image: `${site}/api/nft/collection.svg`,
     banner_image: `${site}/og.png`,
