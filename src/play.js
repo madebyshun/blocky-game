@@ -134,7 +134,12 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   {
     const SIZES = [['', 'Normal'], ['l', 'Large'], ['xl', 'Largest']];
     let size = 0;
-    try { size = Math.max(0, SIZES.findIndex(([k]) => k === (localStorage.getItem('basecity:text') || ''))); } catch { /* none */ }
+    try {
+      const saved = localStorage.getItem('basecity:text');
+      // nobody chose yet: on a wide desktop window the panels start a size up, they read as tiny there
+      if (saved === null) size = window.innerWidth >= 1700 && !(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 1 : 0;
+      else size = Math.max(0, SIZES.findIndex(([k]) => k === saved));
+    } catch { /* none */ }
     const textBtn = document.getElementById('play-text-btn');
     const apply = () => {
       if (SIZES[size][0]) document.documentElement.dataset.ui = SIZES[size][0]; else delete document.documentElement.dataset.ui;
@@ -1164,8 +1169,8 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     const tierTxt = r.tier > 1 ? ` Tier ${r.tier}` : '';
     if (!season.signedIn && r.points > 0) { try { const k = `basecity:raid:${season.cached?.raid?.week ?? 0}`; localStorage.setItem(k, String(Number(localStorage.getItem(k) || 0) + r.points)); } catch { /* none */ } }
     const line = r.mode === 'rift'
-      ? `${r.boss ? `I took down The Rugger${tierTxt ? ` on${tierTxt}` : ''}` : `I cleared ${r.waves} waves`} in the BaseCity Rift${r.boss ? '' : tierTxt}: ${r.kills} Glitches, ${r.points.toLocaleString()} pts.`
-      : `${r.won ? 'I held my plot through a Night Shift' : r.left ? 'I fought a Night Shift on my plot' : 'Glitches broke into my plot'} in BaseCity: ${r.kills} cleared, ${r.points.toLocaleString()} pts.`;
+      ? `${r.boss ? `I took down The Rugger${tierTxt ? ` on${tierTxt}` : ''}` : `I cleared ${r.waves} waves`} in the BaseCity Rift${r.boss ? '' : tierTxt}: ${r.bodies || r.kills} Glitches, ${r.points.toLocaleString()} pts.`
+      : `${r.won ? 'I held my plot through a Night Shift' : r.left ? 'I fought a Night Shift on my plot' : 'Glitches broke into my plot'} in BaseCity: ${r.bodies || r.kills} cleared, ${r.points.toLocaleString()} pts.`;
     const share = `https://x.com/intent/post?text=${encodeURIComponent(`${line}${myCrew ? ` [${myCrew}]` : ''} Come defend the city on Base 🟦`)}&url=${encodeURIComponent(r.counted?.shareId ? `https://www.basecity.space/run/${r.counted.shareId}` : 'https://www.basecity.space')}`; // a counted run has its own card (api/run.js)
     runCard.innerHTML = `
       <div class="td rc-card" role="dialog" aria-modal="true" aria-label="Run result">
@@ -1177,7 +1182,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         <div class="rc-stats">
           <div><b>${r.points.toLocaleString()}</b><span>points</span></div>
           <div><b>${r.waves}</b><span>waves</span></div>
-          <div><b>${r.kills}</b><span>Glitches</span></div>
+          <div><b>${r.bodies || r.kills}</b><span>Glitches</span></div>
         </div>
         ${r.unlocked ? `<p class="rc-note rc-unlock">TIER ${r.unlocked} IS OPEN: tougher Glitches, ×${1 + (r.unlocked - 1) * 0.5} points, more loot.</p>` : ''}
         ${r.points > 0 ? `<p class="rc-note">${r.points.toLocaleString()} damage to this week's city raid.</p>` : ''}
@@ -1863,16 +1868,20 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     }
     if (bestNode) best = { type: 'game-node', node: bestNode, name: bestNode.full };
     nearLot = best;
-    let actionLabel = '';
+    let actionLabel = '', promptKey = 'E';
     if (nearLot) {
       const nodeCd = world.getCooldownRemaining(nearLot.node.kind);
       actionLabel = nodeCd > 0 ? `${nearLot.node.actionLbl} (Ready in ${world.fmtCooldown(nodeCd)})` : `${nearLot.node.actionLbl} · ${nearLot.node.full}`;
+      // Glitches on you stop the drill: say so here, with the key that fixes it, instead of a button that does nothing
+      const blocked = nearLot.node.kind === 'mine-silicon' && !combat.inRift ? combat.block() : null;
+      if (blocked) { actionLabel = `${blocked}: clear them, then mine`; promptKey = 'F'; }
     }
     if (promptEl) {
       if (nearLot && !modalOpen()) {
         if (promptEl.dataset.label !== actionLabel) {
           promptEl.dataset.label = actionLabel;
-          promptEl.innerHTML = `<i class="key-hint"><kbd>E</kbd></i><span>${esc(actionLabel)}</span>`;
+          promptEl.innerHTML = `<i class="key-hint"><kbd>${promptKey}</kbd></i><span>${esc(actionLabel)}</span>`;
+          promptEl.classList.toggle('blocked', promptKey !== 'E');
         }
         promptEl.hidden = false;
       } else {

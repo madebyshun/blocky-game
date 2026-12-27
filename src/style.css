@@ -2100,7 +2100,7 @@ html[data-ui] .gm-qtracker { max-height: calc((100vh - 240px) / var(--uiz)); ove
 html[data-ui] .gm-qtracker { max-height: calc((100vh - 310px) / var(--uiz)); }
 
 /* top bar: "GAME MODE" and who is here are labels, so they do not look like the buttons next to them */
-.play-badge { background: none; padding: 6px 2px; border-radius: 0; color: #c9d6f2; font: 700 10.5px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: 0.08em; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); cursor: default; }
+.play-badge { background: none; padding: 6px 2px; border-radius: 0; color: #fff; font: 800 12.5px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: 0.07em; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 8px rgba(0, 0, 0, 0.6); cursor: default; }
 #play-presence.play-badge { color: #8ef0b3; }
 /* tier chooser: each open tier is a button with its own "Enter", the way out is small */
 .rg-tier { grid-template-columns: 74px 1fr auto auto; }
@@ -2120,3 +2120,5 @@ html[data-ui] .gm-qtracker { max-height: calc((100vh - 310px) / var(--uiz)); }
 .ps-seg button { flex: 1; padding: 7px 4px; border-radius: 5px; border: 1px solid #2f3542; background: #171a21; color: #c9d3e3; font: 700 12px Inter, sans-serif; cursor: pointer; }
 .ps-seg button:hover { border-color: #0052ff; color: #fff; }
 .ps-seg button.on { background: #0052ff; border-color: #0052ff; color: #fff; }
+/* the quarry prompt while Glitches stop the drill: a warning, not an offer */
+.play-prompt.blocked { border-color: rgba(248, 113, 113, 0.75); color: #fecaca; }

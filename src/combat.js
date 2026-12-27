@@ -400,7 +400,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     if (counted || e.T.boss) world.recordKills(counted, { boss: Boolean(e.T.boss) });
     if (loot.silicon || loot.chips) pop(p.x, 1.6, p.z, `${loot.silicon ? `+${Math.round(loot.silicon)} Si` : ''}${loot.chips ? ` +${Math.round(loot.chips)} Chips` : ''}`.trim(), 'loot');
     if (loot.cores) { pop(p.x, 2.4, p.z, `+${loot.cores} CORE${loot.cores > 1 ? 'S' : ''}`, 'core'); vfx.pillar(p.x, p.z, 0xf0abfc, { h: 6, w: 0.5, dur: 0.6 }); fx.loot?.(); }
-    if (run) { run.kills += counted; if (e.T.boss) run.boss = true; }
+    if (run) { run.kills += counted; run.bodies = (run.bodies || 0) + 1; if (e.T.boss) run.boss = true; } // kills (packs) score the run, bodies are what the player counts
     else { quarryKills += counted; killBatch += counted; }
     // what it leaves behind
     if (e.type === 'golem') { // the tank splits: a gas cloud hangs where it fell
@@ -888,7 +888,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
       <div class="cb-pips" aria-hidden="true">${pips}</div>
       <div class="cb-prog"><i style="width:${run.between ? 100 : Math.round((1 - left / total) * 100)}%"></i></div>
       <span class="cb-left">${line}</span>
-      <span class="cb-kills">${run.kills} cleared this run</span>${run.mut ? `<span class="cb-mut">${run.mut.name}</span>` : ''}${run.mode === 'rift' ? '<button type="button" data-leave>Leave</button>' : '<button type="button" data-leave>Give up</button>'}`;
+      <span class="cb-kills">${run.bodies || 0} cleared this run</span>${run.mut ? `<span class="cb-mut">${run.mut.name}</span>` : ''}${run.mode === 'rift' ? '<button type="button" data-leave>Leave</button>' : '<button type="button" data-leave>Give up</button>'}`;
     if (run.boxHtml !== box2) { run.boxHtml = box2; runBox.innerHTML = box2; } // redrawing every frame would eat the click on the button
     if (run.between) {
       run.waveT -= dt;
@@ -977,7 +977,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     dead = false; hp = maxHp; syncHud();
     let counted = null;
     if (r.runId) counted = await Promise.race([season?.finish(r.runId, { kills: r.kills, waves, boss: r.boss }).catch(() => null), new Promise((ok) => { setTimeout(() => ok(null), 5000); })]);
-    if (active) hooks.onRunEnd?.({ mode: r.mode, won, left: left && !won, waves, kills: r.kills, boss: r.boss, points, broken: r.broken.size, counted, tier: r.tier, unlocked: unlocked || 0, mutation: r.mut?.name || '' });
+    if (active) hooks.onRunEnd?.({ mode: r.mode, won, left: left && !won, waves, kills: r.kills, bodies: r.bodies || r.kills, boss: r.boss, points, broken: r.broken.size, counted, tier: r.tier, unlocked: unlocked || 0, mutation: r.mut?.name || '' });
   }
 
   // a level gained: the whole screen says so (game-world.js sends it; without us it falls back to a toast)
