@@ -34,6 +34,8 @@ function render() {
     more.textContent = r.x ? r.x.name : 'Asked by email (old form)';
     when.textContent = `Asked ${new Date(r.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}`;
     who.append(mail, more, when);
+    if (/^0x[0-9a-fA-F]{40}$/.test(r.wallet || '')) { const w = document.createElement('span'); w.className = 'wallet'; w.textContent = `Wallet ${r.wallet.slice(0, 6)}…${r.wallet.slice(-4)}`; w.title = r.wallet; who.append(w); }
+    else if (r.x) { const w = document.createElement('span'); w.className = 'wallet none'; w.textContent = 'No wallet yet'; who.append(w); }
     for (const [decision, label] of [['approved', 'Accept'], ['rejected', r.status === 'approved' ? 'Revoke' : 'Decline']]) {
       if (r.status === decision) continue;
       const b = document.createElement('button');

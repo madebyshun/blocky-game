@@ -1977,6 +1977,17 @@ body.in-rift :is(.play-minimap, .gm-qtracker, .play-dock, .gm-emotes, .play-cta-
 /* On Base (Wallet in the game menu): launch, swap, send */
 .gm-wallet-opt { width: 100%; text-align: left; color: inherit; font: inherit; cursor: pointer; }
 .gm-wallet-opt:hover { border-color: #0052ff; background: rgba(0, 82, 255, 0.14); }
+/* the player's own wallet, at the top of the On Base window */
+.gm-wallet-me { margin: 0 0 12px; padding: 12px 14px; border-radius: 8px; background: rgba(0, 82, 255, 0.1); border: 1px solid rgba(0, 82, 255, 0.45); display: grid; gap: 8px; }
+.gm-wallet-me:empty { display: none; }
+.gwm-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.gwm-row > div { flex: 1; min-width: 140px; display: grid; gap: 2px; }
+.gwm-row small { font: 700 10.5px Inter, sans-serif; letter-spacing: 0.06em; color: #9cc2ff; }
+.gwm-row b { font: 700 17px 'JetBrains Mono', ui-monospace, monospace; color: #fff; }
+.gwm-row a.gm-poi-go { text-decoration: none; }
+.gwm-bal { display: flex; gap: 16px; align-items: baseline; font: 600 13px Inter, sans-serif; color: #c9d3e3; }
+.gwm-bal b { font: 700 14px 'JetBrains Mono', ui-monospace, monospace; color: #fff; } .gwm-bal em { font-style: normal; color: #8b96a8; font-size: 12px; }
+.gwm-note { margin: 0; font: 500 12.5px/1.45 Inter, sans-serif; color: #c9d3e3; } .gwm-note b { color: #fff; }
 .play-dock button[hidden] { display: none; }
 
 /* Item Guide as an album: a card for every item, framed by how rare it is; what you do not hold yet is dimmed */

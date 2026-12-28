@@ -7,7 +7,8 @@ import { feelSettings, setFeel, shakeNoise } from './juice.js';
 import { createGlow } from './play-glow.js';
 import { createItemGuide } from './item-guide.js';
 import { createSeasonClient } from './season-client.js';
-import { gamePass, gameHandle } from './game-access.js';
+import { gamePass, gameHandle, gameWallet } from './game-access.js';
+import { restoreWallet } from './wallet.js';
 import { LANGS, currentLang, setLang } from './i18n.js';
 // BaseCity Game Mode (GTA / Minecraft-inspired third-person voxel explorer):
 // - Over-the-shoulder smooth camera with dynamic sprint/drive FOV
@@ -770,6 +771,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         <div class="td-title"><b>ON BASE</b><span>Your own wallet signs everything. BaseCity never holds keys or funds.</span></div>
         <button type="button" class="td-x" id="gm-wallet-close">Close</button>
       </div>
+      <div class="gm-wallet-me" id="gm-wallet-me"></div>
       <div class="gmw-steps">
         <button type="button" class="gmw-step gm-wallet-opt" data-wallet-go="launch">${itemSprite('poi-launch', 36)}<div><b>Launch a token</b><span>Create a coin on Base with locked liquidity. It gets a tower in the city.</span></div></button>
         <button type="button" class="gmw-step gm-wallet-opt" data-wallet-go="trade">${itemSprite('news-stocks', 36)}<div><b>Swap</b><span>Trade ETH, USDC, Base tokens and stocks without leaving the city.</span></div></button>
@@ -777,8 +779,54 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       </div>
     </div>`;
   document.body.appendChild(walletWrap);
-  function openWallet() { if (!active || combat?.running || modalOpen()) return; keys.clear(); walletWrap.hidden = false; }
+  // The player's wallet: the one made when they signed in with X (their progress is saved under it), or one they
+  // connected themself. Its address, what it holds on Base, and a way to copy it so they can fund it.
+  const USDC_BASE = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
+  const short = (a) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+  async function baseRpc(method, params) {
+    for (const url of ['https://mainnet.base.org', 'https://base-rpc.publicnode.com']) {
+      try {
+        const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(6000) });
+        const j = await res.json();
+        if (typeof j.result === 'string') return BigInt(j.result === '0x' ? '0x0' : j.result);
+      } catch { /* the next one */ }
+    }
+    return null;
+  }
+  const amount = (wei, decimals, show) => (wei === null ? '–' : (Number(wei / 10n ** BigInt(decimals - show)) / 10 ** show).toLocaleString('en-US', { maximumFractionDigits: show }));
+  let walletShown = '';
+  async function drawWallet() {
+    const box = walletWrap.querySelector('#gm-wallet-me');
+    let addr = gameWallet(), mine = Boolean(addr);
+    box.innerHTML = addr ? '' : '<p class="gwm-note">Looking for your wallet…</p>';
+    if (!addr) { const w = await restoreWallet().catch(() => null); addr = w?.address || gameWallet(); mine = Boolean(gameWallet()); }
+    if (walletWrap.hidden) return;
+    if (!addr) {
+      walletShown = '';
+      box.innerHTML = `<p class="gwm-note"><b>No wallet yet.</b> ${gamePass() ? 'Sign in with X once more and a Base wallet is made for you. Your progress moves to it.' : 'Sign in with X and a Base wallet is made for you.'}</p>`;
+      return;
+    }
+    walletShown = addr;
+    box.innerHTML = `
+      <div class="gwm-row">
+        <div><small>${mine ? `YOUR WALLET${gameHandle() ? ` · @${esc(gameHandle())}` : ''}` : 'CONNECTED WALLET'}</small><b title="${addr}">${short(addr)}</b></div>
+        <button type="button" class="gm-poi-go" data-wallet-copy>Copy address</button>
+        <a class="gm-poi-go" href="https://basescan.org/address/${addr}" target="_blank" rel="noopener">Basescan</a>
+      </div>
+      <div class="gwm-bal"><span>ETH <b id="gwm-eth">…</b></span><span>USDC <b id="gwm-usdc">…</b></span><em>on Base</em></div>
+      <p class="gwm-note">${mine ? 'Made for you when you signed in with X. Your game progress is saved under it. ' : ''}Send ETH or USDC on Base to this address to launch, swap and send from the game.</p>`;
+    const [eth, usdc] = await Promise.all([
+      baseRpc('eth_getBalance', [addr, 'latest']),
+      baseRpc('eth_call', [{ to: USDC_BASE, data: `0x70a08231000000000000000000000000${addr.slice(2).toLowerCase()}` }, 'latest']),
+    ]);
+    if (walletShown !== addr || walletWrap.hidden) return;
+    box.querySelector('#gwm-eth').textContent = amount(eth, 18, 5);
+    box.querySelector('#gwm-usdc').textContent = amount(usdc, 6, 2);
+  }
+  function openWallet() { if (!active || combat?.running || modalOpen()) return; keys.clear(); walletWrap.hidden = false; drawWallet(); }
   walletWrap.addEventListener('click', (e) => {
+    const copy = e.target.closest('[data-wallet-copy]');
+    if (copy && walletShown) { navigator.clipboard?.writeText(walletShown).then(() => { copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy address'; }, 1500); }).catch(() => {}); return; }
     if (e.target === walletWrap || e.target.closest('#gm-wallet-close')) { walletWrap.hidden = true; return; }
     const go = e.target.closest('[data-wallet-go]')?.dataset.walletGo;
     if (go) { walletWrap.hidden = true; onOpenAction?.(go); }
