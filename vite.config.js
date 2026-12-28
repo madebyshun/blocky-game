@@ -69,7 +69,7 @@ export default defineConfig(({ mode }) => {
     build: {
       chunkSizeWarningLimit: 800,
       // every page (gallery.html: every building design, linked from the launch thread)
-      rollupOptions: { input: { main: 'index.html', approve: 'approve.html', builders: 'builders.html', collection: 'collection.html', claim: 'claim.html', agents: 'agents.html', docs: 'docs.html', flywheel: 'flywheel.html', metrics: 'metrics.html', about: 'about.html', gallery: 'gallery.html', recap: 'recap.html', weekly: 'weekly.html', blocky: 'blocky.html', vote: 'vote.html', deploy: 'deploy.html', home: 'home.html', base: 'base.html', dash: 'dash.html' } },
+      rollupOptions: { input: { main: 'index.html', approve: 'approve.html', builders: 'builders.html', collection: 'collection.html', claim: 'claim.html', agents: 'agents.html', docs: 'docs.html', flywheel: 'flywheel.html', metrics: 'metrics.html', about: 'about.html', gallery: 'gallery.html', recap: 'recap.html', weekly: 'weekly.html', blocky: 'blocky.html', vote: 'vote.html', deploy: 'deploy.html', home: 'home.html', base: 'base.html', dash: 'dash.html', signin: 'signin.html' } },
     },
     plugins: [
       {

@@ -216,6 +216,10 @@
       "destination": "/approve.html"
     },
     {
+      "source": "/signin",
+      "destination": "/signin.html"
+    },
+    {
       "source": "/dash",
       "destination": "/dash.html"
     },

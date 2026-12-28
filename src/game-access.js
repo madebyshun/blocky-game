@@ -15,6 +15,14 @@ const save = (v) => { memory = v; try { if (v) localStorage.setItem(KEY, JSON.st
 // the X handle of that pass, for showing who played
 export const gameHandle = () => { const m = load(); return m?.ok && m.handle ? m.handle : ''; };
 export const gamePass = () => { const m = load(); return m?.ok && m.pass ? m.pass : ''; };
+// Inside another site's window (Quadra's): X refuses to be framed and this frame's storage is not the site's, so the
+// sign-in happens in a window of its own (/signin, src/signin.js) and this page collects its pass with a claim.
+export const framed = () => { try { return window.self !== window.top; } catch { return true; } };
+const POLL = 2000; // how often a framed page asks whether its sign-in window has finished
+const CLAIM_MS = 600000; // as long as the server keeps a claim
+const GONE = 3; // asks after its window closed before giving up
+const randomHex = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, '0')).join('');
+export const signinUrl = (claim, fresh = false) => `/signin#claim=${claim}${fresh ? '&fresh=1' : ''}`;
 const post = (body) => fetch('/api/game-access', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) });
 
 // 'approved' | 'pending' | 'rejected' | 'none' (no request from this browser) | 'offline' (couldn't ask)
@@ -96,6 +104,7 @@ function ask(canClose, status) {
       dlg.querySelector('form').addEventListener('submit', async (e) => {
         e.preventDefault();
         if (go.disabled) return;
+        if (framed()) return fromFrame(false);
         go.disabled = true; label.textContent = 'Opening X…';
         dlg.querySelector('.ga-msg').textContent = '';
         try {
@@ -109,6 +118,44 @@ function ask(canClose, status) {
         }
       });
       if (dlg.open) go.focus();
+    }
+    // the sign-in window: opened inside the click, then this page asks the server for its pass until it is done
+    function fromFrame(fresh) {
+      const claim = randomHex(32);
+      const win = window.open(signinUrl(claim, fresh), 'basecity-signin', 'popup,width=480,height=700');
+      if (!win) return form('Your browser blocked the sign-in window. Allow pop-ups for this page, or open BaseCity in a new tab.');
+      clearTimeout(timer);
+      dlg.innerHTML = `
+        <div class="ga-wait" tabindex="-1" role="status">
+          ${head('Finish in the X window', 'Sign in with X in the window that opened. The game carries on here by itself.')}
+          ${pass({ stamp: 'Waiting for X', tone: 'blank busy' })}
+          <button type="button" class="ga-again">Back</button>
+          ${later}
+        </div>`;
+      fill({ name: 'Your pass' });
+      dlg.querySelector('.ga-name span').textContent = 'Printing when you sign in';
+      dlg.querySelector('.ga-again').addEventListener('click', () => { clearTimeout(timer); try { win.close(); } catch { /* not ours to close */ } form(); });
+      if (dlg.open) dlg.querySelector('.ga-wait').focus();
+      const until = Date.now() + CLAIM_MS;
+      let gone = 0;
+      const ask = () => {
+        timer = setTimeout(async () => {
+          const mine = timer;
+          let j = null;
+          try {
+            const res = await post({ claim });
+            if (res.ok) j = await res.json();
+            else if (res.status !== 404) throw Object.assign(new Error((await res.json().catch(() => ({}))).error || 'Could not finish signing in. Try again.'), { ours: true });
+          } catch (err) { if (err.ours) { if (!finished && mine === timer) form(err.message); return; } }
+          if (finished || mine !== timer) return; // closed, or on to another try, meanwhile
+          if (j?.pass) { save({ pass: j.pass, ok: j.status === 'approved', handle: j.handle, name: j.name, avatar: j.avatar }); return show(j.status); }
+          if (win.closed) gone += 1;
+          if (gone > GONE) return form('The X window was closed before you signed in. Try again.');
+          if (Date.now() > until) return form('That took too long. Try again.');
+          ask();
+        }, POLL);
+      };
+      ask();
     }
     const plain = (err) => (err.name === 'TimeoutError' || err instanceof TypeError ? 'No connection. Try again.' : err.ours ? err.message : 'X sign-in didn\'t work. Try again.');
     async function send(token) {
@@ -145,6 +192,7 @@ function ask(canClose, status) {
       fill(mine?.handle ? mine : { name: 'Your request' });
       if (!mine?.handle) dlg.querySelector('.ga-name span').textContent = 'Sent from this browser';
       dlg.querySelector('.ga-again').addEventListener('click', async (e) => { // the old request stays valid until a new one is sent
+        if (framed()) { clearTimeout(timer); return fromFrame(true); } // its sign-in window forgets the last X account
         e.target.disabled = true; clearTimeout(timer);
         await forgetXSignIn().catch(() => {});
         if (!finished) form();
