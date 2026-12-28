@@ -16,7 +16,7 @@ await _testAdd('x:2', { x: { id: '2', handle: 'bob' }, status: 'approved' }, bob
 await _testAdd('x:3', { x: { id: '3', handle: 'wait' }, status: 'pending' }, wait);
 
 // nothing saved yet: an empty answer, not an error
-assert.deepEqual((await call({ method: 'GET', query: { x: '1' }, pass: ann })).body, { id: 'x:1', state: null });
+assert.deepEqual((await call({ method: 'GET', query: { x: '1' }, pass: ann })).body, { id: 'x:1', address: '', state: null }); // no wallet yet: kept under the X account
 // a builder from basecity.space, saved with the pass
 const city = { xp: 9000, silicon: 2896, chips: 1590, plot: { claimed: true, name: 'Ann HQ' }, passport: ['aero'], usdcReceipts: [{ itemId: 'pickaxe-3', txHash: '0x' + 'a'.repeat(64) }] };
 const saved = await call({ body: { state: city }, pass: ann });

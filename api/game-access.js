@@ -15,6 +15,8 @@
 // this browser ask again without signing in; the list keeps its hash.
 // KV: one hash, `<KV_KEY>:game-access`:
 //   x:<X account id>   -> { x: { id, handle, name, avatar }, wallet, at, seenAt, status, decidedAt }
+//                         wallet: the Base wallet Privy made for this X account at sign-in. Game Mode progress is
+//                         kept under it (api/rpg-state.js); X only says who the player is.
 //   <the pass's hash>  -> { ref: 'x:<X account id>' }, or a request from when the door asked for an email
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { env, kv, KEY_BASE, useKv } from './_store.js';
@@ -52,7 +54,9 @@ export function xProfile(user) {
   const x = accounts.find((a) => a?.type === 'twitter_oauth');
   if (!x || !/^\d{1,24}$/.test(String(x.subject))) return null;
   const avatar = String(x.profile_picture_url || '');
-  const wallet = accounts.find((a) => a?.type === 'wallet' && /^0x[0-9a-fA-F]{40}$/.test(a.address))?.address || '';
+  // the wallet Privy made for this account comes first; one the player linked themself only when there is no other
+  const wallets = accounts.filter((a) => a?.type === 'wallet' && /^0x[0-9a-fA-F]{40}$/.test(a.address) && (a.chain_type || 'ethereum') === 'ethereum');
+  const wallet = (wallets.find((a) => a.wallet_client_type === 'privy' || a.connector_type === 'embedded') || wallets[0])?.address || '';
   return {
     x: { id: String(x.subject), handle: /^\w{1,20}$/.test(x.username || '') ? x.username : '', name: text(x.name, 60), avatar: /^https:\/\/pbs\.twimg\.com\/[\w./-]{1,300}$/.test(avatar) ? avatar : '' },
     wallet,
@@ -60,7 +64,7 @@ export function xProfile(user) {
 }
 
 // what a visitor sees on their own pass
-const who = (r) => (r.x ? { handle: r.x.handle, name: r.x.name, avatar: r.x.avatar } : {});
+const who = (r) => (r.x ? { handle: r.x.handle, name: r.x.name, avatar: r.x.avatar, wallet: r.wallet || '' } : {});
 
 // ---------- storage: Upstash answers an error without a result, which must never read as "fine" ----------
 async function read(id) {
@@ -92,14 +96,15 @@ async function list() {
   return out;
 }
 
-// Whose pass is this? An accepted player's X account ({ id: 'x:<id>', name }), or null. The season board uses it
+// Whose pass is this? An accepted player's X account ({ id: 'x:<id>', wallet, name }), or null. The season board uses it
 // so a run counts for the X account the player signed in with, no wallet needed. Throws when storage can't answer.
 export async function passPlayer(pass) {
   if (typeof pass !== 'string' || pass.length < 20 || pass.length > 100) return null;
   let request = await read(sha(pass));
   if (request?.ref) { const id = request.ref; request = await read(id); if (request) request = { ...request, id }; }
   if (!request?.id?.startsWith('x:') || request.status !== 'approved') return null;
-  return { id: request.id, name: request.x?.handle ? `@${request.x.handle}` : text(request.x?.name, 20) || 'Builder' };
+  const wallet = /^0x[0-9a-fA-F]{40}$/.test(request.wallet || '') ? request.wallet.toLowerCase() : '';
+  return { id: request.id, wallet, name: request.x?.handle ? `@${request.x.handle}` : text(request.x?.name, 20) || 'Builder' };
 }
 // The team's answer for each of these ids, in one read: 'approved', 'pending', 'rejected', or null for an id that is
 // not on the list (a wallet, say). The season board uses it to drop a declined player at once.

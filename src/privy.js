@@ -219,16 +219,34 @@ export async function loginWithPrivyOAuth(providerName, { returnToPlay = true } 
 }
 
 // ---------- the game's door (src/game-access.js): sign in with X, then prove it to our server with a token ----------
-// The token of an X sign-in this browser already has, or null.
+// Every X sign-in comes with a Base wallet: Game Mode keeps the player's progress under its address. This makes the
+// wallet when the account has none yet and waits for it, for a while: a wallet that cannot be made (Privy's frame
+// refused, a slow network) must not lock the door, and the server keeps that player under their X account until the
+// next sign-in makes it. Resolves the address, or '' when there is none yet.
+const WALLET_WAIT_MS = 20000;
+let walletMaking = null;
+async function ensureXWallet(client, user) {
+  const has = () => privySdk.getUserEmbeddedEthereumWallet(user)?.address || '';
+  if (has()) return has();
+  walletMaking ||= (async () => {
+    const created = await client.embeddedWallet.create({});
+    const u = created?.user || (await client.user.get())?.user;
+    return privySdk.getUserEmbeddedEthereumWallet(u)?.address || '';
+  })().catch(() => '').finally(() => { walletMaking = null; });
+  return Promise.race([walletMaking, new Promise((ok) => { setTimeout(() => ok(''), WALLET_WAIT_MS); })]);
+}
+// The token of an X sign-in this browser already has, or null. Its wallet is made first when it has none: the server
+// reads the account from Privy when it gets the token, and finds the wallet there.
 export async function xToken() {
   const client = await ensurePrivy();
   const { user } = await client.user.get().catch(() => ({}));
   if (!user?.linked_accounts?.some((a) => a.type === 'twitter_oauth')) return null;
+  await ensureXWallet(client, user).catch(() => '');
   return client.getAccessToken();
 }
-// Back from X: finish the sign-in. The wallet that comes with it may fail or take its time; the door doesn't wait for it.
+// Back from X: finish the sign-in, wallet included (handlePrivyOAuthCallback makes it). xToken then makes sure of it.
 export async function finishXSignIn() {
-  await Promise.race([handlePrivyOAuthCallback().catch(() => {}), new Promise((ok) => { setTimeout(ok, 15000); })]);
+  await Promise.race([handlePrivyOAuthCallback().catch(() => {}), new Promise((ok) => { setTimeout(ok, WALLET_WAIT_MS); })]);
   return xToken();
 }
 export async function forgetXSignIn() {
