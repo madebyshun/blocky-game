@@ -1842,6 +1842,34 @@ body.in-rift :is(.play-minimap, .gm-qtracker, .play-dock, .gm-emotes, .play-cta-
 .rc-note { margin: 6px 16px 0; font: 600 12px Inter, sans-serif; color: #cbd5e1; text-align: center; }
 .rc-acts { display: flex; gap: 8px; padding: 14px 16px 16px; justify-content: center; flex-wrap: wrap; }
 .rc-acts a.btn { text-decoration: none; }
+/* going down, and a Night Shift that fell: what happened, then one clear way on */
+.rc-down, .rc-night { width: min(440px, 100%); }
+.rc-lead { margin: 14px 18px 0; font: 600 14.5px/1.5 Inter, sans-serif; color: #d5dbe7; }
+.rc-bad { color: #ff9aa8; } .rc-good { color: #7be0a0; }
+.rc-tip { margin: 12px 16px 0; padding: 12px 14px; border-radius: 10px; background: #1a2130; display: grid; gap: 4px; }
+.rc-tip b { font: 700 14.5px Inter, sans-serif; color: #fff; } .rc-tip span { font: 500 13.5px/1.45 Inter, sans-serif; color: #c3cbda; }
+.rc-note.rc-left { text-align: left; margin: 12px 18px 0; font-size: 13.5px; line-height: 1.5; }
+.rc-note.rc-warn { color: #ffd98a; font-size: 13.5px; margin-top: 12px; }
+.rc-acts.rc-col { flex-direction: column; align-items: stretch; gap: 8px; }
+.rc-acts.rc-col .btn { min-height: 46px; font-size: 15px; font-weight: 700; }
+.rc-acts.rc-col small { text-align: center; font: 500 12.5px Inter, sans-serif; color: #c3cbda; }
+.rc-acts.rc-minor { padding-top: 0; flex-wrap: nowrap; } .rc-acts.rc-minor .btn { flex: 1; min-height: 42px; text-align: center; }
+.rc-waves { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 8px 0 10px; }
+.rc-waves i { height: 9px; border-radius: 5px; background: rgba(255, 255, 255, 0.2); } .rc-waves i.on { background: #7be0a0; }
+.rc-top em { font-style: normal; color: #ffd23f; }
+.rc-loss { display: flex; justify-content: space-between; gap: 16px; margin: 14px 16px 0; padding: 12px 14px; border-radius: 10px; background: #2a161c; font: 600 14px Inter, sans-serif; color: #e2e8f0; }
+.rc-loss b { color: #ff9aa8; }
+.rc-need { margin: 12px 16px 0; padding: 12px 14px; border-radius: 10px; background: #1a2130; display: grid; gap: 8px; font: 600 14px Inter, sans-serif; color: #e2e8f0; }
+.rc-need > div { display: flex; justify-content: space-between; } .rc-need em { font-style: normal; } .rc-need em.bad { color: #ff9aa8; } .rc-need em.ok { color: #7be0a0; }
+/* the goal card: steps, and Chips waiting on the plot */
+.fs-steps { margin: 0; padding: 0; list-style: none; counter-reset: fs; display: grid; gap: 5px; }
+.fs-steps li { counter-increment: fs; display: flex; align-items: center; gap: 8px; font: 600 12.5px Inter, sans-serif; color: #fff; }
+.fs-steps li::before { content: counter(fs); flex: none; width: 20px; height: 20px; border-radius: 50%; background: #ffd23f; color: #0b1220; font: 800 11px Inter, sans-serif; display: grid; place-items: center; }
+.fs-steps li.ok { color: #7be0a0; } .fs-steps li.ok::before { content: '✓'; background: #7be0a0; }
+.qt-gift { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; padding: 8px 10px; border-radius: 6px; background: rgba(255, 210, 63, 0.1); border: 1px solid rgba(255, 210, 63, 0.6); }
+.qt-gift small { display: block; font: 600 11px Inter, sans-serif; color: #d5dbe7; } .qt-gift b { font: 800 18px Inter, sans-serif; color: #ffd23f; }
+.qt-gift .qt-claim { background: #ffd23f; padding: 7px 12px; font-size: 12px; border-radius: 6px; }
+.play-cta-btn[data-gift]:not([data-gift=""])::after { content: attr(data-gift); position: absolute; right: -6px; top: -12px; padding: 3px 8px; border-radius: 12px; background: #ffd23f; color: #14100a; font: 800 12px Inter, sans-serif; }
 
 /* Item Guide (I) */
 .gm-modal-wrap > .ig { width: min(880px, 100%); display: flex; flex-direction: column; overflow: hidden; }

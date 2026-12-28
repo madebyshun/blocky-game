@@ -87,7 +87,8 @@ export const MAX_GEAR_LV = 5;
 
 // Once the gear is maxed, spare silicon, chips and cores go into City Trophies: a star by your name, nothing more.
 // Each one costs more than the last, so there is always something left to work toward.
-export const RIG_CAP = 240; // chips the rigs hold before you collect
+export const RIG_CAP = 240; // chips the rigs hold before you collect, at least: they hold a full day of what they make
+export const DEATH_MAX_LOSS = 20; // Silicon dropped when you go down in the city, at most
 export const trophyCost = (owned = 0) => ({ si: 400 + 150 * owned, chips: 180 + 70 * owned, cores: 8 + 3 * owned });
 
 // The colour of your slash, your bolts and your dash. Looks only: it changes no number.
@@ -1377,7 +1378,8 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     if (plotBuffs.rigChipsHr <= 0) return 0;
     const hrs = Math.max(0, (Date.now() - (state.plot.lastHarvestAt || Date.now())) / 3600000);
     const totalMult = buffs.chipMult * (1 + plotBuffs.yieldBonus);
-    return Math.min(RIG_CAP, Math.floor(hrs * plotBuffs.rigChipsHr * totalMult));
+    // a day away loses nothing: the rigs hold 24 hours of their own output
+    return Math.min(Math.max(RIG_CAP, Math.floor(24 * plotBuffs.rigChipsHr * totalMult)), Math.floor(hrs * plotBuffs.rigChipsHr * totalMult));
   }
 
   function renderPlotStudio() {
@@ -2269,7 +2271,54 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     onHeal?.();
     return true;
   }
-  function recordDeath() { state.stats.deaths += 1; const lost = Math.floor(state.silicon * 0.1); state.silicon -= lost; saveState(); return lost; }
+  // Going down in the city costs a little Silicon: a tenth, never more than 20, and the first time each day nothing.
+  // In a Night Shift it costs none: the structures that break are the price there.
+  function recordDeath({ free = false } = {}) {
+    state.stats.deaths += 1;
+    const today = new Date().toISOString().slice(0, 10);
+    // kept on this device, beside the save: the server keeps only the stats it knows, and would drop it
+    let seen = ''; try { seen = localStorage.getItem('basecity:deathDay') || ''; } catch { /* none */ }
+    const firstToday = seen !== today;
+    try { localStorage.setItem('basecity:deathDay', today); } catch { /* none */ }
+    const lost = free || firstToday ? 0 : Math.min(DEATH_MAX_LOSS, Math.floor(state.silicon * 0.1));
+    state.silicon -= lost;
+    saveState();
+    return { lost, firstToday: firstToday && !free, left: state.silicon };
+  }
+  // what it takes to put the broken structures back, and whether the player has it
+  function repairQuote() {
+    const broken = Object.keys(state.plot.damaged || {}).filter((k) => state.plot.placements[k]);
+    const cost = broken.reduce((acc, k) => {
+      const it = SHOP_CATALOG.find((x) => x.id === normPlacement(state.plot.placements[k])?.id);
+      return { si: acc.si + Math.ceil((it?.buildSi || 8) / 2), chips: acc.chips + Math.ceil((it?.buildChips || 2) / 2) };
+    }, { si: 0, chips: 0 });
+    return { broken: broken.length, si: cost.si, chips: cost.chips, haveSi: state.silicon, haveChips: state.chips,
+      needSi: Math.max(0, cost.si - state.silicon), needChips: Math.max(0, cost.chips - state.chips),
+      ok: broken.length > 0 && state.silicon >= cost.si && state.chips >= cost.chips };
+  }
+  function repairAll() {
+    const q = repairQuote();
+    if (!q.ok) return false;
+    state.silicon -= q.si;
+    state.chips -= q.chips;
+    state.plot.damaged = {};
+    addXp(20);
+    saveState(true);
+    rebuildPlot3D();
+    return true;
+  }
+  // collect what the Chip Rigs made, from anywhere
+  function harvestRigs() {
+    const amt = pendingRigChips();
+    if (amt <= 0) return 0;
+    state.chips += amt;
+    state.plot.lastHarvestAt = Date.now();
+    addXp(15);
+    bumpDaily('plot_act', 1);
+    saveState();
+    return amt;
+  }
+  const countOnPlotLive = (id, withBroken = false) => Object.entries(state.plot.placements || {}).filter(([k, p]) => normPlacement(p)?.id === id && (withBroken || !state.plot.damaged?.[k])).length;
   // where each structure on the plot stands in the world, for the Night Shift
   function getPlotStructures() {
     const out = [];
@@ -2314,6 +2363,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     get account() { return getWallet().account || ''; },
     getCombatProfile, setWeapon, spendSilicon, spendEnergy, grantLoot, recordKills, recordRun, recordDeath,
     grantEnergy(n) { rechargeEnergy(); state.energy = Math.min(state.maxEnergy, state.energy + n); },
+    repairQuote, repairAll, harvestRigs, pendingRigChips, turretsUp: (withBroken = false) => countOnPlotLive('turret', withBroken),
     getPlotStructures, breakStructures, setCityDefended, craftFab, recordOutbreak, syncRiftTier, claimRaid, grantRaid, buySkin, grantSkin,
     get riftTier() { return Math.max(1, state.stats.riftTier || 1); },
     get raidClaimed() { return [...state.raidClaimed]; },

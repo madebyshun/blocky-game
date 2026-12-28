@@ -244,8 +244,16 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       const kills = Math.min(3, world.stats.kills || 0);
       return { ...first, title: first.flag === 'fought' ? `${first.title} · ${kills}/3` : first.title, label: `FIRST SHIFT · ${firstShiftStops.indexOf(first) + 1}/${firstShiftStops.length}` };
     }
-    const j = journeyStops.find((g) => !g.done(world));
-    return j ? { ...j, label: `NEXT GOAL · ${journeyStops.indexOf(j) + 1}/${journeyStops.length}` } : null;
+    let j = journeyStops.find((g) => !g.done(world));
+    const jAt = journeyStops.indexOf(j) + 1;
+    // a Night Shift with no turret is lost at the first wave: the step before it is building one
+    if (j?.id === 'beacon' && j.title === 'Hold a Night Shift') {
+      const built = world.turretsUp() > 0;
+      j = { ...j, steps: [['Build a Chip Turret', built], ['Hold 5 waves', false]],
+        ...(built ? { cta: 'Go to the Night Shift', hint: 'Glitches roam there. Fill your health before you go.' }
+          : { id: 'plot-studio', cta: 'Build a turret', hint: 'A turret shoots the Glitches that come for your plot. Without one the shift falls at once.' }) };
+    }
+    return j ? { ...j, label: `NEXT GOAL · ${jAt}/${journeyStops.length}` } : null;
   }
 
   const world = createGameWorld({
@@ -336,6 +344,11 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       const destination = e.target.closest('[data-shift-go]')?.dataset.shiftGo;
       if (destination) { routeFirstShift(destination); return; }
       if (e.target.closest('[data-cup-board]')) { openTasks('season'); return; }
+      if (e.target.closest('[data-qt-harvest]')) {
+        const got = world.harvestRigs();
+        if (got) toast('HARVESTED', `+${got} AI Chips`, 'From your Chip Rigs');
+        syncUserPill(); renderQuestTracker(); return;
+      }
       const claimId = e.target.closest('[data-qt-claim]')?.dataset.qtClaim;
       if (claimId) { world.claimDailyMission(claimId); return; }
       const how = e.target.closest('[data-qt-how]')?.dataset.qtHow;
@@ -359,6 +372,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   const contractPay = (m) => `+${m.rewardSi} Si · +${m.rewardChips} Chips${m.rewardCores ? ` · +${m.rewardCores} Core${m.rewardCores > 1 ? 's' : ''}` : ''}`;
 
   function routeFirstShift(id) {
+    if (id === 'plot-studio') { if (!modalOpen()) world.openPlotStudio(); return; }
     if (id === 'outbreak') { const o = combat.outbreak; if (o && !modalOpen()) navigateTo(o.x, o.z, `Outbreak · ${o.name}`); return; }
     const node = GAME_NODES.find((entry) => entry.id === id);
     if (!node || modalOpen()) return;
@@ -405,16 +419,20 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     if (questBtn) questBtn.classList.toggle('has-claim', readyCount > 0);
     if (questBtn) questBtn.dataset.claims = readyCount ? String(readyCount) : '';
     trackerEl.classList.toggle('first-shift-active', Boolean(nextStop));
+    const rigGift = world.pendingRigChips();
+    if (ctaBtn) ctaBtn.dataset.gift = rigGift >= 20 ? `+${rigGift}` : '';
     trackerEl.innerHTML = `
       ${nextStop ? `<div class="first-shift">
         <span>${nextStop.label}</span>
         <strong>${nextStop.title}</strong>
+        ${nextStop.steps ? `<ol class="fs-steps">${nextStop.steps.map(([t, ok]) => `<li class="${ok ? 'ok' : ''}">${t}</li>`).join('')}</ol>` : ''}
         <p>${nextStop.hint}${nextStop.why ? ` <em class="fs-why">${nextStop.why}</em>` : ''}</p>
-        <button type="button" class="btn primary" data-shift-go="${nextStop.id}">Set GPS</button>
+        <button type="button" class="btn primary" data-shift-go="${nextStop.id}">${nextStop.cta || 'Set GPS'}</button>
       </div>` : ''}
       ${obLeft && nextStop?.id !== 'outbreak' ? `<div class="qt-ob${ob.fighting ? ' fight' : ''}"><div><b>OUTBREAK${ob.fighting ? ` · ${Math.max(0, ob.total - ob.left)} / ${ob.total} CLEARED` : ''}</b>${ob.fighting
         ? `<div class="qt-bar"><i style="width:${ob.total ? Math.round((1 - ob.left / ob.total) * 100) : 0}%"></i></div><small>Clear them all for the chest: +90 Si · +45 Chips · +2 Cores</small>`
         : `<small>${esc(ob.name)} · ends in ${obLeft}m · clear it for a chest</small>`}</div>${ob.fighting ? '' : '<button type="button" class="qt-claim qt-go" data-shift-go="outbreak">Go ›</button>'}</div>` : ''}
+      ${rigGift >= 20 ? `<div class="qt-gift"><div><small>Your Chip Rigs made</small><b>+${rigGift} Chips</b></div><button type="button" class="qt-claim" data-qt-harvest="1">Collect</button></div>` : ''}
       ${cupChip()}
       <div class="qt-head" data-qt-toggle="1">
         ${itemIcon('quest-medal', 16)}
@@ -962,6 +980,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         pos.set(back.x, 0, back.z + 1.5);
         riftReturn = null;
       },
+      onDeath: (d) => showDownCard(d),
       onRunEnd: (sum) => { showRunCard(sum); syncUserPill(); renderQuestTracker(); season.view(true).then(applySeason).catch(() => {}); },
       onOutbreak: () => { syncUserPill(); renderQuestTracker(); },
     },
@@ -1167,6 +1186,93 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   runCard.className = 'gm-modal-wrap';
   runCard.hidden = true;
   document.body.appendChild(runCard);
+  // Going down in the city: why, one thing to do about it, and a way on
+  function showDownCard(d) {
+    if (!active) return;
+    const why = d.around > 1 ? `${d.around} Glitches were on you at once.` : d.around === 1 ? 'A Glitch caught you with your guard down.' : 'The Glitches got through.';
+    const loss = d.lost ? `You dropped <b class="rc-bad">${d.lost} Silicon</b>, ${d.left.toLocaleString()} left.` : d.firstToday ? 'First time today: <b class="rc-good">no Silicon lost</b>.' : 'No Silicon lost.';
+    const tip = d.kits > 0
+      ? `You still have ${d.kits} Patch Kit${d.kits > 1 ? 's' : ''}. Press <b>H</b> in a fight to heal 50 HP.`
+      : 'You are out of Patch Kits. Make one in Craft (U): it heals 50 HP in a fight.';
+    runCard.innerHTML = `
+      <div class="td rc-card rc-down" role="dialog" aria-modal="true" aria-label="You went down">
+        <div class="rc-top lose"><b>YOU WENT DOWN</b></div>
+        <p class="rc-lead"><span>${why}</span> ${loss}</p>
+        <div class="rc-tip"><b>Next time, keep your distance</b><span>Dash (Q) out when red shows on the ground, and fight from the edge of the pack.</span></div>
+        <p class="rc-note rc-left">${tip}</p>
+        <div class="rc-acts rc-col">
+          <button class="btn primary" type="button" data-rc="close">Get up, keep playing</button>
+          ${d.kits > 0 ? '' : '<button class="btn" type="button" data-rc="craft">Open Craft (U)</button>'}
+        </div>
+      </div>`;
+    runCard.hidden = false;
+    runCard.querySelector('[data-rc="close"]').onclick = () => { runCard.hidden = true; };
+    const craft = runCard.querySelector('[data-rc="craft"]');
+    if (craft) craft.onclick = () => { runCard.hidden = true; openCraft(); };
+  }
+
+  // A Night Shift that fell: how far it got, what it cost, and one button that repairs and goes again
+  function showNightLoss(r, share, counted) {
+    const TOTAL = 5;
+    const draw = () => {
+      const q = world.repairQuote();
+      const turrets = world.turretsUp(true); // the ones standing on the plot, broken or not
+      const need = [q.needSi ? `${q.needSi} Silicon` : '', q.needChips ? `${q.needChips} Chips` : ''].filter(Boolean).join(' and ');
+      runCard.innerHTML = `
+        <div class="td rc-card rc-night" role="dialog" aria-modal="true" aria-label="Night Shift result">
+          <div class="rc-top lose">
+            <small>NIGHT SHIFT · SEASON 1</small>
+            <b>You held ${r.waves}/${TOTAL} waves</b>
+            <div class="rc-waves" role="img" aria-label="${r.waves} of ${TOTAL} waves held">${Array.from({ length: TOTAL }, (_, i) => `<i class="${i < r.waves ? 'on' : ''}"></i>`).join('')}</div>
+            <span>${r.bodies || r.kills} Glitches cleared · <em>+${r.points.toLocaleString()} season points</em></span>
+          </div>
+          ${q.broken ? `<div class="rc-loss"><span>Structures broken, their bonuses paused</span><b>${q.broken}</b></div>` : ''}
+          <p class="rc-note">No Silicon is lost in a Night Shift.${counted ? ` ${esc(counted)}` : ''}</p>
+          ${!q.broken ? '' : q.ok ? `
+            <div class="rc-acts rc-col">
+              <button class="btn primary" type="button" data-rc="retry">Repair and try again · ${q.si} Si · ${q.chips} Chips</button>
+              <small>You have ${q.haveSi.toLocaleString()} Si · ${q.haveChips.toLocaleString()} Chips${turrets < 3 ? ` · ${turrets}/3 turrets: one more holds longer` : ''}</small>
+            </div>` : `
+            <div class="rc-need"><b>To repair ${q.broken} structure${q.broken > 1 ? 's' : ''}</b>
+              <div><span>Silicon</span><em class="${q.needSi ? 'bad' : 'ok'}">${Math.min(q.haveSi, q.si)}/${q.si}${q.needSi ? ` · ${q.needSi} short` : ' · enough'}</em></div>
+              <div><span>Chips</span><em class="${q.needChips ? 'bad' : 'ok'}">${Math.min(q.haveChips, q.chips)}/${q.chips}${q.needChips ? ` · ${q.needChips} short` : ' · enough'}</em></div>
+            </div>
+            <div class="rc-acts rc-col">
+              <button class="btn primary" type="button" data-rc="${q.needSi ? 'mine' : 'fab'}">${q.needSi ? `Mine ${q.needSi} more Silicon` : `Make ${q.needChips} more Chips`}</button>
+              <small>${q.needSi ? 'At the River Silicon Quarry. Come back and repair in your plot (P).' : 'At the Chip Fab. Come back and repair in your plot (P).'}</small>
+            </div>`}
+          <div class="rc-acts rc-minor">
+            <button class="btn" type="button" data-rc="close">Later</button>
+            <button class="btn" type="button" data-rc="board">Season board</button>
+            <a class="btn" href="${share}" target="_blank" rel="noopener">Share</a>
+          </div>
+        </div>`;
+      runCard.hidden = false;
+      runCard.querySelector('[data-rc="close"]').onclick = () => { runCard.hidden = true; };
+      runCard.querySelector('[data-rc="board"]').onclick = () => { runCard.hidden = true; openTasks('season'); };
+      const go = (id) => { runCard.hidden = true; routeFirstShift(id); };
+      runCard.querySelector('[data-rc="mine"]')?.addEventListener('click', () => go('quarry'));
+      runCard.querySelector('[data-rc="fab"]')?.addEventListener('click', () => go('fab'));
+      runCard.querySelector('[data-rc="retry"]')?.addEventListener('click', () => {
+        if (!world.repairAll()) { draw(); return; }
+        syncUserPill(); renderQuestTracker();
+        const up = world.turretsUp();
+        runCard.innerHTML = `
+          <div class="td rc-card rc-night" role="dialog" aria-modal="true" aria-label="Plot repaired">
+            <div class="rc-top win"><b>Plot repaired!</b><span>${q.broken} structure${q.broken > 1 ? 's' : ''} back online · ${up} turret${up === 1 ? '' : 's'} guarding your plot</span></div>
+            <p class="rc-note rc-warn">Wave 4 brings the big ones. Dash with <b>Q</b>, heal with <b>H</b>.</p>
+            <div class="rc-acts rc-col">
+              <button class="btn primary" type="button" data-rc="start">Start the Night Shift</button>
+              <button class="btn" type="button" data-rc="close">Later</button>
+            </div>
+          </div>`;
+        runCard.querySelector('[data-rc="close"]').onclick = () => { runCard.hidden = true; };
+        runCard.querySelector('[data-rc="start"]').onclick = () => { runCard.hidden = true; world.closeAll(); combat?.startNight(); };
+      });
+    };
+    draw();
+  }
+
   function showRunCard(r) {
     const title = r.mode === 'rift' ? (r.boss ? 'THE RUGGER IS DOWN' : r.won ? 'RIFT CLEARED' : r.left ? 'LEFT THE RIFT' : 'RUGGED IN THE RIFT') : (r.won ? 'PLOT HELD' : r.left ? 'SHIFT CALLED OFF' : 'THE PLOT FELL');
     // the board shows an X player by handle, so the card does too
@@ -1182,6 +1288,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       ? `${r.boss ? `I took down The Rugger${tierTxt ? ` on${tierTxt}` : ''}` : `I cleared ${r.waves} waves`} in the BaseCity Rift${r.boss ? '' : tierTxt}: ${r.bodies || r.kills} Glitches, ${r.points.toLocaleString()} pts.`
       : `${r.won ? 'I held my plot through a Night Shift' : r.left ? 'I fought a Night Shift on my plot' : 'Glitches broke into my plot'} in BaseCity: ${r.bodies || r.kills} cleared, ${r.points.toLocaleString()} pts.`;
     const share = `https://x.com/intent/post?text=${encodeURIComponent(`${line}${myCrew ? ` [${myCrew}]` : ''} Come defend the city on Base 🟦`)}&url=${encodeURIComponent(r.counted?.shareId ? `https://www.basecity.space/run/${r.counted.shareId}` : 'https://www.basecity.space')}`; // a counted run has its own card (api/run.js)
+    if (r.mode === 'night' && !r.won && !r.left) { showNightLoss(r, share, counted); return; }
     runCard.innerHTML = `
       <div class="td rc-card" role="dialog" aria-modal="true" aria-label="Run result">
         <div class="rc-top ${r.won || r.boss ? 'win' : 'lose'}">

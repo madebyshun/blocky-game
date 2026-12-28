@@ -468,8 +468,13 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     hp = 0; dead = true; respawnT = 3; lunge = null; dashT = 0;
     world.getCombatProfile();
     if (run?.mode === 'rift') { say('YOU GOT RUGGED', 'The Rift spits you out', 3); endRun(false); return; }
-    const lost = world.recordDeath();
-    say('YOU GOT RUGGED', lost ? `Dropped ${lost} silicon · back on your feet in 3s` : 'Back on your feet in 3s', 3);
+    const night = run?.mode === 'night';
+    const { pos } = getPlayer();
+    const around = enemies.filter((e) => Math.hypot(e.group.position.x - pos.x, e.group.position.z - pos.z) < 9).length;
+    const d = world.recordDeath({ free: night });
+    if (night) { say('YOU WENT DOWN', 'No Silicon lost in a Night Shift · back on your feet in 3s', 3); return; }
+    say('YOU WENT DOWN', d.lost ? `Dropped ${d.lost} silicon · back on your feet in 3s` : 'Back on your feet in 3s', 3);
+    hooks.onDeath?.({ ...d, around, kits: world.getCombatProfile().kits ?? 0 });
   }
 
   function heal(n) {
@@ -712,12 +717,13 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     quarryCd -= dt;
     const kills = world.stats.kills || 0;
     const here = enemies.filter((e) => e.zone === 'quarry').length;
-    const cap = kills < 3 ? 2 : kills < 30 ? 4 : 5; // the first ones come two at a time
+    const newcomer = (prog.level || 1) < 5; // below level 5 the quarry stays gentle: small Glitches, two at a time
+    const cap = kills < 3 || newcomer ? 2 : kills < 30 ? 4 : 5; // the first ones come two at a time
     if (quarryCd <= 0 && here < cap) {
-      quarryCd = kills < 3 ? 2.2 : rnd(4, 7);
+      quarryCd = kills < 3 ? 2.2 : newcomer ? rnd(7, 11) : rnd(4, 7);
       const a = rnd(0, Math.PI * 2), r = rnd(6, 10);
       const roll = Math.random();
-      const type = kills >= 15 && roll < 0.12 ? 'golem' : kills >= 5 && roll < 0.35 ? 'wisp' : 'bug';
+      const type = newcomer ? 'bug' : kills >= 15 && roll < 0.12 ? 'golem' : kills >= 5 && roll < 0.35 ? 'wisp' : 'bug';
       spawn(type, QUARRY.x + Math.cos(a) * r, QUARRY.z + Math.sin(a) * r * 0.7, { aggro: true, zone: 'quarry' }); // they come for whoever is digging
       if (!hintShown && kills < 3) { hintShown = true; say('GLITCHES!', touchy ? 'Tap ATTACK to fight · DASH to get away' : 'Press F to attack · Q to dash away', 3.5); fx.warn?.(); }
     }
