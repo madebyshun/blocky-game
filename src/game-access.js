@@ -20,6 +20,8 @@ const save = (v) => {
 // the X handle of that pass, for showing who played
 export const gameHandle = () => { const m = load(); return m?.ok && m.handle ? m.handle : ''; };
 export const gamePass = () => { const m = load(); return m?.ok && m.pass ? m.pass : ''; };
+// the Base wallet made for that X account at sign-in: Game Mode's progress is kept under it
+export const gameWallet = () => { const m = load(); return m?.ok && /^0x[0-9a-fA-F]{40}$/.test(m.wallet || '') ? m.wallet : ''; };
 // Inside another site's window (Quadra's): X refuses to be framed and this frame's storage is not the site's, so the
 // sign-in happens in a window of its own (/signin, src/signin.js) and this page collects its pass with a claim.
 export const framed = () => { try { return window.self !== window.top; } catch { return true; } };
@@ -38,10 +40,27 @@ async function check() {
     const res = await post({ pass: mine.pass });
     if (res.status === 404) { save(null); return 'none'; }
     if (!res.ok) return 'offline';
-    const { status, handle, name, avatar } = await res.json();
-    save({ ...mine, ok: status === 'approved', ...(handle !== undefined && { handle, name, avatar }) });
+    const { status, handle, name, avatar, wallet } = await res.json();
+    save({ ...mine, ok: status === 'approved', ...(handle !== undefined && { handle, name, avatar, wallet: wallet || '' }) });
+    if (status === 'approved' && handle !== undefined && !wallet) giveWallet();
     return status;
   } catch { return 'offline'; }
+}
+
+// A player accepted before wallets came with the sign-in has none on the list. If this browser is still signed in
+// with X, make the wallet now and tell the server, quietly: nothing here may get in the way of playing. Inside
+// another site's window Privy cannot run, so that player gets theirs the next time they sign in.
+let gaveWallet = false;
+async function giveWallet() {
+  if (gaveWallet || framed()) return;
+  gaveWallet = true;
+  try {
+    const token = await xToken();
+    if (!token) return;
+    const res = await post({ token });
+    const j = await res.json().catch(() => ({}));
+    if (res.ok && j.pass && j.wallet) save({ pass: j.pass, ok: j.status === 'approved', handle: j.handle, name: j.name, avatar: j.avatar, wallet: j.wallet });
+  } catch { /* the next sign-in makes it */ }
 }
 
 // Resolves true once the visitor may play, false if they closed it (canClose: there is a city to go back to).
@@ -153,7 +172,7 @@ function ask(canClose, status) {
             else if (res.status !== 404) throw Object.assign(new Error((await res.json().catch(() => ({}))).error || 'Could not finish signing in. Try again.'), { ours: true });
           } catch (err) { if (err.ours) { if (!finished && mine === timer) form(err.message); return; } }
           if (finished || mine !== timer) return; // closed, or on to another try, meanwhile
-          if (j?.pass) { save({ pass: j.pass, ok: j.status === 'approved', handle: j.handle, name: j.name, avatar: j.avatar }); return show(j.status); }
+          if (j?.pass) { save({ pass: j.pass, ok: j.status === 'approved', handle: j.handle, name: j.name, avatar: j.avatar, wallet: j.wallet || '' }); return show(j.status); }
           if (win.closed) gone += 1;
           if (gone > GONE) return form('The X window was closed before you signed in. Try again.');
           if (Date.now() > until) return form('That took too long. Try again.');
@@ -167,7 +186,7 @@ function ask(canClose, status) {
       const res = await post({ token });
       const j = await res.json().catch(() => ({}));
       if (!res.ok || !j.pass) throw Object.assign(new Error(j.error || 'Could not send your request. Try again.'), { ours: true });
-      save({ pass: j.pass, ok: j.status === 'approved', handle: j.handle, name: j.name, avatar: j.avatar });
+      save({ pass: j.pass, ok: j.status === 'approved', handle: j.handle, name: j.name, avatar: j.avatar, wallet: j.wallet || '' });
       if (!finished) show(j.status);
     }
     // back from x.com

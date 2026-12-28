@@ -2,10 +2,13 @@
 // - GET /api/rpg-state?address=0x...     -> Load wallet's saved RPG state & verified USDC shop receipts
 // - GET /api/rpg-state?leaderboard=1     -> Top 20 Citizens ranked by XP, Level, Passport Stamps & Plot Score
 // - POST /api/rpg-state                  -> Save/merge wallet RPG state (preserves all USDC receipts & unlocks)
-// - GET /api/rpg-state?x=1  + x-game-pass -> Load the progress of the X account behind an accepted game pass
-// - POST /api/rpg-state     + x-game-pass, no address -> Save it. The pass is the sign-in: the same X account gets the
-//   same progress on basecity.space and inside another site's window (Quadra's), where this site's storage is not
-//   shared. Payments stay with wallet saves: an X save keeps only receipts it already holds as checked.
+// - GET /api/rpg-state?x=1  + x-game-pass -> Load the progress of the player behind an accepted game pass
+// - POST /api/rpg-state     + x-game-pass, no address -> Save it. The pass is the sign-in, so no signature is asked.
+//   Signing in with X makes the player a Base wallet (Privy), and the progress is kept under that wallet's address:
+//   the same key a wallet save uses. X only says who the player is. A player whose wallet has not been made yet is
+//   kept under their X account ('x:<id>') until it is, and that save moves to the wallet the first time it is seen.
+//   The same player gets the same progress on basecity.space and inside another site's window (Quadra's), where this
+//   site's storage is not shared. A pass save keeps only the receipts it already holds as checked.
 import { getAddress, isAddress } from 'viem';
 import { createHash, randomBytes } from 'node:crypto';
 import { kv, useKv, KEY_BASE, client, env } from './_store.js';
@@ -145,6 +148,11 @@ async function loadState(addr) {
     } catch { return null; }
   }
   return memStates.get(addr) || null;
+}
+
+async function dropState(addr) {
+  if (useKv()) await kv('DEL', `${STATE_PREFIX}${addr}`);
+  else memStates.delete(addr);
 }
 
 async function saveState(addr, state) {
@@ -324,11 +332,31 @@ export function sanitizeState(raw, prev = null, receiptsIn = null, tokenReceipts
   };
 }
 
-// the X account an accepted game pass belongs to ('x:<id>'), or null
+const kept = (list) => (Array.isArray(list) ? list.filter((r) => r?.verified) : []);
+// Where an accepted game pass keeps its progress: the player's wallet, or their X account while they have none.
+// A save still under the X account moves to the wallet here, merged with what the wallet already holds.
 async function passOwner(req) {
   const p = req.headers?.['x-game-pass'];
   const who = p ? await passPlayer(String(p)) : null;
-  return who?.id?.startsWith('x:') ? who.id : null;
+  if (!who?.id?.startsWith('x:')) return null;
+  if (!who.wallet) return { key: who.id, id: who.id, address: '', name: who.name };
+  const old = await loadState(who.id);
+  if (old) {
+    const cur = await loadState(who.wallet);
+    await saveState(who.wallet, sanitizeState(old, cur, kept(cur?.usdcReceipts), kept(cur?.tokenReceipts)));
+    await dropState(who.id); // only after the wallet holds it
+  }
+  return { key: who.wallet, id: who.id, address: who.wallet, name: who.name };
+}
+// Top Citizens: one row per wallet
+async function listCitizen(addr, merged, name) {
+  const plotScore = Object.values(merged.plot.placements || {}).reduce((acc, p) => acc + (Number(p?.lv || 1) * 10), 0);
+  const level = levelFromXp(merged.xp).level; // from the saved XP, never from the browser
+  const leaders = await loadLeaders();
+  const idx = leaders.findIndex((x) => x.address === addr);
+  const entry = { address: addr, name, level, rankTitle: rankTitleForLevel(level), xp: merged.xp, passportCount: merged.passport.length, plotScore, updatedAt: Date.now() };
+  if (idx >= 0) leaders[idx] = entry; else leaders.push(entry);
+  await saveLeaders(leaders);
 }
 const NEEDS_PASS = { error: 'Sign in with X to keep your progress.', needsPass: true };
 
@@ -341,9 +369,9 @@ export default async function handler(req, res) {
         return res.status(200).json({ leaders: leaders.slice(0, 20) });
       }
       if (req.query?.x) {
-        const id = await passOwner(req);
-        if (!id) return res.status(401).json(NEEDS_PASS);
-        return res.status(200).json({ id, state: await loadState(id) });
+        const own = await passOwner(req);
+        if (!own) return res.status(401).json(NEEDS_PASS);
+        return res.status(200).json({ id: own.id, address: own.address, state: await loadState(own.key) });
       }
       const rawAddr = String(req.query?.address || '').trim();
       if (!isAddress(rawAddr, { strict: false })) {
@@ -357,13 +385,13 @@ export default async function handler(req, res) {
     if (req.method === 'POST') {
       const b = parseBody(req);
       if (b.address === undefined && req.headers?.['x-game-pass']) {
-        const id = await passOwner(req);
-        if (!id) return res.status(401).json(NEEDS_PASS);
-        const prev = await loadState(id);
-        const kept = (list) => (Array.isArray(list) ? list.filter((r) => r?.verified) : []);
+        const own = await passOwner(req);
+        if (!own) return res.status(401).json(NEEDS_PASS);
+        const prev = await loadState(own.key);
         const merged = sanitizeState(b.state, prev, kept(prev?.usdcReceipts), kept(prev?.tokenReceipts));
-        await saveState(id, merged);
-        return res.status(200).json({ ok: true, id, state: merged });
+        await saveState(own.key, merged);
+        if (own.address) await listCitizen(own.address, merged, own.name).catch(() => {}); // the board is not worth failing a save
+        return res.status(200).json({ ok: true, id: own.id, address: own.address, state: merged });
       }
       const rawAddr = String(b.address || '').trim();
       if (!isAddress(rawAddr, { strict: false })) {
