@@ -7,7 +7,7 @@ import { levelFromXp, rankTitleForLevel } from './levels.js';
 import * as THREE from 'three';
 import { parseUnits, encodeFunctionData, parseAbi, toHex } from 'viem';
 import { rpgMessage } from './signed.js';
-import { gamePass } from './game-access.js';
+import { gamePass, PASS_EVENT } from './game-access.js';
 import { CONFIG } from './config.js';
 import { PROJECTS } from './projects.js';
 import { PITCH } from './sim.js';
@@ -440,10 +440,49 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     }
   }
 
+  // ---------- the X account's save (api/rpg-state.js) ----------
+  // The game pass from the X sign-in carries the progress: the same builder on basecity.space, on another device, and
+  // inside another site's window (Quadra's), whose storage is not this site's. A visit reads that save before it ever
+  // writes one, so a fresh window cannot overwrite a builder with an empty one.
+  let xLoaded = ''; // the pass whose save this visit has read and merged
+  let xLoading = null;
+  function loadXSave() {
+    const pass = gamePass();
+    if (!pass) return Promise.resolve(false);
+    if (xLoaded === pass) return Promise.resolve(true);
+    if (xLoading) return xLoading;
+    xLoading = fetch('/api/rpg-state?x=1', { cache: 'no-store', headers: { 'x-game-pass': pass }, signal: AbortSignal.timeout(6000) })
+      .then(async (r) => {
+        if (!r.ok || gamePass() !== pass) return false;
+        const j = await r.json().catch(() => null);
+        if (!j || !('state' in j)) return false;
+        if (j.state && typeof j.state === 'object') {
+          mergeRemote(j.state);
+          try { localStorage.setItem(stateKey, JSON.stringify(state)); } catch { /* ignore */ }
+          onStateChange?.();
+        }
+        xLoaded = pass;
+        return true;
+      })
+      .catch(() => false)
+      .finally(() => { xLoading = null; });
+    return xLoading;
+  }
+  async function syncX() {
+    if (!(await loadXSave())) return;
+    const pass = gamePass();
+    try {
+      const r = await fetch('/api/rpg-state', { method: 'POST', headers: { 'content-type': 'application/json', 'x-game-pass': pass }, body: JSON.stringify({ state }) });
+      if (r.ok) lastSyncedAt = Date.now();
+    } catch { /* offline: the next save tries again */ }
+  }
+
   function scheduleRemoteSync(immediate = false) {
     const { account, provider } = getWallet();
-    if (!account) return;
+    if (!account && !gamePass()) return;
     const run = async () => {
+      if (gamePass()) await syncX();
+      if (!account) return;
       try {
         const token = await rpgToken(account, provider);
         if (!token) return;
@@ -739,6 +778,39 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     toast?.('QUEST COMPLETED', ch.title, `+${ch.rewardSilicon} Silicon · +${ch.rewardChips} AI Chips · +${xpGain} XP`);
   }
 
+  // A save from elsewhere (this wallet's, or this X account's), merged into the one here: progress never goes back,
+  // and every look or receipt either side holds is kept.
+  function mergeRemote(rem) {
+    const useRemoteCore = (Number(rem.xp || 0) > Number(state.xp || 0)) || (Number(rem.updatedAt || 0) > Number(state.updatedAt || 0) && Number(state.xp || 0) === 0);
+    const mergedReceipts = [...(state.usdcReceipts || []), ...(rem.usdcReceipts || [])];
+    const bpUnion = [...new Set([...(state.blueprints || []), ...(rem.blueprints || [])])];
+    for (const rc of mergedReceipts) {
+      if (rc?.itemId && !rc.itemId.startsWith('pickaxe-') && !rc.itemId.startsWith('battery-') && !['gm-espresso', 'overclock-core', 'warp-beacon'].includes(rc.itemId)) {
+        if (!bpUnion.includes(rc.itemId)) bpUnion.push(rc.itemId);
+      }
+    }
+    const merged = {
+      ...(useRemoteCore ? rem : state),
+      xp: Math.max(Number(state.xp || 0), Number(rem.xp || 0)),
+      tools: {
+        pickaxeLv: Math.max(Number(state.tools?.pickaxeLv || 1), Number(rem.tools?.pickaxeLv || 1)),
+        batteryLv: Math.max(Number(state.tools?.batteryLv || 1), Number(rem.tools?.batteryLv || 1)),
+      },
+      blueprints: bpUnion,
+      passport: [...new Set([...(state.passport || []), ...(rem.passport || [])])],
+      questsDone: [...new Set([...(state.questsDone || []), ...(rem.questsDone || [])])],
+      usdcReceipts: mergedReceipts,
+      // looks and prizes are kept from both sides: a colour paid for on one device is never lost on another
+      skins: [...new Set([...(state.skins || []), ...(rem.skins || [])])],
+      skin: state.skin || rem.skin || 'ice',
+      trophies: Math.max(Number(state.trophies || 0), Number(rem.trophies || 0)),
+      raidClaimed: [...new Set([...(state.raidClaimed || []), ...(rem.raidClaimed || [])])].slice(-60),
+      tokenReceipts: [...new Map([...(rem.tokenReceipts || []), ...(state.tokenReceipts || [])].filter((r) => r?.hash).map((r) => [`${String(r.hash).toLowerCase()}:${r.id}`, r])).values()].slice(-40),
+    };
+    applyStateObject(merged);
+    lastSyncedAt = Date.now();
+  }
+
   async function refreshPortfolio() {
     const { account } = getWallet();
     loadState(account);
@@ -762,37 +834,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
       if (getWallet().account !== account) return;
 
       // Merge remote cloud save (preserves USDC receipts & higher progression across devices)
-      if (remoteRes?.state && typeof remoteRes.state === 'object') {
-        const rem = remoteRes.state;
-        const useRemoteCore = (Number(rem.xp || 0) > Number(state.xp || 0)) || (Number(rem.updatedAt || 0) > Number(state.updatedAt || 0) && Number(state.xp || 0) === 0);
-        const mergedReceipts = [...(state.usdcReceipts || []), ...(rem.usdcReceipts || [])];
-        const bpUnion = [...new Set([...(state.blueprints || []), ...(rem.blueprints || [])])];
-        for (const rc of mergedReceipts) {
-          if (rc?.itemId && !rc.itemId.startsWith('pickaxe-') && !rc.itemId.startsWith('battery-') && !['gm-espresso', 'overclock-core', 'warp-beacon'].includes(rc.itemId)) {
-            if (!bpUnion.includes(rc.itemId)) bpUnion.push(rc.itemId);
-          }
-        }
-        const merged = {
-          ...(useRemoteCore ? rem : state),
-          xp: Math.max(Number(state.xp || 0), Number(rem.xp || 0)),
-          tools: {
-            pickaxeLv: Math.max(Number(state.tools?.pickaxeLv || 1), Number(rem.tools?.pickaxeLv || 1)),
-            batteryLv: Math.max(Number(state.tools?.batteryLv || 1), Number(rem.tools?.batteryLv || 1)),
-          },
-          blueprints: bpUnion,
-          passport: [...new Set([...(state.passport || []), ...(rem.passport || [])])],
-          questsDone: [...new Set([...(state.questsDone || []), ...(rem.questsDone || [])])],
-          usdcReceipts: mergedReceipts,
-          // looks and prizes are kept from both sides: a colour paid for on one device is never lost on another
-          skins: [...new Set([...(state.skins || []), ...(rem.skins || [])])],
-          skin: state.skin || rem.skin || 'ice',
-          trophies: Math.max(Number(state.trophies || 0), Number(rem.trophies || 0)),
-          raidClaimed: [...new Set([...(state.raidClaimed || []), ...(rem.raidClaimed || [])])].slice(-60),
-          tokenReceipts: [...new Map([...(rem.tokenReceipts || []), ...(state.tokenReceipts || [])].filter((r) => r?.hash).map((r) => [`${String(r.hash).toLowerCase()}:${r.id}`, r])).values()].slice(-40),
-        };
-        applyStateObject(merged);
-        lastSyncedAt = Date.now();
-      }
+      if (remoteRes?.state && typeof remoteRes.state === 'object') mergeRemote(remoteRes.state);
 
       const holdings = allStocks.length ? await getWalletStockBalances(allStocks, account).catch(() => []) : [];
       if (getWallet().account !== account) return;
@@ -2101,6 +2143,8 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
   }
 
   loadState('');
+  setTimeout(() => { loadXSave(); }, 0); // a builder already signed in with X gets their progress at once
+  window.addEventListener(PASS_EVENT, () => { loadXSave(); }); // and one who signs in now, as soon as the pass arrives
 
   // ---------- combat (src/combat.js) ----------
   function getCombatProfile() {

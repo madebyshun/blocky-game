@@ -10,7 +10,12 @@ let open = false;
 let asking = null;
 
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || memory; } catch { return memory; } };
-const save = (v) => { memory = v; try { if (v) localStorage.setItem(KEY, JSON.stringify(v)); else localStorage.removeItem(KEY); } catch { /* this visit only */ } };
+export const PASS_EVENT = 'basecity:pass'; // a pass was kept or changed: Game Mode reads that X account's progress
+const save = (v) => {
+  memory = v;
+  try { if (v) localStorage.setItem(KEY, JSON.stringify(v)); else localStorage.removeItem(KEY); } catch { /* this visit only */ }
+  try { window.dispatchEvent(new Event(PASS_EVENT)); } catch { /* not in a browser */ }
+};
 // this browser's pass, once it was accepted: the season board counts runs for that X account with it
 // the X handle of that pass, for showing who played
 export const gameHandle = () => { const m = load(); return m?.ok && m.handle ? m.handle : ''; };
