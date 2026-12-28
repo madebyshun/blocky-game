@@ -21,6 +21,7 @@ globalThis.fetch = async (url, { body, headers } = {}) => {
   if (cmd === 'HSET') { result = hash.has(a[0]) ? 0 : 1; hash.set(a[0], a[1]); }
   if (cmd === 'HGET') result = hash.get(a[0]) ?? null;
   if (cmd === 'HGETALL') result = [...hash].flat();
+  if (cmd === 'HDEL') result = hash.delete(a[0]) ? 1 : 0;
   return { json: async () => ({ result }) };
 };
 const { default: handler, xProfile } = await import('../api/game-access.js');
@@ -99,6 +100,31 @@ for (let i = 0; i < 20; i++) assert.equal((await call({ token: signIn(xUser(100 
 assert.equal((await call({ token: signIn(xUser(150)) }, { ip: '2.2.2.2' })).status, 429);
 assert.equal((await call({ token: signIn(xUser(151)) }, { ip: '3.3.3.3' })).status, 200);
 
+// a BaseCity inside another site's window (Quadra's) signs in from a window of its own, then collects its pass with a claim
+const claim = 'c'.repeat(64), other = 'd'.repeat(64);
+assert.equal((await call({ claim }, { ip: '5.5.5.5' })).status, 404, 'nothing yet: it waits');
+for (const bad of ['short', 5, 'C'.repeat(64), `${claim}0`]) assert.equal((await call({ claim: bad })).status, 400, 'only a claim this page could have made');
+for (const bad of ['short', 5]) assert.equal((await call({ token: signIn(xUser(170)), claim: bad }, { ip: '5.5.5.6' })).status, 400);
+const popup = (await call({ token: signIn(xUser(170)), claim }, { ip: '5.5.5.5' })).body;
+assert.equal(popup.status, 'pending'); assert.ok(popup.pass, 'the sign-in window gets a pass too');
+assert.ok(![...hash.keys()].some((k) => k.includes(claim)), 'the claim itself is never stored');
+assert.equal((await call({ claim: other })).status, 404, 'another claim gets nothing');
+const framedPass = (await call({ claim })).body;
+assert.equal(framedPass.status, 'pending'); assert.equal(framedPass.handle, 'user_170');
+assert.notEqual(framedPass.pass, popup.pass, 'the frame gets a pass of its own');
+assert.ok(![...hash].flat().join().includes(framedPass.pass), 'and only its hash is kept');
+assert.equal(await status(framedPass.pass), 'pending');
+assert.equal((await call({ claim })).status, 404, 'a claim is spent once');
+await call({ id: 'x:170', decision: 'approved' }, { key: ADMIN });
+assert.equal(await status(framedPass.pass), 'approved', 'the team\'s answer reaches the framed game');
+assert.equal((await call(null, { method: 'GET', key: ADMIN })).body.requests.filter((r) => r.x?.id === '170').length, 1, 'a claim is not a person on the list');
+// a claim the sign-in window left too long ago
+const late = 'e'.repeat(64);
+await call({ token: signIn(xUser(171)), claim: late }, { ip: '5.5.5.7' });
+const lateKey = [...hash.keys()].find((k) => k.startsWith('claim:'));
+hash.set(lateKey, JSON.stringify({ ...JSON.parse(hash.get(lateKey)), exp: new Date(Date.now() - 1000).toISOString() }));
+assert.equal((await call({ claim: late })).status, 404, 'after ten minutes a claim gives nothing');
+
 const log = console.error; console.error = () => {};
 privy = 'down';
 assert.equal((await call({ token: signIn(xUser(160)) }, { ip: '4.4.4.4' })).status, 503, 'Privy being down is not "sign in again"');
@@ -106,4 +132,5 @@ privy = 'up'; broken = true; console.error = log;
 assert.equal((await call({ token: signIn(xUser(161)) }, { ip: '4.4.4.4' })).status, 503);
 assert.equal((await call({ pass: ann.pass })).status, 503, 'a storage error is not "no such request"');
 assert.equal((await call(null, { method: 'GET', key: ADMIN })).status, 503, 'nor an empty list');
+assert.equal((await call({ claim })).status, 503, 'nor "still waiting"');
 console.log('game-access: ok');

@@ -2,6 +2,12 @@
 // person by hand (/approve, src/approve.js), and only then does the game open.
 //   POST { token }          a Privy access token from the X sign-in: answers { status, pass, handle }
 //   POST { pass }           answers { status: 'pending' | 'approved' | 'rejected' }
+//   POST { token, claim }   the same sign-in from the sign-in window (/signin) of a BaseCity that runs inside another
+//                           site's window (Quadra's): the request is also kept under the claim for CLAIM_S seconds
+//   POST { claim }          that BaseCity asking for its pass: { status, pass, handle } once, else 404 while it waits
+// A framed page cannot sign in with X itself (x.com refuses every frame, and the frame's storage is not the site's),
+// so its sign-in window does it, and the frame collects a pass of its own with the claim it made. A claim is a random
+// secret only the frame and its own window know; it is kept hashed, and spent the first time it is collected.
 //   GET                     the team's list (Authorization: Bearer GAME_ADMIN_KEY)
 //   POST { id, decision }   the team's answer, changeable later (same header)
 // Who they are never comes from the browser: the server asks Privy whose token it is. One X account is one
@@ -15,7 +21,9 @@ import { env, kv, KEY_BASE, useKv } from './_store.js';
 
 const KEY = `${KEY_BASE}:game-access`;
 const PER_HOUR = 20; // requests per network address: a shared Wi-Fi still gets in
-const MIN_KEY = 24; // a shorter GAME_ADMIN_KEY could be guessed, so it counts as not set
+const MIN_KEY = 24;
+const CLAIM_S = 600; // a claim waits ten minutes for its sign-in
+const CLAIM = /^[0-9a-f]{64}$/; // a shorter GAME_ADMIN_KEY could be guessed, so it counts as not set
 const local = { requests: new Map(), hits: new Map() }; // `npm run dev`
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 
@@ -64,6 +72,16 @@ async function read(id) {
 async function write(id, request) {
   if (!useKv()) { local.requests.set(id, request); return; }
   if (typeof await kv('HSET', KEY, id, JSON.stringify(request)) !== 'number') throw new Error('storage');
+}
+async function forget(id) {
+  if (!useKv()) { local.requests.delete(id); return; }
+  if (typeof await kv('HDEL', KEY, id) !== 'number') throw new Error('storage');
+}
+// a new pass for an X account's request: only its hash is kept
+async function newPass(id) {
+  const secret = randomBytes(32).toString('base64url');
+  await write(sha(secret), { ref: id });
+  return secret;
 }
 async function list() {
   if (!useKv()) return [...local.requests].filter(([, r]) => !r.ref).map(([id, r]) => ({ id, ...r }));
@@ -150,6 +168,16 @@ export default async function handler(req, res) {
       if (request?.ref) request = await read(request.ref);
       return request ? res.status(200).json({ status: request.status, ...who(request) }) : res.status(404).json({ error: 'No such request.' });
     }
+    const { claim } = req.body || {};
+    if (claim !== undefined && (typeof claim !== 'string' || !CLAIM.test(claim))) return res.status(400).json({ error: 'That sign-in window is not from this page. Try again.' });
+    if (claim !== undefined && req.body.token === undefined) {
+      const key = `claim:${sha(claim)}`, held = await read(key);
+      if (!held || Date.parse(held.exp) < Date.now()) return res.status(404).json({ waiting: true });
+      await forget(key); // spent: a claim gives one pass, once
+      const request = await read(held.ref);
+      if (!request) return res.status(404).json({ waiting: true });
+      return res.status(200).json({ status: request.status, pass: await newPass(held.ref), ...who(request) });
+    }
     if (typeof req.body?.token !== 'string') return res.status(400).json({ error: 'Sign in with X to ask for access.' });
     if (!(await allowed(req))) return res.status(429).json({ error: 'Too many tries from this network. Try again in an hour.' });
     const user = await whoIs(req.body.token);
@@ -160,8 +188,7 @@ export default async function handler(req, res) {
     // the answer stays with the account: signing in again refreshes the profile and changes nothing else
     const request = { at: now, status: 'pending', ...known, ...profile, wallet: profile.wallet || known?.wallet || '', seenAt: now };
     await write(id, request);
-    const secret = randomBytes(32).toString('base64url');
-    await write(sha(secret), { ref: id });
-    return res.status(200).json({ status: request.status, pass: secret, ...who(request) });
+    if (claim) await write(`claim:${sha(claim)}`, { ref: id, exp: new Date(Date.now() + CLAIM_S * 1000).toISOString() });
+    return res.status(200).json({ status: request.status, pass: await newPass(id), ...who(request) });
   } catch { return res.status(503).json({ error: 'Something went wrong on our side. Try again in a minute.' }); }
 }
