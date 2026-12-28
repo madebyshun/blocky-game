@@ -2,6 +2,10 @@
 // - GET /api/rpg-state?address=0x...     -> Load wallet's saved RPG state & verified USDC shop receipts
 // - GET /api/rpg-state?leaderboard=1     -> Top 20 Citizens ranked by XP, Level, Passport Stamps & Plot Score
 // - POST /api/rpg-state                  -> Save/merge wallet RPG state (preserves all USDC receipts & unlocks)
+// - GET /api/rpg-state?x=1  + x-game-pass -> Load the progress of the X account behind an accepted game pass
+// - POST /api/rpg-state     + x-game-pass, no address -> Save it. The pass is the sign-in: the same X account gets the
+//   same progress on basecity.space and inside another site's window (Quadra's), where this site's storage is not
+//   shared. Payments stay with wallet saves: an X save keeps only receipts it already holds as checked.
 import { getAddress, isAddress } from 'viem';
 import { createHash, randomBytes } from 'node:crypto';
 import { kv, useKv, KEY_BASE, client, env } from './_store.js';
@@ -320,6 +324,14 @@ export function sanitizeState(raw, prev = null, receiptsIn = null, tokenReceipts
   };
 }
 
+// the X account an accepted game pass belongs to ('x:<id>'), or null
+async function passOwner(req) {
+  const p = req.headers?.['x-game-pass'];
+  const who = p ? await passPlayer(String(p)) : null;
+  return who?.id?.startsWith('x:') ? who.id : null;
+}
+const NEEDS_PASS = { error: 'Sign in with X to keep your progress.', needsPass: true };
+
 export default async function handler(req, res) {
   res.setHeader('cache-control', 'no-store');
   try {
@@ -327,6 +339,11 @@ export default async function handler(req, res) {
       if (req.query?.leaderboard) {
         const leaders = await loadLeaders();
         return res.status(200).json({ leaders: leaders.slice(0, 20) });
+      }
+      if (req.query?.x) {
+        const id = await passOwner(req);
+        if (!id) return res.status(401).json(NEEDS_PASS);
+        return res.status(200).json({ id, state: await loadState(id) });
       }
       const rawAddr = String(req.query?.address || '').trim();
       if (!isAddress(rawAddr, { strict: false })) {
@@ -339,6 +356,15 @@ export default async function handler(req, res) {
 
     if (req.method === 'POST') {
       const b = parseBody(req);
+      if (b.address === undefined && req.headers?.['x-game-pass']) {
+        const id = await passOwner(req);
+        if (!id) return res.status(401).json(NEEDS_PASS);
+        const prev = await loadState(id);
+        const kept = (list) => (Array.isArray(list) ? list.filter((r) => r?.verified) : []);
+        const merged = sanitizeState(b.state, prev, kept(prev?.usdcReceipts), kept(prev?.tokenReceipts));
+        await saveState(id, merged);
+        return res.status(200).json({ ok: true, id, state: merged });
+      }
       const rawAddr = String(b.address || '').trim();
       if (!isAddress(rawAddr, { strict: false })) {
         return res.status(400).json({ error: 'Valid Base wallet address required.' });
