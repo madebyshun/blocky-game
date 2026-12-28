@@ -124,6 +124,12 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   const rankBtn = document.getElementById('play-rank-btn');
   const speedEl = document.getElementById('play-speed');
   const emoteBar = document.getElementById('play-emotes');
+  // Desktop: the Walk / Drive switch sits in the action row at the bottom, by the bag, not in the top bar
+  {
+    const vb = document.getElementById('play-vmode-btn');
+    const small = typeof matchMedia === 'function' && matchMedia('(max-width: 900px), (pointer: coarse)').matches;
+    if (vb && emoteBar && !small) { vb.className = 'gm-vmode'; emoteBar.prepend(vb); }
+  }
   const userBtn = document.getElementById('play-user-btn');
   const userPill = document.getElementById('play-user-pill');
   const newsBtn = document.getElementById('play-news-btn');
@@ -217,10 +223,10 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   let customAvatar = loadDefaultAvatar();
 
   const firstShiftStops = [
-    { id: 'quarry', flag: 'mined', title: 'Mine silicon', hint: 'At River Silicon Quarry, <i class="key-hint">press E or </i>tap Mine Silicon.' },
+    { id: 'quarry', flag: 'mined', title: 'Mine silicon', hint: 'At River Silicon Quarry, <i class="key-hint">press E or </i>tap Mine Silicon.', why: 'Silicon is what everything is built from.' },
     { id: 'quarry', flag: 'fought', title: 'Clear 3 Glitches', hint: 'Glitches come for the quarry once you dig. <i class="key-hint">Press F or </i>tap Attack.' },
-    { id: 'fab', flag: 'crafted', title: 'Craft AI chips', hint: '<i class="key-hint">Press U or </i>tap Craft, then Refine on AI Chips.' },
-    { id: 'myplot', flag: 'built', title: 'Build your first structure', hint: 'Claim your plot, select a tile and place a structure.' },
+    { id: 'fab', flag: 'crafted', title: 'Craft AI chips', hint: '<i class="key-hint">Press U or </i>tap Craft, then Refine on AI Chips.', why: 'Chips buy tools, weapons and the buildings for your plot.' },
+    { id: 'myplot', flag: 'built', title: 'Build your first structure', hint: 'Claim your plot, select a tile and place a structure.', why: 'Your plot is your base. What stands on it makes Chips and bonuses for you.' },
   ];
 
   // after the First Shift: what to go for next, one step at a time, up to the Rift's higher tiers
@@ -403,7 +409,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       ${nextStop ? `<div class="first-shift">
         <span>${nextStop.label}</span>
         <strong>${nextStop.title}</strong>
-        <p>${nextStop.hint}</p>
+        <p>${nextStop.hint}${nextStop.why ? ` <em class="fs-why">${nextStop.why}</em>` : ''}</p>
         <button type="button" class="btn primary" data-shift-go="${nextStop.id}">Set GPS</button>
       </div>` : ''}
       ${obLeft && nextStop?.id !== 'outbreak' ? `<div class="qt-ob${ob.fighting ? ' fight' : ''}"><div><b>OUTBREAK${ob.fighting ? ` · ${Math.max(0, ob.total - ob.left)} / ${ob.total} CLEARED` : ''}</b>${ob.fighting
@@ -680,6 +686,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         <div class="td-title">
           <b>WELCOME TO BASECITY · GAME MODE</b>
           <span>Mine, craft, build. Three steps to your first plot.</span>
+          <span class="gmw-goal"><b>Your goal:</b> build your plot into the strongest base in BaseCity, then take it into the Rift and climb the season board.</span>
         </div>
         <button type="button" class="td-x" id="gm-wel-close">Close</button>
       </div>
@@ -989,7 +996,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
 
   function updateCharButton() {
     if (!charBtn) return;
-    charBtn.innerHTML = `${esc(playerCharacter?.name || 'Character')}<i class="key-hint"> (C)</i>`;
+    charBtn.innerHTML = 'Avatar<i class="key-hint"> (C)</i>'; // what the button does, not the character's name
   }
 
   function updateQuestHud() {
@@ -1263,9 +1270,12 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
 
   function syncModeButtons() {
     if (!hud) return;
-    hud.querySelectorAll('[data-vmode]').forEach((b) => {
-      b.classList.toggle('on', b.dataset.vmode === mode);
-    });
+    // one switch: it names what a press does next
+    const vb = hud.querySelector('[data-vmode-toggle]');
+    if (vb) {
+      vb.innerHTML = `${mode === 'car' ? 'Walk' : 'Drive'}<i class="key-hint"> (V)</i>`;
+      vb.classList.toggle('on', mode === 'car');
+    }
     if (skateParkBtn) {
       skateParkBtn.textContent = inSkatePark ? 'Back to City' : 'Skate Park';
       skateParkBtn.classList.toggle('on', inSkatePark);
@@ -2432,8 +2442,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   }
   if (hud) {
     hud.addEventListener('click', (e) => {
-      const vm = e.target.closest('[data-vmode]')?.dataset.vmode;
-      if (vm && active) setMode(vm);
+      if (e.target.closest('[data-vmode-toggle]') && active) setMode(mode === 'walk' ? 'car' : 'walk');
     });
   }
   // the move stick (touch screens): drag from the middle, eight directions
@@ -2477,7 +2486,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     menuBtn.onclick = () => setMenu(!hud.classList.contains('menu-open'));
     // picking anything from the menu folds it again
     hud.addEventListener('click', (e) => {
-      if (!hud.classList.contains('menu-open') || e.target.closest('#play-menu-btn, [data-vmode]')) return;
+      if (!hud.classList.contains('menu-open') || e.target.closest('#play-menu-btn, [data-vmode-toggle]')) return;
       if (e.target.closest('button, a')) setMenu(false);
     });
   }

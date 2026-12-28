@@ -1450,6 +1450,10 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
         <button type="button" class="mc-bal-chip gmp-ask${plotHint === 'score' ? ' on' : ''}" data-phint="score" title="What Plot Score is">${itemSprite('poi-plot', 20)}<b>Plot Score ${plotBuffs.plotScore}</b> <i>?</i></button>
         ${plotBuffs.labels.slice(0, 3).map((l) => `<span class="gmu-buff-pill" title="A bonus from what stands on your plot">${esc(l)}</span>`).join('')}
       </div>
+      <div class="gmp-home">
+        <span><b>YOUR PLOT IS YOUR BASE.</b> It stands in the city, east of the Founder, marked MY PLOT on the map. What you build here works for you while you play: Chip Rigs make Chips, towers raise what you mine and earn, turrets hold it in a Night Shift. A stronger plot means better gear and a deeper Rift.</span>
+        <button type="button" class="gm-poi-go" id="gmp-go-home">Go to my plot (GPS)</button>
+      </div>
       ${hint ? `<div class="gmp-hint"><span><b>${hint[0]}.</b> ${hint[1]}</span>${hint[2] ? `<button type="button" class="gm-poi-go" data-pgo="${hint[2]}">${hint[3]}</button>` : ''}</div>` : ''}
       ${broken.length ? `<div class="gmp-broken"><b>${broken.length} structure${broken.length > 1 ? 's' : ''} broken in the Night Shift.</b> Broken buildings give nothing until repaired.
         <button type="button" class="gm-poi-open" id="gmp-repair" ${canFix ? '' : 'disabled'}>Repair all (${fixCost.si} Si · ${fixCost.chips} Chips)</button></div>` : ''}
@@ -1517,6 +1521,11 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     });
     body.querySelectorAll('[data-phint]').forEach((b) => {
       b.onclick = () => { plotHint = plotHint === b.dataset.phint ? '' : b.dataset.phint; renderPlotStudio(); };
+    });
+    body.querySelector('#gmp-go-home')?.addEventListener('click', () => {
+      const home = GAME_NODES.find((n) => n.id === 'myplot');
+      plotWrap.hidden = true;
+      onTravelTo?.(home.enter[0], home.enter[1], state.plot.name || 'My Plot');
     });
     body.querySelector('[data-pgo]')?.addEventListener('click', (e) => {
       const node = GAME_NODES.find((n) => n.id === e.currentTarget.dataset.pgo);
