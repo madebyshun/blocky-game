@@ -125,11 +125,25 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   const rankBtn = document.getElementById('play-rank-btn');
   const speedEl = document.getElementById('play-speed');
   const emoteBar = document.getElementById('play-emotes');
-  // Desktop: the Walk / Drive switch sits in the action row at the bottom, by the bag, not in the top bar
-  {
-    const vb = document.getElementById('play-vmode-btn');
-    const small = typeof matchMedia === 'function' && matchMedia('(max-width: 900px), (pointer: coarse)').matches;
-    if (vb && emoteBar && !small) { vb.className = 'gm-vmode'; emoteBar.prepend(vb); }
+  // Desktop: one fixed bar at the bottom for the fight, the menu on the right with My Plot first, the emotes
+  // behind one button (B), Sound up by Settings. Phones keep their own layout.
+  const deskHud = !(typeof matchMedia === 'function' && matchMedia('(max-width: 900px), (pointer: coarse)').matches);
+  let emoteBtn = null;
+  const setEmotes = (on) => { emoteBar?.classList.toggle('open', on); emoteBtn?.setAttribute('aria-expanded', String(on)); };
+  if (deskHud && hud) {
+    document.body.classList.add('hud2');
+    const dock = document.getElementById('play-dock'), cta = document.getElementById('play-cta');
+    if (dock && cta) dock.prepend(cta);
+    const snd = document.getElementById('play-sound'), set = document.getElementById('play-text-btn');
+    if (snd && set) { snd.className = 'btn small-pill'; set.after(snd); }
+    if (emoteBar) {
+      emoteBtn = document.createElement('button');
+      emoteBtn.type = 'button'; emoteBtn.id = 'play-emote-btn'; emoteBtn.className = 'gm-emote-btn';
+      emoteBtn.setAttribute('aria-expanded', 'false');
+      emoteBtn.innerHTML = '<kbd>B</kbd><span>Emotes</span>';
+      emoteBtn.onclick = () => setEmotes(!emoteBar.classList.contains('open'));
+      hud.appendChild(emoteBtn);
+    }
   }
   const userBtn = document.getElementById('play-user-btn');
   const userPill = document.getElementById('play-user-pill');
@@ -329,7 +343,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     if (itemsBtn) itemsBtn.innerHTML = `${itemIcon('reward-chest', 18)}<span>Items<i class="key-hint"> (I)</i></span>`;
     if (questBtn) questBtn.innerHTML = `${itemIcon('poi-tasks', 18)}<span>Tasks<i class="key-hint"> (T)</i></span>`;
     const walBtn = document.getElementById('play-wallet-btn');
-    if (walBtn) walBtn.innerHTML = `${itemIcon('coin-usdc', 18)}<span>Wallet</span>`;
+    if (walBtn) walBtn.innerHTML = `${itemIcon('coin-usdc', 18)}<span>${CONFIG.showMint ? 'Wallet · NFT' : 'Wallet'}</span>`;
     if (newsBtn) newsBtn.innerHTML = `${itemIcon('newspaper', 18)}<span>News<i class="key-hint"> (N)</i></span>`;
     if (shopBtn) shopBtn.innerHTML = `${itemIcon('poi-shop', 18)}<span>Shop<i class="key-hint"> (B)</i></span>`;
     if (rankBtn) rankBtn.innerHTML = `${itemIcon('poi-ranks', 18)}<span>Ranks<i class="key-hint"> (L)</i></span>`;
@@ -401,7 +415,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     const done = firstShiftStops.every(({ flag }) => p.firstShift[flag]);
     newcomerDone = done;
     const mint = document.getElementById('play-mint');
-    if (mint) mint.hidden = !CONFIG.showMint || !done;
+    if (mint) mint.hidden = true; // it lives in the Wallet window now
     const earn = document.querySelector('#gm-tasks-tabs [data-ttab="board"]');
     if (earn) earn.hidden = !done;
     const wal = document.getElementById('play-wallet-btn');
@@ -413,7 +427,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     if (!trackerEl) return;
     const p = world.getProgressionSummary();
     const readyCount = p.dailies.filter((d) => d.ready).length;
-    const nextStop = nextGoal();
+    const nextStop = combat?.running ? null : nextGoal(); // the goal card waits until the fight is over
     syncNewcomer(p);
     const ob = combat?.outbreak;
     const obLeft = ob && !ob.done ? Math.max(1, Math.ceil((ob.endsAt - Date.now()) / 60000)) : 0;
@@ -637,32 +651,32 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       <div class="pm-head"><span id="pm-loc">CIVIC CORE</span><button type="button" id="pm-expand" class="pm-exp">MAP<i class="key-hint"> (M)</i></button></div>
       <canvas id="pm-canvas" width="184" height="184"></canvas>`;
     hud.appendChild(mapWrap);
+    { const vb = document.getElementById('play-vmode-btn'); if (vb && deskHud) { vb.className = 'pm-vmode'; mapWrap.prepend(vb); } }
     mapCanvas = mapWrap.querySelector('#pm-canvas');
     mapCtx = mapCanvas.getContext('2d');
     mapLocEl = mapWrap.querySelector('#pm-loc');
   }
 
   // Fullscreen Onchain City Atlas Modal (M) — game-native command menu + teleport map
-  let mapCat = 'all';
-  let hoverPoiId = null;
+  // Pins are icons with a label beside them; a click only selects. "Go here" starts the GPS, and Cancel stops it.
+  const MAP_ZOOMS = [1, 1.7, 2.6];
+  const MAP_ICON = { founder: 'user-avatar', board: 'poi-tasks', quarry: 'poi-quarry', fab: 'poi-fab', myplot: 'poi-plot', beacon: 'turret', rift: 'glitch' };
+  let mapSel = 'myplot', mapPin = null, mapZoom = 1, mapGoing = false;
   const fullMapWrap = document.createElement('div');
   fullMapWrap.className = 'gm-modal-wrap';
   fullMapWrap.hidden = true;
   fullMapWrap.innerHTML = `
-    <div class="td gm-map-modal wide" role="dialog" aria-modal="true" aria-label="BaseCity Onchain Map">
-      <div class="td-head">
-        ${itemSprite('compass-gold', 38)}
-        <div class="td-title"><b>BASECITY ATLAS · ONCHAIN MAP</b><span>Auto-walk or auto-drive via GPS to any district, or open buildings directly</span></div>
-        <button type="button" class="td-x" id="gm-map-close">Close</button>
-      </div>
-      <div class="gm-map-filters" id="gm-map-cats">${MAP_CATS.map(([id, lbl]) => `<button type="button" class="b10-sec-pill${id === 'all' ? ' on' : ''}" data-mcat="${id}">${lbl}</button>`).join('')}</div>
-      <div class="gm-map-body">
-        <div class="gm-map-left">
-          <canvas id="gm-full-canvas" width="440" height="440"></canvas>
-          <div class="gm-map-hint">Click any building pin or road to auto-walk / auto-drive via GPS</div>
+    <div class="td gm-map2" role="dialog" aria-modal="true" aria-label="Map">
+      <div class="gm2-head"><h2>Map</h2><button type="button" class="td-x" id="gm-map-close">Close<i class="key-hint"> (M)</i></button></div>
+      <div class="gm2-body">
+        <div class="gm2-left">
+          <canvas id="gm-full-canvas" width="560" height="560"></canvas>
+          <div class="gm2-pins" id="gm-pins"></div>
+          <div class="gm2-zoom"><button type="button" data-mzoom="1" aria-label="Zoom in">+</button><button type="button" data-mzoom="-1" aria-label="Zoom out">−</button></div>
         </div>
-        <div class="gm-map-right">
-          <div class="gm-poi-list" id="gm-poi-list"></div>
+        <div class="gm2-right">
+          <div class="gm2-card" id="gm-map-card"></div>
+          <div class="gm2-list" id="gm-poi-list"></div>
         </div>
       </div>
     </div>`;
@@ -670,28 +684,46 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   const fullMapCanvas = fullMapWrap.querySelector('#gm-full-canvas');
   const fullMapCtx = fullMapCanvas.getContext('2d');
   const fullPoiList = fullMapWrap.querySelector('#gm-poi-list');
-
-  function renderFullMapDirectory() {
-    fullMapWrap.querySelectorAll('[data-mcat]').forEach((b) => b.classList.toggle('on', b.dataset.mcat === mapCat));
-    const list = mapCat === 'all' ? ALL_POIS : ALL_POIS.filter((p) => p.cat === mapCat);
-    fullPoiList.innerHTML = list.map((p) => `
-      <div class="gm-poi-card" data-hpoi="${p.id}">
-        <div class="gm-poi-top">
-          ${itemSprite(poiSpriteId(p.id), 36)}
-          <div><b>${esc(p.full)}</b><small>${esc(p.desc)}</small></div>
-        </div>
-        <div class="gm-poi-acts">
-          <button type="button" class="gm-poi-go" data-poi-go="${p.id}">Go Here (GPS)</button>
-          <button type="button" class="gm-poi-open" data-poi-open="${p.id}">${esc(p.actionLbl)}</button>
-        </div>
-      </div>`).join('');
-
+  const mapPinsEl = fullMapWrap.querySelector('#gm-pins');
+  const mapCardEl = fullMapWrap.querySelector('#gm-map-card');
+  const selPoi = () => ALL_POIS.find((p) => p.id === mapSel) || null;
+  const selLabel = () => selPoi()?.full || 'GPS Pin';
+  function mapGoalId() { // the place the goal card points at, if it is one on the map
+    let g = null; try { g = nextGoal(); } catch { /* no goal yet */ }
+    if (!g) return '';
+    return g.id === 'plot-studio' ? 'myplot' : (ALL_POIS.some((p) => p.id === g.id) ? g.id : '');
+  }
+  function renderMapCard() {
+    const poi = selPoi();
+    mapGoing = Boolean(navGoal && navGoal.label === selLabel());
+    mapCardEl.innerHTML = `
+      <div class="gm2-what"><b>${esc(poi ? poi.full : 'Pinned spot')}</b><span>${esc(poi ? poi.desc : 'A spot you picked on the map')}</span></div>
+      ${mapGoing
+    ? '<div class="gm2-acts"><span class="gm2-going">Following GPS</span><button type="button" class="gm2-cancel" data-map-cancel="1">Cancel</button></div>'
+    : `<div class="gm2-acts"><button type="button" class="gm2-go" data-map-go="1">Go here</button>${poi ? `<button type="button" class="gm2-open" data-map-open="1">${esc(poi.actionLbl)}</button>` : ''}</div>`}`;
+  }
+  function renderFullMap() {
+    const W = fullMapCanvas.width, goal = mapGoalId();
+    const at = ALL_POIS.map((p) => worldToMap(p.enter[0], p.enter[1], W));
+    mapPinsEl.classList.toggle('far', mapZoom === 0);
+    mapPinsEl.innerHTML = ALL_POIS.map((p, i) => {
+      let [x, y] = at[i];
+      if (x < -30 || y < -30 || x > W + 30 || y > W + 30) return '';
+      x = Math.max(24, Math.min(W - 24, x)); y = Math.max(24, Math.min(W - 24, y));
+      // the label goes to the side with no other pin in its way
+      const blocked = (dir) => at.some(([ox, oy], k) => k !== i && Math.abs(oy - y) < 26 && (ox - x) * dir > 0 && (ox - x) * dir < 190);
+      const on = p.id === mapSel, side = x > W * 0.68 || (blocked(1) && !blocked(-1) && x > 130) ? 'l' : 'r';
+      return `<button type="button" class="gm2-pin${on ? ' on' : ''}" data-mpin="${p.id}" aria-label="${esc(p.full)}" style="left:${(x / W) * 100}%;top:${(y / W) * 100}%">${itemSprite(MAP_ICON[p.id] || poiSpriteId(p.id), 26)}</button>${mapZoom > 0 || on ? `<span class="gm2-lbl ${side}${on ? ' on' : ''}" style="left:${(x / W) * 100}%;top:${(y / W) * 100}%">${esc(p.full)}</span>` : ''}`;
+    }).join('');
+    fullPoiList.innerHTML = ALL_POIS.map((p) => `<button type="button" class="gm2-row${p.id === mapSel ? ' on' : ''}" data-mpin="${p.id}"><span>${esc(p.full)}</span>${p.id === goal ? '<small class="goal">Your goal</small>' : ''}</button>`).join('');
+    renderMapCard();
+    drawRadar(fullMapCtx, fullMapCanvas, true);
   }
 
   function openFullMap() {
+    mapSel = mapGoalId() || 'myplot'; mapPin = null; mapZoom = 1;
     fullMapWrap.hidden = false;
-    renderFullMapDirectory();
-    drawRadar(fullMapCtx, fullMapCanvas, true);
+    renderFullMap();
   }
 
   // Welcome / Onboarding Modal (opens immediately at 0ms on Game Mode entry, with Connect Wallet + Character Picker)
@@ -728,6 +760,8 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
           <span><b>G</b> Skill</span>
           <span><b>Q</b> Dash</span>
           <span><b>R</b> Swap weapon</span>
+          <span><b>1 2 3</b> Pick a weapon</span>
+          <span><b>B</b> Emotes</span>
           <span><b>H</b> Patch Kit</span>
           <span><b>U</b> Craft</span>
           <span><b>P</b> Plot</span>
@@ -776,6 +810,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         <button type="button" class="gmw-step gm-wallet-opt" data-wallet-go="launch">${itemSprite('poi-launch', 36)}<div><b>Launch a token</b><span>Create a coin on Base with locked liquidity. It gets a tower in the city.</span></div></button>
         <button type="button" class="gmw-step gm-wallet-opt" data-wallet-go="trade">${itemSprite('news-stocks', 36)}<div><b>Swap</b><span>Trade ETH, USDC, Base tokens and stocks without leaving the city.</span></div></button>
         <button type="button" class="gmw-step gm-wallet-opt" data-wallet-go="usdc">${itemSprite('coin-usdc', 36)}<div><b>Send</b><span>Send USDC or ETH to any 0x address or Basename.</span></div></button>
+        ${CONFIG.showMint ? `<button type="button" class="gmw-step gm-wallet-opt" data-wallet-mint="1">${itemSprite('user-avatar', 36)}<div><b>Mint a Blocky NFT</b><span>Hold $BASECITY, mint a BaseCity Blockies NFT. Your own wallet signs.</span></div></button>` : ''}
       </div>
     </div>`;
   document.body.appendChild(walletWrap);
@@ -828,6 +863,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     const copy = e.target.closest('[data-wallet-copy]');
     if (copy && walletShown) { navigator.clipboard?.writeText(walletShown).then(() => { copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy address'; }, 1500); }).catch(() => {}); return; }
     if (e.target === walletWrap || e.target.closest('#gm-wallet-close')) { walletWrap.hidden = true; return; }
+    if (e.target.closest('[data-wallet-mint]')) { walletWrap.hidden = true; openMint(); return; }
     const go = e.target.closest('[data-wallet-go]')?.dataset.walletGo;
     if (go) { walletWrap.hidden = true; onOpenAction?.(go); }
   });
@@ -1029,6 +1065,8 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         riftReturn = null;
       },
       onDeath: (d) => showDownCard(d),
+      askLeave: (info, leave) => askLeave(info, leave),
+      onNight: () => renderQuestTracker(),
       onRunEnd: (sum) => { showRunCard(sum); syncUserPill(); renderQuestTracker(); season.view(true).then(applySeason).catch(() => {}); },
       onOutbreak: () => { syncUserPill(); renderQuestTracker(); },
     },
@@ -1259,6 +1297,72 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     if (craft) craft.onclick = () => { runCard.hidden = true; openCraft(); };
   }
 
+  // one line for the wave that beat you
+  const waveTip = (mode, wave) => (mode === 'rift'
+    ? (wave >= 6 ? 'The Rugger shows every hit before it lands. Sharpen your pickaxe and make armor at the Chip Fab first.'
+      : wave >= 3 ? `Wave ${wave} packs the arena. Red on the ground means move: dash (Q) through the gaps.`
+        : 'Fight from the edge of the pack, never the middle. Dash (Q) out when they close in.')
+    : (wave >= 5 ? 'Wave 5 comes from every side. Keep moving and save a Patch Kit (H) for it.'
+      : wave === 4 ? 'Wave 4 brings the big ones. Dash with Q, heal with H.'
+        : wave === 3 ? 'Wave 3 is where walls pay off: Glitches stop to break them while your turrets shoot.'
+          : 'Stay close to your turrets: they do half the work.'));
+
+  // Leaving a fight asks once. The window pauses the fight, and the button under your thumb keeps you in it.
+  function askLeave({ mode }, leave) {
+    const rift = mode === 'rift';
+    runCard.innerHTML = `
+      <div class="td rc-card rc-night" role="dialog" aria-modal="true" aria-label="Leave the fight?">
+        <div class="rc-top calm"><b>${rift ? 'Leave the Rift?' : 'Give up this shift?'}</b><span>The fight is paused.</span></div>
+        <div class="rc-keep"><span><b>You keep</b> the loot and the season points from the waves you cleared.</span><span><b>You lose</b> ${rift ? 'the waves still ahead, and the boss.' : 'the reward for holding all 5 waves.'}</span></div>
+        <div class="rc-acts rc-col">
+          <button class="btn primary" type="button" data-rc="stay">Keep fighting</button>
+          <button class="btn" type="button" data-rc="leave">${rift ? 'Leave the Rift' : 'Give up'}</button>
+        </div>
+      </div>`;
+    runCard.hidden = false;
+    runCard.querySelector('[data-rc="stay"]').onclick = () => { runCard.hidden = true; };
+    runCard.querySelector('[data-rc="leave"]').onclick = () => { runCard.hidden = true; leave(); };
+    runCard.querySelector('[data-rc="stay"]').focus();
+  }
+
+  // A Rift that ended early, or a Night Shift called off: what you got, one tip, and a way straight back in
+  function showEarlyEnd(r, share, counted) {
+    const rift = r.mode === 'rift', TOTAL = rift ? 6 : 5, at = Math.min(TOTAL, r.waves + 1);
+    const title = r.left ? (rift ? `You left on wave ${at}` : `Shift called off on wave ${at}`) : `You fell on wave ${at}`;
+    // with points on the board, a contract that is nearly done is the reason to go again
+    const near = r.points > 0 ? world.getProgressionSummary().dailies.filter((m) => !m.claimed && !m.ready && m.cur > 0).sort((a, b) => b.cur / b.target - a.cur / a.target)[0] : null;
+    runCard.innerHTML = `
+      <div class="td rc-card rc-night" role="dialog" aria-modal="true" aria-label="Run result">
+        <div class="rc-top ${r.left ? 'calm' : 'lose'}">
+          <small>${rift ? `THE RIFT${r.tier > 1 ? ` · TIER ${r.tier}` : ''}` : 'NIGHT SHIFT'} · SEASON 1</small>
+          <b>${title}</b>
+          <div class="rc-waves" style="grid-template-columns: repeat(${TOTAL}, 1fr)" role="img" aria-label="${r.waves} of ${TOTAL} waves cleared">${Array.from({ length: TOTAL }, (_, i) => `<i class="${i < r.waves ? 'on' : i === r.waves ? 'lost' : ''}"></i>`).join('')}</div>
+          <span>${r.points > 0 ? `${r.bodies || r.kills} Glitches cleared · <em>+${r.points.toLocaleString()} season points</em>` : 'No Silicon lost. Nothing is taken from you here.'}</span>
+        </div>
+        ${r.points > 0 && counted ? `<p class="rc-note">${esc(counted)}</p>` : ''}
+        ${near ? `<div class="rc-keep"><span><b>Nearly done:</b> ${esc(near.title)} · ${near.cur}/${near.target}</span></div>`
+          : `<div class="rc-tip"><b>Next time</b><span>${waveTip(r.mode, at)}</span></div>`}
+        ${r.mode === 'night' && r.broken ? `<p class="rc-note rc-left">${r.broken} structure${r.broken > 1 ? 's' : ''} broke. Repair in your plot (P) before the next shift.</p>` : ''}
+        <div class="rc-acts rc-col">
+          <button class="btn primary" type="button" data-rc="again">${rift ? 'Enter the Rift again' : 'Play the Night Shift again'}</button>
+        </div>
+        <div class="rc-acts rc-minor">
+          <button class="btn" type="button" data-rc="close">Later</button>
+          <button class="btn" type="button" data-rc="board">Season board</button>
+          ${r.points > 0 ? `<a class="btn" href="${share}" target="_blank" rel="noopener">Share</a>` : ''}
+        </div>
+      </div>`;
+    runCard.hidden = false;
+    runCard.querySelector('[data-rc="close"]').onclick = () => { runCard.hidden = true; };
+    runCard.querySelector('[data-rc="board"]').onclick = () => { runCard.hidden = true; openTasks('season'); };
+    runCard.querySelector('[data-rc="again"]').onclick = () => {
+      runCard.hidden = true;
+      if (rift) { combat?.enterRift(r.tier || 1); return; }
+      if (r.broken) { world.openPlotStudio(); return; } // repair first: a broken plot cannot be defended
+      world.closeAll(); combat?.startNight();
+    };
+  }
+
   // A Night Shift that fell: how far it got, what it cost, and one button that repairs and goes again
   function showNightLoss(r, share, counted) {
     const TOTAL = 5;
@@ -1308,7 +1412,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         runCard.innerHTML = `
           <div class="td rc-card rc-night" role="dialog" aria-modal="true" aria-label="Plot repaired">
             <div class="rc-top win"><b>Plot repaired!</b><span>${q.broken} structure${q.broken > 1 ? 's' : ''} back online · ${up} turret${up === 1 ? '' : 's'} guarding your plot</span></div>
-            <p class="rc-note rc-warn">Wave 4 brings the big ones. Dash with <b>Q</b>, heal with <b>H</b>.</p>
+            <p class="rc-note rc-warn">${waveTip('night', Math.min(5, r.waves + 1))}</p>
             <div class="rc-acts rc-col">
               <button class="btn primary" type="button" data-rc="start">Start the Night Shift</button>
               <button class="btn" type="button" data-rc="close">Later</button>
@@ -1337,6 +1441,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       : `${r.won ? 'I held my plot through a Night Shift' : r.left ? 'I fought a Night Shift on my plot' : 'Glitches broke into my plot'} in BaseCity: ${r.bodies || r.kills} cleared, ${r.points.toLocaleString()} pts.`;
     const share = `https://x.com/intent/post?text=${encodeURIComponent(`${line}${myCrew ? ` [${myCrew}]` : ''} Come defend the city on Base 🟦`)}&url=${encodeURIComponent(r.counted?.shareId ? `https://www.basecity.space/run/${r.counted.shareId}` : 'https://www.basecity.space')}`; // a counted run has its own card (api/run.js)
     if (r.mode === 'night' && !r.won && !r.left) { showNightLoss(r, share, counted); return; }
+    if (!r.won && !r.boss) { showEarlyEnd(r, share, counted); return; } // a Rift lost or left, a Night Shift called off
     runCard.innerHTML = `
       <div class="td rc-card" role="dialog" aria-modal="true" aria-label="Run result">
         <div class="rc-top ${r.won || r.boss ? 'win' : 'lose'}">
@@ -1369,6 +1474,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     tasksTab = ['shift', 'board', 'season'].includes(tab) ? tab : 'season';
     renderTasksModal();
     tasksWrap.hidden = false;
+    tasksWrap.querySelectorAll('.td, .gm-tasks-body').forEach((el) => { el.scrollTop = 0; });
   }
 
   tasksWrap.addEventListener('click', (event) => {
@@ -1781,7 +1887,12 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   const RADAR_LOTS = 4.5;
   function mapView(size) {
     if (mapCanvas && size === mapCanvas.width) return { x: pos.x, z: pos.z, half: RADAR_LOTS * PITCH };
-    return { x: 0, z: 0, half: Math.max(8, city.land + 1) * PITCH };
+    // the big map: the whole land, or closer in on the place picked
+    const base = Math.max(8, city.land + 1) * PITCH, half = base / MAP_ZOOMS[mapZoom];
+    if (!mapZoom) return { x: 0, z: 0, half };
+    const poi = selPoi(), c = poi ? poi.enter : mapPin ? [mapPin.x, mapPin.z] : [pos.x, pos.z];
+    const lim = base - half, cl = (v) => Math.max(-lim, Math.min(lim, v));
+    return { x: cl(c[0]), z: cl(c[1]), half };
   }
   function worldToMap(wx, wz, size) {
     const v = mapView(size);
@@ -1845,6 +1956,14 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         if (large) { g.font = '700 11px Inter, sans-serif'; g.fillStyle = '#fecdd3'; g.textAlign = 'center'; g.fillText('OUTBREAK', ox, oy - 18); }
       }
     }
+    { // Glitches: red dots, so a fight never waits on one you cannot find
+      g.fillStyle = '#ff3b5c';
+      for (const [ex, ez] of combat?.dots?.() || []) {
+        const [dx, dy] = worldToMap(ex, ez, W);
+        if (dx < 0 || dy < 0 || dx > W || dy > H) continue;
+        g.beginPath(); g.arc(dx, dy, large ? 4 : 2.6, 0, Math.PI * 2); g.fill();
+      }
+    }
     const [px, py] = worldToMap(pos.x, pos.z, W);
     if (navGoal) {
       const [gx, gy] = worldToMap(navGoal.x, navGoal.z, W);
@@ -1861,9 +1980,14 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     g.textAlign = 'center';
     const taken = []; // label boxes already drawn: neighbours (My Plot and the beacon share a lot) mustn't print on top of each other
     const fs = large ? 11 : 8.5;
-    for (const poi of ALL_POIS) {
+    if (large && mapSel === 'pin' && mapPin) {
+      const [qx, qy] = worldToMap(mapPin.x, mapPin.z, W);
+      g.strokeStyle = '#ffd23f'; g.lineWidth = 3;
+      g.beginPath(); g.arc(qx, qy, 9, 0, Math.PI * 2); g.stroke();
+    }
+    for (const poi of large ? [] : ALL_POIS) {
       const [mx, my] = worldToMap(poi.lot[0] * PITCH, poi.lot[1] * PITCH, W);
-      const isHover = large && hoverPoiId === poi.id;
+      const isHover = false;
       const r = large ? (isHover ? 7 : 5) : 3;
       if (isHover) {
         g.strokeStyle = '#ffffff';
@@ -1904,6 +2028,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     g.restore();
 
     if (!large && mapLocEl) mapLocEl.textContent = zoneNameAt(pos.x, pos.z);
+    if (large && mapGoing !== Boolean(navGoal && navGoal.label === selLabel())) renderMapCard();
   }
 
   function travelTo(tx, tz) {
@@ -1967,44 +2092,43 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     toast?.(dist > 24 ? 'AUTO-DRIVING' : 'AUTO-WALKING', navGoal.label, 'Following GPS roads · Press WASD anytime to steer');
   }
 
-  function handleMapClick(e, cv, closeFull = false) {
+  function handleMapClick(e, cv) { // the corner radar: a click is a GPS order
     if (!active) return;
     e.stopPropagation();
     const rect = cv.getBoundingClientRect();
     const mx = ((e.clientX - rect.left) / rect.width) * cv.width;
     const my = ((e.clientY - rect.top) / rect.height) * cv.height;
-    const hitR = closeFull ? 20 : 14;
     for (const poi of ALL_POIS) {
       const [px, py] = worldToMap(poi.lot[0] * PITCH, poi.lot[1] * PITCH, cv.width);
-      if (Math.hypot(mx - px, my - py) <= hitR) {
-        navigateTo(poi.enter[0], poi.enter[1], poi.full);
-        if (closeFull) fullMapWrap.hidden = true;
-        return;
-      }
+      if (Math.hypot(mx - px, my - py) <= 14) { navigateTo(poi.enter[0], poi.enter[1], poi.full); return; }
     }
     const [wx, wz] = mapToWorld(mx, my, cv.width);
     navigateTo(wx, wz, 'GPS Pin');
-    if (closeFull) fullMapWrap.hidden = true;
   }
 
-  if (mapCanvas) mapCanvas.addEventListener('click', (e) => handleMapClick(e, mapCanvas, false));
-  fullMapCanvas.addEventListener('click', (e) => handleMapClick(e, fullMapCanvas, true));
-  fullMapWrap.querySelector('#gm-map-cats').addEventListener('click', (e) => {
-    const cat = e.target.closest('[data-mcat]')?.dataset.mcat;
-    if (!cat) return;
-    mapCat = cat;
-    renderFullMapDirectory();
+  if (mapCanvas) mapCanvas.addEventListener('click', (e) => handleMapClick(e, mapCanvas));
+  // the big map: a click on open ground only drops a pin there; nothing moves until "Go here"
+  fullMapCanvas.addEventListener('click', (e) => {
+    const rect = fullMapCanvas.getBoundingClientRect();
+    const [wx, wz] = mapToWorld(((e.clientX - rect.left) / rect.width) * fullMapCanvas.width, ((e.clientY - rect.top) / rect.height) * fullMapCanvas.height, fullMapCanvas.width);
+    mapSel = 'pin'; mapPin = { x: wx, z: wz };
+    renderFullMap();
   });
   fullMapWrap.addEventListener('click', (e) => {
-    const goId = e.target.closest('[data-poi-go]')?.dataset.poiGo;
-    if (goId) {
-      const poi = ALL_POIS.find((p) => p.id === goId);
-      if (poi) { navigateTo(poi.enter[0], poi.enter[1], poi.full); fullMapWrap.hidden = true; }
+    const pin = e.target.closest('[data-mpin]')?.dataset.mpin;
+    if (pin) { mapSel = pin; mapPin = null; renderFullMap(); return; }
+    const z = e.target.closest('[data-mzoom]')?.dataset.mzoom;
+    if (z) { mapZoom = Math.max(0, Math.min(MAP_ZOOMS.length - 1, mapZoom + Number(z))); renderFullMap(); return; }
+    if (e.target.closest('[data-map-cancel]')) { navGoal = null; navPath = []; renderMapCard(); return; }
+    if (e.target.closest('[data-map-go]')) {
+      const poi = selPoi();
+      if (poi) navigateTo(poi.enter[0], poi.enter[1], poi.full);
+      else if (mapPin) navigateTo(mapPin.x, mapPin.z, 'GPS Pin');
+      renderMapCard();
       return;
     }
-    const openId = e.target.closest('[data-poi-open]')?.dataset.poiOpen;
-    if (openId) {
-      const poi = ALL_POIS.find((p) => p.id === openId);
+    if (e.target.closest('[data-map-open]')) {
+      const poi = selPoi();
       if (poi) {
         fullMapWrap.hidden = true;
         if (String(poi.action || '').startsWith('node:')) {
@@ -2014,15 +2138,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
           onOpenAction?.(poi.action);
         }
       }
-      return;
     }
-  });
-  fullPoiList.addEventListener('mouseover', (e) => {
-    const id = e.target.closest('[data-hpoi]')?.dataset.hpoi || null;
-    if (id !== hoverPoiId) { hoverPoiId = id; drawRadar(fullMapCtx, fullMapCanvas, true); }
-  });
-  fullPoiList.addEventListener('mouseleave', () => {
-    if (hoverPoiId) { hoverPoiId = null; drawRadar(fullMapCtx, fullMapCanvas, true); }
   });
 
   function checkNearby() {
@@ -2030,7 +2146,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     if (!s?.standing) { nearLot = null; return; }
     let best = null;
     let bestNode = null, bestNodeD = 4.6;
-    for (const n of (combat.inRift ? [] : GAME_NODES)) {
+    for (const n of (combat.running ? [] : GAME_NODES)) { // mid-fight there is nothing to start or enter
       const d = Math.hypot(pos.x - n.enter[0], pos.z - n.enter[1]);
       if (d < bestNodeD) { bestNodeD = d; bestNode = n; }
     }
@@ -2390,6 +2506,8 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       mapAcc = 0;
       drawRadar(mapCtx, mapCanvas, false);
       if (!fullMapWrap.hidden) drawRadar(fullMapCtx, fullMapCanvas, true);
+      const fighting = Boolean(combat.running);
+      if (fighting !== document.body.classList.contains('in-fight')) { document.body.classList.toggle('in-fight', fighting); if (fighting) setEmotes(false); }
 
     }
     presence.update(t, dt, {
@@ -2428,7 +2546,8 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     if (e.code === 'KeyC') openLocker();
     if (e.code === 'KeyU') openCraft();
     if (e.code === 'KeyP') world.openPlotStudio();
-    if (e.code === 'KeyI') openItemGuide();
+    if (e.code === 'KeyI') { e.preventDefault(); openItemGuide(); }
+    if (e.code === 'KeyB' && emoteBtn) setEmotes(!emoteBar.classList.contains('open'));
     if (e.code === 'KeyT') openTasks();
     if (e.code === 'KeyM') { if (fullMapWrap.hidden) openFullMap(); else fullMapWrap.hidden = true; }
     if (e.code === 'KeyV') setMode(mode === 'walk' ? 'car' : 'walk');
@@ -2445,9 +2564,9 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     if (e.code === 'Digit4') world.useConsumable('gm-espresso');
     if (e.code === 'Digit5') world.useConsumable('overclock-core');
     if (e.code === 'Digit6' && !combat.running) world.useConsumable('warp-beacon');
-    if (e.code === 'Digit1') triggerEmote('gm');
-    if (e.code === 'Digit2') triggerEmote('jump');
-    if (e.code === 'Digit3') triggerEmote('photo');
+    if (e.code === 'Digit1') combat.pickWeapon('pickaxe');
+    if (e.code === 'Digit2') combat.pickWeapon('blaster');
+    if (e.code === 'Digit3') combat.pickWeapon('arc');
   });
   addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyF') combat.holdAttack(false); });
   addEventListener('blur', () => combat.holdAttack(false)); // the key-up never arrives once the window loses focus
@@ -2571,7 +2690,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   if (newsBtn) newsBtn.onclick = () => world.openNews();
   if (shopBtn) shopBtn.onclick = () => world.openShop();
   if (ctaBtn) ctaBtn.onclick = () => { if (!modalOpen()) world.openPlotStudio(); };
-  if (questBtn) questBtn.onclick = () => openTasks();
+  if (questBtn) questBtn.onclick = () => openTasks(questBtn.dataset.claims ? 'shift' : 'season');
   if (rankBtn) rankBtn.onclick = () => onOpenRanks?.();
   if (mapBtn) mapBtn.onclick = openFullMap;
   mapWrap?.querySelector('#pm-expand')?.addEventListener('click', (e) => {
@@ -2592,7 +2711,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   if (emoteBar) {
     emoteBar.addEventListener('click', (e) => {
       const em = e.target.closest('[data-emote]')?.dataset.emote;
-      if (em) triggerEmote(em);
+      if (em) { triggerEmote(em); setEmotes(false); }
     });
   }
   if (hud) {

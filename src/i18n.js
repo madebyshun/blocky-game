@@ -46,7 +46,16 @@ function build(dict) {
     const parts = en.split('{}');
     if (parts.join('').replace(/[^A-Za-z]/g, '').length < 3) continue; // too loose: it would match anything
     const frag = parts.reduce((a, b) => (b.length > a.length ? b : a), '');
-    patterns.push({ re: new RegExp(`^${parts.map(esc).join('(.*?)')}$`, 's'), out, frag, weight: parts.join('').length });
+    // A changing part is a number or a name, not a stretch of sentence. Two places where a loose match would turn
+    // "Post a task" into half a translation: a part that opens the line before a plain word ("{} task") is a count,
+    // so it needs a digit; a part glued to the end of a word ("task{}") is a plural ending or starts a new clause.
+    const checks = parts.slice(0, -1).map((before, i) => {
+      const after = parts[i + 1];
+      if (i === 0 && before === '' && /^ [A-Za-z]/.test(after)) return (v) => /\d/.test(v);
+      if (/[A-Za-z]$/.test(before)) return (v) => v === '' || v === 's' || v === 'es' || !/^[A-Za-z]/.test(v);
+      return null;
+    });
+    patterns.push({ re: new RegExp(`^${parts.map(esc).join('(.*?)')}$`, 's'), out, frag, checks, weight: parts.join('').length });
   }
   patterns.sort((a, b) => b.weight - a.weight); // the most specific line wins
 }
@@ -59,6 +68,7 @@ function lookup(text, depth = 0) {
     if (!text.includes(p.frag)) continue;
     const m = p.re.exec(text);
     if (!m) continue;
+    if (p.checks.some((ok, k) => ok && !ok(m[k + 1] ?? ''))) continue;
     let i = 0;
     // {} takes the changing parts in order; {2} picks one by position. Each part is translated too
     res = p.out.replace(/\{(\d*)\}/g, (_, n) => {

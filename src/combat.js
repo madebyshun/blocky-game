@@ -133,18 +133,28 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
   const bar = document.createElement('div');
   bar.className = 'cb-bar';
   bar.innerHTML = `
-    <div class="cb-hp"><i></i><b>100 / 100</b></div>
-    <div class="cb-en"><i></i></div>
+    <div class="cb-meters">
+      <div class="cb-meter"><div class="cb-lbl"><span>Health</span><b class="cb-hpn">100 / 100</b></div><div class="cb-hp"><i></i><b>100 / 100</b></div></div>
+      <div class="cb-meter"><div class="cb-lbl"><span>Energy</span><b class="cb-enn">100</b><em class="cb-dashn"></em></div><div class="cb-en"><i></i></div></div>
+    </div>
     <div class="cb-row"><button type="button" class="cb-weapon" aria-label="Switch weapon"></button><span class="cb-skill"></span><span class="cb-kits"></span><span class="cb-cores"></span></div>
-    <div class="cb-hot" role="toolbar" aria-label="Weapons and items"></div>
+    <div class="cb-hotrow">
+      <div class="cb-hot" role="toolbar" aria-label="Weapons and items"></div>
+      <div class="cb-acts">
+        <button type="button" class="cb-act cb-act-skill" data-act="skill" aria-label="Weapon skill"><kbd>G</kbd><span>Skill</span></button>
+        <button type="button" class="cb-act cb-act-dash" data-act="dash" aria-label="Dash"><kbd>Q</kbd><span>Dash</span><small>−${DASH.energy}</small></button>
+      </div>
+    </div>
+    <div class="cb-info"></div>
     <div class="cb-tip" hidden></div>`;
   // The hotbar: every weapon and every consumable in one row. Click one to hold it or use it; hover for what it does.
   const HOT = [
     ...['pickaxe', 'blaster', 'arc'].map((id) => ({ kind: 'weapon', id, r: FAB_RECIPES.find((x) => x.id === id) })),
     ...['patch-kit', 'gm-espresso', 'overclock-core', 'warp-beacon'].map((id) => ({ kind: 'use', id, r: SHOP_CATALOG.find((x) => x.id === id) })),
   ].filter((h) => h.r);
+  const HOT_KEYS = { pickaxe: '1', blaster: '2', arc: '3', 'patch-kit': 'H', 'gm-espresso': '4', 'overclock-core': '5', 'warp-beacon': '6' };
   const hot = bar.querySelector('.cb-hot'), tip = bar.querySelector('.cb-tip');
-  hot.innerHTML = HOT.map((h, i) => `${h.kind === 'use' && HOT[i - 1]?.kind === 'weapon' ? '<i class="cb-hot-gap"></i>' : ''}<button type="button" class="cb-slot" data-hot="${i}" aria-label="${h.r.name}">${itemSprite(h.kind === 'weapon' ? h.r.sprite : h.id, 30)}<em></em></button>`).join('');
+  hot.innerHTML = HOT.map((h, i) => `${h.kind === 'use' && HOT[i - 1]?.kind === 'weapon' ? '<i class="cb-hot-gap"></i>' : ''}<button type="button" class="cb-slot" data-hot="${i}" aria-label="${h.r.name}"><kbd>${HOT_KEYS[h.id] || ''}</kbd>${itemSprite(h.kind === 'weapon' ? h.r.sprite : h.id, 30)}<em></em></button>`).join('');
   const WEAPON_NOTE = {
     pickaxe: ['Close range, costs nothing', 'Three swings in a row end in a spin'],
     blaster: [`Long range · ${WEAPONS.blaster.mag} shots, then it reloads itself`],
@@ -213,8 +223,16 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
   const gate = document.createElement('div');
   gate.className = 'gm-modal-wrap'; gate.hidden = true;
   document.body.appendChild(gate);
-  hud?.append(bar, banner, bossBar, runBox, pad, numLayer, veil, low, glory);
-  bar.querySelector('.cb-weapon').addEventListener('click', () => swapWeapon()); // the weapon chip is the switch, on any screen
+  const aim = document.createElement('div'); // arrows at the edge of the screen toward Glitches you cannot see
+  aim.className = 'cb-aim'; aim.setAttribute('aria-hidden', 'true');
+  const aimEls = Array.from({ length: 5 }, () => { const i = document.createElement('i'); i.hidden = true; aim.appendChild(i); return i; });
+  hud?.append(bar, banner, bossBar, runBox, pad, numLayer, veil, low, glory, aim);
+  bar.querySelector('.cb-weapon').addEventListener('click', () => swapWeapon());
+  bar.querySelector('.cb-acts').addEventListener('click', (e) => {
+    const a = e.target.closest('[data-act]'); if (!a) return;
+    if (a.dataset.act === 'skill') skill(); else dash();
+    a.blur();
+  }); // the weapon chip is the switch, on any screen
   let holdAttack = false; // the Attack button is held down (touch)
   let holdKey = false; // F is held down (keyboard): the same thing, so nobody has to hammer a key
   let attackTapAt = 0;
@@ -250,11 +268,23 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     bar.querySelector('.cb-hp b').textContent = `${Math.ceil(hp)} / ${maxHp}`;
     bar.querySelector('.cb-hp').classList.toggle('low', hp / maxHp < 0.3);
     bar.querySelector('.cb-en i').style.width = `${(p.energy / Math.max(1, p.maxEnergy)) * 100}%`;
+    bar.querySelector('.cb-hpn').textContent = `${Math.ceil(hp)} / ${maxHp}`;
+    bar.querySelector('.cb-enn').textContent = `${Math.floor(p.energy)} / ${p.maxEnergy}`;
+    const dashes = Math.floor(p.energy / DASH.energy), dn = bar.querySelector('.cb-dashn');
+    dn.textContent = dashes > 0 ? `Dash ×${dashes}` : 'Too low to dash';
+    bar.querySelector('.cb-en').classList.toggle('low', dashes < 1);
+    dn.classList.toggle('low', dashes < 1);
+    bar.querySelector('.cb-act-dash').classList.toggle('low', dashes < 1);
     const w = WEAPONS[p.weapon];
     const many = ['pickaxe', 'blaster', 'arc'].filter((id) => p.weapons[id] > 0).length > 1;
     const wb = bar.querySelector('.cb-weapon');
     wb.textContent = `${many ? '⇄ ' : ''}${w.label} Lv.${p.weapons[p.weapon]}${p.weapon === 'blaster' ? (reloadT > 0 ? ' · Reloading' : ` · ${mag}/${w.mag}`) : ''}${p.overdrive ? ' · 2× DMG' : ''}${many && !touchy ? ' (R)' : ''}`;
     wb.classList.toggle('can-swap', many);
+    bar.querySelector('.cb-info').textContent = `${w.label} · Lv.${p.weapons[p.weapon]}${p.weapon === 'blaster' ? (reloadT > 0 ? ' · Reloading' : ` · ${mag}/${w.mag}`) : ''}${p.overdrive ? ' · 2× DMG' : ''}`;
+    const as = bar.querySelector('.cb-act-skill');
+    as.classList.toggle('cooling', skillCd > 0);
+    as.querySelector('span').textContent = skillCd > 0 ? `${Math.ceil(skillCd)}s` : 'Skill';
+    as.title = w.skill.name;
     const col = world.getCollection?.(), have = col?.have || [];
     hot.querySelectorAll('[data-hot]').forEach((b) => {
       const h = HOT[+b.dataset.hot];
@@ -684,13 +714,21 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
 
   function dash() {
     if (!active || dead || dashCd > 0) return;
-    if (!world.spendEnergy(DASH.energy)) { toast?.('OUT OF ENERGY', `A dash costs ${DASH.energy} Energy`, ''); return; }
+    if (!world.spendEnergy(DASH.energy)) { toast?.('OUT OF ENERGY', Number(world.getCollection?.().counts?.['gm-espresso'] || 0) > 0 ? 'Press 4 to drink a gm Espresso: +50 Energy' : 'Take down Glitches to get Energy back', ''); bar.classList.add('need-en'); setTimeout(() => bar.classList.remove('need-en'), 4000); return; }
     const { avatar, pos } = getPlayer();
     const face = avatar?.group.rotation.y ?? 0;
     dashDir.set(Math.sin(face), Math.cos(face));
     lunge = null; dashT = DASH.time; dashCd = DASH.cd; iframes = DASH.iframes; ghostT = 0;
     vfx.ring(pos.x, pos.z, 0x60a5fa, 0.3, 1.6, 0.25);
     fx.dash?.();
+    syncHud();
+  }
+
+  function pickWeapon(id) { // keys 1, 2, 3: hold that weapon
+    if (!active || dead) return;
+    const p = world.getCombatProfile();
+    if (!(p.weapons[id] > 0)) { toast?.('NOT MADE YET', 'Make it at the Chip Fab (U)', ''); return; }
+    if (p.weapon !== id && world.setWeapon(id) !== false) { fellBack = ''; arcBack = false; }
     syncHud();
   }
 
@@ -884,15 +922,16 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     const wave = Math.max(1, run.wave), bossNow = m.bossWave && wave === m.bossWave;
     const left = run.queue.reduce((n, k) => n + (PACK[k] || 1), 0) + enemies.filter((e) => e.zone === 'run').length;
     const total = Math.max(run.waveTotal || 1, left);
-    const pips = Array.from({ length: m.waves }, (_, i) => `<i class="${i + 1 < wave || (i + 1 === wave && run.between) ? 'done' : i + 1 === wave ? 'now' : ''}${m.bossWave === i + 1 ? ' boss' : ''}"></i>`).join('');
+    const opening = run.wave === 0; // before the first wave: nothing is cleared yet
+    const pips = Array.from({ length: m.waves }, (_, i) => `<i class="${opening ? '' : i + 1 < wave || (i + 1 === wave && run.between) ? 'done' : i + 1 === wave ? 'now' : ''}${m.bossWave === i + 1 ? ' boss' : ''}"></i>`).join('');
     const lastOne = run.between && run.wave >= m.waves;
     const line = run.between
-      ? (lastOne ? 'All waves cleared' : `Next wave in ${Math.max(1, Math.ceil(run.waveT))}s`)
+      ? (lastOne ? 'All waves cleared' : opening ? `Wave 1 starts in ${Math.max(1, Math.ceil(run.waveT))}s` : `Next wave in ${Math.max(1, Math.ceil(run.waveT))}s`)
       : `${left} Glitch${left === 1 ? '' : 'es'} left`;
     const box2 = `<b>${m.label.toUpperCase()}${run.tier > 1 ? ` · T${run.tier}` : ''}</b>
-      <span class="cb-wave">${run.between ? `Wave ${wave} cleared` : bossNow ? 'Boss wave' : `Wave ${wave} of ${m.waves}`}</span>
+      <span class="cb-wave">${opening ? 'Get ready' : run.between ? `Wave ${wave} cleared` : bossNow ? 'Boss wave' : `Wave ${wave} of ${m.waves}`}</span>
       <div class="cb-pips" aria-hidden="true">${pips}</div>
-      <div class="cb-prog"><i style="width:${run.between ? 100 : Math.round((1 - left / total) * 100)}%"></i></div>
+      <div class="cb-prog"><i style="width:${opening ? 0 : run.between ? 100 : Math.round((1 - left / total) * 100)}%"></i></div>
       <span class="cb-left">${line}</span>
       <span class="cb-kills">${run.bodies || 0} cleared this run</span>${run.mut ? `<span class="cb-mut">${run.mut.name}</span>` : ''}${run.mode === 'rift' ? '<button type="button" data-leave>Leave</button>' : '<button type="button" data-leave>Give up</button>'}`;
     if (run.boxHtml !== box2) { run.boxHtml = box2; runBox.innerHTML = box2; } // redrawing every frame would eat the click on the button
@@ -1005,7 +1044,11 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
   }
   if (typeof addEventListener === 'function') addEventListener('basecity:levelup', levelUp);
 
-  runBox.addEventListener('click', (e) => { if (e.target.closest('[data-leave]') && run) endRun(false, { left: true }); });
+  runBox.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-leave]') || !run) return;
+    const leave = () => { if (run) endRun(false, { left: true }); };
+    if (hooks.askLeave) hooks.askLeave({ mode: run.mode, wave: Math.max(1, run.wave), points: 0 }, leave); else leave(); // the window pauses the fight
+  });
 
   // ---------- what each Glitch does ----------
   function fireOrb(e, dir, goal, speed = 7.5, dmg = e.dmg, life = 2.4) {
@@ -1244,6 +1287,27 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     if (edge !== lowShown) { lowShown = edge; low.style.opacity = String(edge); }
 
     const w = innerWidth, h = innerHeight;
+    { // point at the nearest Glitches that are off screen: the ones a fight is waiting on
+      const far = [];
+      if (!dead && (run || enemies.some((e) => e.aggro))) {
+        for (const e of enemies) {
+          if (e.hp <= 0 || !(e.aggro || e.zone === 'run')) continue;
+          tmp.copy(e.group.position); tmp.y += 0.8;
+          const cs = tmp.clone().applyMatrix4(cam.matrixWorldInverse); // x right, y up, -z ahead
+          tmp.project(cam);
+          if (cs.z < 0 && Math.abs(tmp.x) < 0.94 && Math.abs(tmp.y) < 0.9) continue; // on screen
+          far.push({ d: Math.hypot(e.group.position.x - pos.x, e.group.position.z - pos.z), x: cs.x, y: cs.z });
+        }
+        far.sort((a, b) => a.d - b.d);
+      }
+      aimEls.forEach((el, i) => {
+        const f = far[i];
+        if (!f) { if (!el.hidden) el.hidden = true; return; }
+        const len = Math.hypot(f.x, f.y) || 1, dx = f.x / len, dy = f.y / len; // ahead is up the screen, behind is down
+        el.hidden = false;
+        el.style.transform = `translate(${w / 2 + dx * w * 0.44}px, ${h / 2 + dy * h * 0.4}px) translate(-50%, -50%) rotate(${Math.atan2(dy, dx)}rad)`;
+      });
+    }
     for (const n of nums) {
       if (n.t <= 0) continue;
       n.t -= dt; n.pos.y += n.vy * dt;
@@ -1324,7 +1388,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
   }
 
   return {
-    update, attack, skill, dash, swapWeapon, heal, startNight, enterRift, openGate, endRun,
+    update, attack, skill, dash, swapWeapon, pickWeapon, heal, startNight, enterRift, openGate, endRun,
     holdAttack(on) { holdKey = Boolean(on); },
     setActive(on) {
       active = on;
@@ -1352,6 +1416,8 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     get heat() { return heat; },
     get inRift() { return run?.mode === 'rift'; },
     get running() { return run?.mode || null; },
+    // where the Glitches stand, for the minimap (not in the Rift: its arena is not on the city's map)
+    dots() { return run?.mode === 'rift' ? [] : enemies.filter((e) => e.hp > 0).slice(0, 40).map((e) => [e.group.position.x, e.group.position.z]); },
     get dead() { return dead; },
     get arenaRadius() { return ARENA_R - 0.8; },
     get presenceAct() { return run?.mode === 'rift' ? 3 : (enemies.some((e) => e.aggro) ? 2 : 0); },

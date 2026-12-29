@@ -87,6 +87,8 @@ export const MAX_GEAR_LV = 5;
 
 // Once the gear is maxed, spare silicon, chips and cores go into City Trophies: a star by your name, nothing more.
 // Each one costs more than the last, so there is always something left to work toward.
+// what a tile on the plot is called in one or two words
+const TILE_NAME = { 'chip-rig': 'Chip Rig', turret: 'Turret', wall: 'Wall', billboard: 'Billboard', 'stock-tower': 'Stock Tower', 'x402-booth': 'Booth', 'voxel-tree': 'Tree', 'neon-lamp': 'Lamp' };
 export const RIG_CAP = 240; // chips the rigs hold before you collect, at least: they hold a full day of what they make
 export const DEATH_MAX_LOSS = 20; // Silicon dropped when you go down in the city, at most
 export const trophyCost = (owned = 0) => ({ si: 400 + 150 * owned, chips: 180 + 70 * owned, cores: 8 + 3 * owned });
@@ -1510,7 +1512,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
             return `<button type="button" class="gmp-tile${idx === selectedSlot ? ' on' : ''}${item ? ' filled' : ''}${state.plot.damaged?.[idx] ? ' broken' : ''}" data-pslot="${idx}">
               <small>#${idx + 1}${pl ? ` · Lv.${pl.lv}` : ''}${state.plot.damaged?.[idx] ? ' · BROKEN' : ''}</small>
               ${item ? itemSprite(item.id, 34) : '<span class="mc-empty-dot"></span>'}
-              <b>${esc(item ? item.name.split(' ')[0] : 'Empty')}</b>
+              <b>${esc(item ? TILE_NAME[item.id] || item.name.split(' ')[0] : 'Empty')}</b>
             </button>`;
           }).join('')}</div>
           <div class="gmp-harvest-bar">
