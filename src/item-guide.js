@@ -37,7 +37,7 @@ function buildEntries() {
   add({ id: 'chips', cat: 'resource', name: 'AI Chips', sprite: 'chips', desc: 'Refined silicon. Gear, plot buildings and upgrades all need them.',
     get: ['Refine 10 Silicon into 4 Chips at the Chip Fab.', 'Mini Chip Rigs on your plot make them every hour.', 'Glitches drop them: Wisps and Golems most.'], go: 'fab' });
   add({ id: 'energy', cat: 'resource', name: 'Energy', sprite: 'energy', desc: 'Spent on mining and on the Arc Staff.',
-    get: ['Refills by itself over time.', 'A gm Espresso gives +50 at once.', 'Neon Lamps raise the cap, Tree Groves refill it faster.'] });
+    get: ['Refills by itself over time.', 'Every Glitch you take down gives 4 back.', 'A gm Espresso gives +50 at once: make it in Craft (U).', 'Neon Lamps raise the cap, Tree Groves refill it faster.'] });
   add({ id: 'core', cat: 'resource', name: 'Core', sprite: 'core', desc: 'The rare one. Higher gear levels and City Trophies need Cores.',
     get: ['Elite Glitches and The Rugger always drop them; other Glitches rarely do.', 'Outbreak chests, cleared Rifts and held Night Shifts pay them.', 'Or press 120 Silicon and 40 Chips into one at the Chip Fab.'], go: 'rift' });
 
@@ -56,7 +56,7 @@ function buildEntries() {
     const c = { si: it.costSilicon, chips: it.costChips };
     if (it.cat === 'consumables') {
       add({ id: it.id, cat: 'use', name: it.name, sprite: it.id, desc: it.desc, price: cost(c), si: it.costSilicon, chips: it.costChips,
-        get: [it.id === 'patch-kit' ? 'Made at the Chip Fab, or in the Blueprint Shop.' : 'Made in the Blueprint Shop: open Plot Studio (P), then the shop.'], go: it.id === 'patch-kit' ? 'fab' : 'myplot' });
+        get: ['Made in Craft (U), under Items.'], go: 'fab' });
     } else if (it.cat === 'tools') {
       add({ id: it.id, cat: 'tool', name: it.name, sprite: it.id, desc: it.desc, price: cost(c),
         get: ['Unlocked in the Blueprint Shop: open Plot Studio (P), then the shop.'], go: 'myplot' });

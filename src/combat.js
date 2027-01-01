@@ -70,7 +70,7 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
   let cd = 0, lungeCd = 0, dashT = 0, dashCd = 0, swingT = 0, trauma = 0, hitstop = 0, clock = 0;
   const dashDir = new THREE.Vector2();
   let lunge = null; // { e, lv, spin }: running at a Glitch to hit it
-  let quarryCd = 2, quarryKills = 0, killBatch = 0, killSendT = 0, killAcc = 0, heat = 0, lowShown = -1;
+  let quarryCd = 2, quarryKills = 0, killBatch = 0, killSendT = 0, killAcc = 0, enAcc = 0, heat = 0, lowShown = -1;
   let run = null; // { mode, wave, kills, startedAt, runId, waveT, spawnQueue, boss, between, structures }
   const tmp = new THREE.Vector3();
 
@@ -422,6 +422,8 @@ export function createCombat({ city, scene, cam, hud, world, toast, audio, getPl
     const loot = { silicon: part(irnd(s0, s1) * mult), chips: part(irnd(c0, c1) * mult), cores: e.T.boss ? 3 + (tier - 1) * 2 : e.elite ? 1 : Math.random() < coreP * share ? 1 : 0, xp: part(e.T.xp * (e.elite ? 4 : 1) * share) };
     world.grantLoot(loot);
     world.grantEnergy(KILL_ENERGY * share);
+    enAcc += KILL_ENERGY * share; // show the Energy a kill gives back, in whole numbers
+    if (enAcc >= 1 && prof.energy < prof.maxEnergy) { pop(p.x, 2.05, p.z, `+${Math.floor(enAcc)} Energy`, 'en'); enAcc -= Math.floor(enAcc); } else if (enAcc >= 1) enAcc = 0;
     // a pack counts as one kill: for your stats, the city goal and the run's score
     killAcc += share;
     let counted = 0;

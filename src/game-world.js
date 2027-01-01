@@ -72,18 +72,22 @@ export const SHOP_CATALOG = [
 // Made at the Chip Fab. Weapons and armor go up a level at a time; everything here is bought with what you
 // mine, craft and loot, never with money: nothing that wins fights is for sale.
 export const FAB_RECIPES = [
-  { id: 'chips', name: 'AI Chips ×4', desc: 'Refine raw silicon.', si: 10, chips: 0, cores: 0, sprite: 'chips' },
-  { id: 'patch-kit', name: 'Patch Kit', desc: 'Heals 50 HP (H).', si: 8, chips: 2, cores: 0, sprite: 'patch-kit' },
-  { id: 'core', name: 'Core Forge', desc: 'Press spare silicon and chips into one Core.', si: 120, chips: 40, cores: 0, sprite: 'core' },
-  { id: 'pickaxe', name: 'Pickaxe Edge', desc: 'Sharpen your pickaxe for fighting. Skill: Quake (G).', levels: [null, { si: 30, chips: 12, cores: 1 }, { si: 90, chips: 45, cores: 5 }, { si: 800, chips: 350, cores: 28 }, { si: 3000, chips: 1200, cores: 80 }], sprite: 'pickaxe-2' },
-  { id: 'blaster', name: 'Chip Blaster', desc: 'Shoots from range. 12 shots, then it reloads by itself. Skill: Overcharge (G).', levels: [{ si: 30, chips: 12, cores: 0 }, { si: 60, chips: 30, cores: 2 }, { si: 120, chips: 60, cores: 6 }, { si: 850, chips: 380, cores: 28 }, { si: 3000, chips: 1200, cores: 80 }], sprite: 'blaster' },
-  { id: 'arc', name: 'Arc Staff', desc: 'Lightning that jumps between Glitches. Costs Energy. Skill: Storm (G).', levels: [{ si: 40, chips: 30, cores: 3 }, { si: 80, chips: 60, cores: 6 }, { si: 160, chips: 110, cores: 12 }, { si: 950, chips: 450, cores: 34 }, { si: 3400, chips: 1400, cores: 90 }], sprite: 'arc-staff' },
-  { id: 'armor', name: 'Plate Armor', desc: '+25 max HP each level.', levels: [{ si: 25, chips: 10, cores: 0 }, { si: 60, chips: 25, cores: 3 }, { si: 120, chips: 50, cores: 8 }, { si: 800, chips: 350, cores: 28 }, { si: 3000, chips: 1200, cores: 80 }], sprite: 'armor' },
-  { id: 'trophy', name: 'City Trophy', desc: 'A star by your name on every run card. Looks only. Each one costs more.', trophy: true, sprite: 'core' },
+  { id: 'chips', group: 'mat', name: 'AI Chips ×4', desc: 'Refine raw silicon.', si: 10, chips: 0, cores: 0, sprite: 'chips' },
+  { id: 'patch-kit', group: 'item', item: true, name: 'Patch Kit', desc: 'Heals 50 HP (H).', si: 8, chips: 2, cores: 0, sprite: 'patch-kit' },
+  { id: 'gm-espresso', group: 'item', item: true, name: 'gm Espresso', desc: '+50 Energy and +25% speed for 5 minutes (4).', si: 6, chips: 2, cores: 0, sprite: 'gm-espresso' },
+  { id: 'overclock-core', group: 'item', item: true, name: 'Overclock Core', desc: 'Double damage for 20 seconds, or 2x chips on your next refine (5).', si: 12, chips: 4, cores: 0, sprite: 'overclock-core' },
+  { id: 'warp-beacon', group: 'item', item: true, name: 'Base Warp Beacon', desc: 'Takes you home to your plot (6).', si: 10, chips: 3, cores: 0, sprite: 'warp-beacon' },
+  { id: 'core', group: 'mat', name: 'Core Forge', desc: 'Press spare silicon and chips into one Core.', si: 120, chips: 40, cores: 0, sprite: 'core' },
+  { id: 'pickaxe', group: 'gear', name: 'Pickaxe Edge', desc: 'Sharpen your pickaxe for fighting. Skill: Quake (G).', levels: [null, { si: 30, chips: 12, cores: 1 }, { si: 90, chips: 45, cores: 5 }, { si: 800, chips: 350, cores: 28 }, { si: 3000, chips: 1200, cores: 80 }], sprite: 'pickaxe-2' },
+  { id: 'blaster', group: 'gear', name: 'Chip Blaster', desc: 'Shoots from range. 12 shots, then it reloads by itself. Skill: Overcharge (G).', levels: [{ si: 30, chips: 12, cores: 0 }, { si: 60, chips: 30, cores: 2 }, { si: 120, chips: 60, cores: 6 }, { si: 850, chips: 380, cores: 28 }, { si: 3000, chips: 1200, cores: 80 }], sprite: 'blaster' },
+  { id: 'arc', group: 'gear', name: 'Arc Staff', desc: 'Lightning that jumps between Glitches. Costs Energy. Skill: Storm (G).', levels: [{ si: 40, chips: 30, cores: 3 }, { si: 80, chips: 60, cores: 6 }, { si: 160, chips: 110, cores: 12 }, { si: 950, chips: 450, cores: 34 }, { si: 3400, chips: 1400, cores: 90 }], sprite: 'arc-staff' },
+  { id: 'armor', group: 'gear', name: 'Plate Armor', desc: '+25 max HP each level.', levels: [{ si: 25, chips: 10, cores: 0 }, { si: 60, chips: 25, cores: 3 }, { si: 120, chips: 50, cores: 8 }, { si: 800, chips: 350, cores: 28 }, { si: 3000, chips: 1200, cores: 80 }], sprite: 'armor' },
+  { id: 'trophy', group: 'look', name: 'City Trophy', desc: 'A star by your name on every run card. Looks only. Each one costs more.', trophy: true, sprite: 'core' },
 ];
 // Levels 4 and 5 are where spare silicon goes once the Rift's higher tiers open.
 export const WEAPON_DMG = { pickaxe: [14, 20, 28, 38, 50], blaster: [8, 12, 17, 23, 30], arc: [24, 32, 44, 58, 74] };
 export const MAX_GEAR_LV = 5;
+export const FAB_GROUPS = [['gear', 'Gear'], ['item', 'Items'], ['mat', 'Materials'], ['look', 'Looks']];
 
 // Once the gear is maxed, spare silicon, chips and cores go into City Trophies: a star by your name, nothing more.
 // Each one costs more than the last, so there is always something left to work toward.
@@ -588,42 +592,49 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     return true;
   }
 
-  function craftFab(id) {
+  function craftFab(id, n = 1) {
     const r = FAB_RECIPES.find((x) => x.id === id);
     if (!r) return false;
-    const lvNow = r.id === 'armor' ? state.armorLv : r.levels ? (state.weapons[r.id] || 0) : 0;
-    if (r.levels && lvNow >= r.levels.length) return false;
-    const cost = r.trophy ? trophyCost(state.trophies) : r.levels ? r.levels[lvNow] : r;
-    if (state.silicon < cost.si || state.chips < cost.chips || state.cores < (cost.cores || 0)) return false;
-    state.silicon -= cost.si;
-    state.chips -= cost.chips;
-    state.cores -= cost.cores || 0;
-    let msg = '';
-    if (r.id === 'chips') {
-      const made = state.overclockReady ? 8 : 4;
-      state.overclockReady = false;
-      state.chips += made;
-      msg = `+${made} AI Chips`;
-      if (!state.questsDone.includes('first_shift_craft')) state.questsDone.push('first_shift_craft');
-    } else if (r.id === 'patch-kit') {
-      state.consumables['patch-kit'] = Number(state.consumables['patch-kit'] || 0) + 1;
-      msg = 'Patch Kit ready (H)';
-    } else if (r.id === 'core') {
-      state.cores += 1;
-      msg = '+1 Core';
-    } else if (r.trophy) {
-      state.trophies += 1;
-      msg = `City Trophy ★${state.trophies}`;
-    } else if (r.id === 'armor') {
-      state.armorLv = lvNow + 1;
-      msg = `Plate Armor Lv.${state.armorLv} · ${100 + state.armorLv * 25} max HP`;
-    } else {
-      state.weapons[r.id] = lvNow + 1;
-      // a new weapon stays in your pack until you pick it (R): the pickaxe costs nothing to swing
-      msg = lvNow === 0 && r.id !== 'pickaxe' ? `${r.name} made · press R to take it in hand` : `${r.name} Lv.${lvNow + 1}`;
+    const many = !r.levels && !r.trophy ? Math.max(1, Math.min(10, Math.floor(n) || 1)) : 1;
+    let made = 0, chipsMade = 0, xpGain = 0, msg = '';
+    for (let i = 0; i < many; i++) {
+      const lvNow = r.id === 'armor' ? state.armorLv : r.levels ? (state.weapons[r.id] || 0) : 0;
+      if (r.levels && lvNow >= r.levels.length) break;
+      const cost = r.trophy ? trophyCost(state.trophies) : r.levels ? r.levels[lvNow] : r;
+      if (state.silicon < cost.si || state.chips < cost.chips || state.cores < (cost.cores || 0)) break;
+      state.silicon -= cost.si;
+      state.chips -= cost.chips;
+      state.cores -= cost.cores || 0;
+      if (r.id === 'chips') {
+        const got = state.overclockReady ? 8 : 4;
+        state.overclockReady = false;
+        state.chips += got;
+        chipsMade += got;
+        msg = `+${chipsMade} AI Chips`;
+        if (!state.questsDone.includes('first_shift_craft')) state.questsDone.push('first_shift_craft');
+      } else if (r.item) {
+        if (!state.consumables) state.consumables = {};
+        state.consumables[r.id] = Number(state.consumables[r.id] || 0) + 1;
+        msg = `${r.name}${many > 1 ? ` ×${made + 1}` : ''} · in your pack`;
+      } else if (r.id === 'core') {
+        state.cores += 1;
+        msg = `+${made + 1} Core${made ? 's' : ''}`;
+      } else if (r.trophy) {
+        state.trophies += 1;
+        msg = `City Trophy ★${state.trophies}`;
+      } else if (r.id === 'armor') {
+        state.armorLv = lvNow + 1;
+        msg = `Plate Armor Lv.${state.armorLv} · ${100 + state.armorLv * 25} max HP`;
+      } else {
+        state.weapons[r.id] = lvNow + 1;
+        // a new weapon stays in your pack until you pick it (R): the pickaxe costs nothing to swing
+        msg = lvNow === 0 && r.id !== 'pickaxe' ? `${r.name} made · press R to take it in hand` : `${r.name} Lv.${lvNow + 1}`;
+      }
+      made++;
+      bumpDaily('craft', 1);
+      xpGain += addXp(r.levels ? 40 : 14);
     }
-    bumpDaily('craft', 1);
-    const xpGain = addXp(r.levels ? 40 : 14);
+    if (!made) return false;
     saveState(true);
     toast?.('CHIP FAB', msg, `+${xpGain} XP`);
     onHeal?.(); // armor changes max HP
@@ -860,6 +871,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
 
   // ---------- MODAL 1: USER PROFILE & PORTFOLIO (U) ----------
   let userTab = 'inventory';
+  let fabGroup = 'gear', fabSel = '', fabQty = 1; // the Craft tab: which group, which recipe, how many
   let userBack = null;
   const userWrap = document.createElement('div');
   userWrap.className = 'gm-modal-wrap';
@@ -1074,30 +1086,62 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
     }
 
     if (userTab === 'inventory') {
-      const rows = FAB_RECIPES.map((r) => {
-        const lvNow = r.id === 'armor' ? state.armorLv : r.levels ? (state.weapons[r.id] || 0) : null;
-        const cost = r.trophy ? trophyCost(state.trophies) : r.levels ? r.levels[lvNow] : r;
-        const maxed = r.levels && lvNow >= r.levels.length;
-        const can = !maxed && state.silicon >= cost.si && state.chips >= cost.chips && state.cores >= (cost.cores || 0);
-        const label = r.levels ? (maxed ? 'MAX LEVEL' : lvNow ? `Upgrade to Lv.${lvNow + 1}` : 'Make it') : r.id === 'chips' ? (state.overclockReady ? 'Refine ×2 (Overclock)' : 'Refine') : 'Make one';
-        const have = r.trophy ? (state.trophies ? ` · ★${state.trophies}` : '') : r.id === 'patch-kit' ? ` · you have ${state.consumables['patch-kit'] || 0}` : r.levels && lvNow ? ` · Lv.${lvNow}` : '';
-        return `<div class="gm-poi-card fab-row">
-          <div class="gm-poi-top">${itemSprite(r.sprite, 38)}<div><b>${esc(r.name)}<small style="color:#ffc83d;margin-left:6px">${have}</small></b><small>${esc(r.desc)}</small></div></div>
-          <div class="gm-poi-acts">
-            ${maxed ? '' : `<span class="fab-cost">${cost.si} Si · ${cost.chips} Chips${cost.cores ? ` · ${cost.cores} Core` : ''}</span>`}
-            <button type="button" class="gm-poi-open" data-fab="${r.id}" ${can ? '' : 'disabled'}>${label}</button>
-          </div>
-        </div>`;
-      }).join('');
+      const lvOf = (r) => (r.id === 'armor' ? state.armorLv : r.levels ? (state.weapons[r.id] || 0) : null);
+      const costOf = (r) => (r.trophy ? trophyCost(state.trophies) : r.levels ? r.levels[lvOf(r)] : r);
+      const maxedOf = (r) => Boolean(r.levels && lvOf(r) >= r.levels.length);
+      const shortOf = (c, q = 1) => ({ si: Math.max(0, c.si * q - state.silicon), chips: Math.max(0, c.chips * q - state.chips), cores: Math.max(0, (c.cores || 0) * q - state.cores) });
+      const canOf = (r) => { if (maxedOf(r)) return false; const m = shortOf(costOf(r)); return !m.si && !m.chips && !m.cores; };
+      const list = FAB_RECIPES.filter((r) => r.group === fabGroup);
+      if (!list.some((r) => r.id === fabSel)) fabSel = list[0]?.id || '';
+      const r = list.find((x) => x.id === fabSel);
+      const haveOf = (x) => (x.trophy ? (state.trophies ? `★${state.trophies}` : '') : x.item ? `×${state.consumables?.[x.id] || 0}` : x.levels ? (lvOf(x) ? `Lv.${lvOf(x)}` : 'Not made') : '');
+      const rows = list.map((x) => `<button type="button" class="fab2-row${x.id === fabSel ? ' on' : ''}" data-fab-sel="${x.id}">
+          ${itemSprite(x.sprite, 34)}<span><b>${esc(x.name)}</b><small>${haveOf(x)}</small></span>
+          <i class="fab2-dot ${maxedOf(x) ? 'max' : canOf(x) ? 'ok' : 'no'}">${maxedOf(x) ? 'Max' : canOf(x) ? 'Enough' : 'Missing'}</i>
+        </button>`).join('');
+      let detail = '';
+      if (r) {
+        const lv = lvOf(r), maxed = maxedOf(r), cost = maxed ? null : costOf(r);
+        const stackable = !r.levels && !r.trophy;
+        const afford = cost ? Math.min(cost.si ? Math.floor(state.silicon / cost.si) : 99, cost.chips ? Math.floor(state.chips / cost.chips) : 99, cost.cores ? Math.floor(state.cores / cost.cores) : 99) : 0;
+        fabQty = stackable ? Math.max(1, Math.min(fabQty, Math.max(1, Math.min(10, afford)))) : 1;
+        const miss = cost ? shortOf(cost, fabQty) : { si: 0, chips: 0, cores: 0 };
+        const can = Boolean(cost) && !miss.si && !miss.chips && !miss.cores;
+        const stat = (l) => (WEAPON_DMG[r.id] ? `${WEAPON_DMG[r.id][l - 1]} damage` : `${100 + l * 25} max HP`);
+        const step = !r.levels ? '' : maxed ? `<div class="fab2-step"><span>Lv.${lv}</span><b>${stat(lv)}</b><em>Max level</em></div>`
+          : `<div class="fab2-step"><span>${lv ? `Lv.${lv}` : 'Not made'}</span><b>${lv ? stat(lv) : '—'}</b><i>→</i><span>Lv.${lv + 1}</span><b class="up">${stat(lv + 1)}</b></div>`;
+        const mat = (name, sprite, need, have, short) => (need ? `<div class="fab2-mat${short ? ' no' : ''}">${itemSprite(sprite, 22)}<span>${name}</span><b>${Math.min(have, need).toLocaleString('en-US')} / ${need.toLocaleString('en-US')}</b><em>${short ? `Missing ${short.toLocaleString('en-US')}` : 'Enough'}</em></div>` : '');
+        const price = cost ? [cost.si ? `${cost.si * fabQty} Si` : '', cost.chips ? `${cost.chips * fabQty} Chips` : '', cost.cores ? `${cost.cores * fabQty} Core${cost.cores * fabQty > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ') : '';
+        const verb = r.levels ? (lv ? `Upgrade to Lv.${lv + 1}` : 'Make it') : r.id === 'chips' ? (state.overclockReady ? 'Refine ×2 (Overclock)' : 'Refine') : fabQty > 1 ? `Make ${fabQty}` : 'Make one';
+        const btn = maxed ? '<button type="button" class="fab2-go" disabled>MAX LEVEL</button>'
+          : can ? `<button type="button" class="fab2-go" data-fab="${r.id}"><b>${verb}</b><small>${price}</small></button>`
+          : miss.si ? `<button type="button" class="fab2-go alt" data-fab-go="quarry"><b>Go mine Silicon</b><small>Missing ${miss.si.toLocaleString('en-US')} Si</small></button>`
+          : miss.chips ? `<button type="button" class="fab2-go alt" data-fab-jump="chips"><b>Refine Chips first</b><small>Missing ${miss.chips.toLocaleString('en-US')} Chips</small></button>`
+          : `<button type="button" class="fab2-go alt" data-fab-go="rift"><b>Get Cores in the Rift</b><small>Missing ${miss.cores} Core${miss.cores > 1 ? 's' : ''}</small></button>`;
+        detail = `
+          <div class="fab2-top">${itemSprite(r.sprite, 60)}<div><b>${esc(r.name)}</b><small>${esc(r.desc)}</small>${r.item ? `<em>You have ${state.consumables?.[r.id] || 0}</em>` : ''}</div></div>
+          ${step}
+          ${cost ? `<div class="fab2-mats"><h5>Needs</h5>
+            ${mat('Silicon', 'silicon', cost.si * fabQty, state.silicon, miss.si)}
+            ${mat('Chips', 'chips', cost.chips * fabQty, state.chips, miss.chips)}
+            ${mat('Cores', 'core', (cost.cores || 0) * fabQty, state.cores, miss.cores)}
+          </div>` : ''}
+          ${stackable && afford > 1 ? `<div class="fab2-qty"><span>How many</span><button type="button" data-fab-qty="-1" ${fabQty <= 1 ? 'disabled' : ''} aria-label="One less">−</button><b>${fabQty}</b><button type="button" data-fab-qty="1" ${fabQty >= Math.min(10, afford) ? 'disabled' : ''} aria-label="One more">+</button></div>` : ''}
+          ${btn}
+          ${cost?.cores ? '<p class="gmu-muted fab2-note">Cores drop from Glitches, from rich veins in the quarry, and from the Core Forge.</p>' : ''}`;
+      }
       body.innerHTML = `
         <div class="mc-bal-bar" style="margin-bottom:10px">
           <span class="mc-bal-chip">${itemSprite('silicon', 20)}<b>${state.silicon}</b> Si</span>
           <span class="mc-bal-chip">${itemSprite('chips', 20)}<b>${state.chips}</b> Chips</span>
           <span class="mc-bal-chip">${itemSprite('core', 20)}<b>${state.cores}</b> Cores</span>
         </div>
-        <p class="gmu-muted" style="margin:0 0 8px">Cores drop from Glitches, from rich veins in the quarry, and from the Core Forge.</p>
-        <div class="gm-poi-list">${rows}</div>
-        <h4 class="fab-h">FIGHT COLOURS <small>the glow of your slash, bolts and dash · looks only</small></h4>
+        <div class="fab2-tabs">${FAB_GROUPS.map(([id, name]) => `<button type="button" class="b10-sec-pill${id === fabGroup ? ' on' : ''}" data-fab-group="${id}">${name}</button>`).join('')}</div>
+        <div class="fab2">
+          <div class="fab2-list">${rows}</div>
+          <div class="fab2-detail">${detail}</div>
+        </div>
+        ${fabGroup !== 'look' ? '' : `<h4 class="fab-h">FIGHT COLOURS <small>the glow of your slash, bolts and dash · looks only</small></h4>
         <div class="fab-skins">${FX_SKINS.map((k) => {
           const own = state.skins.includes(k.id), on = state.skin === k.id;
           const can = own || (k.cup ? false : k.usd ? CONFIG.showMint : state.silicon >= k.si && state.cores >= k.cores);
@@ -1107,8 +1151,18 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
             <small>${on ? 'In use' : own ? 'Use' : k.cup ? 'Rift Cup top 10' : k.usd ? `$${k.usd} in $BASECITY` : `${k.si} Si${k.cores ? ` · ${k.cores} Cores` : ''}`}</small></button>`;
         }).join('')}</div>
         <p class="gmu-muted fab-pay" id="fab-pay" ${payNote ? '' : 'hidden'}>${payNote}</p>
-        <div class="fab-wallets" id="fab-wallets" hidden></div>`;
-      body.querySelectorAll('[data-fab]').forEach((btn) => { btn.onclick = () => { if (craftFab(btn.dataset.fab)) renderUserModal(); }; });
+        <div class="fab-wallets" id="fab-wallets" hidden></div>`}`;
+      body.querySelectorAll('[data-fab-group]').forEach((b) => { b.onclick = () => { fabGroup = b.dataset.fabGroup; fabSel = ''; fabQty = 1; renderUserModal(); }; });
+      body.querySelectorAll('[data-fab-sel]').forEach((b) => { b.onclick = () => { fabSel = b.dataset.fabSel; fabQty = 1; renderUserModal(); }; });
+      body.querySelectorAll('[data-fab-qty]').forEach((b) => { b.onclick = () => { fabQty += Number(b.dataset.fabQty); renderUserModal(); }; });
+      body.querySelectorAll('[data-fab]').forEach((btn) => { btn.onclick = () => { if (craftFab(btn.dataset.fab, fabQty)) { fabQty = 1; renderUserModal(); } }; });
+      body.querySelector('[data-fab-jump]')?.addEventListener('click', () => { fabGroup = 'mat'; fabSel = 'chips'; fabQty = 1; renderUserModal(); });
+      body.querySelector('[data-fab-go]')?.addEventListener('click', (e) => {
+        const node = GAME_NODES.find((n) => n.id === e.currentTarget.dataset.fabGo);
+        if (!node) return;
+        userBack = null; userWrap.hidden = true;
+        onTravelTo?.(node.enter[0], node.enter[1], node.full);
+      });
       body.querySelectorAll('[data-skin]').forEach((btn) => {
         btn.onclick = () => {
           const k = FX_SKINS.find((x) => x.id === btn.dataset.skin);
@@ -1396,6 +1450,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
   let selectedSlot = 4;
   let plotBuildCat = 'buildings';
   let plotHint = ''; // which balance chip is explained: 'si' | 'chips' | 'score'
+  let plotAskDemolish = false; // Demolish asks once before it takes a building down
   let plotBack = null;
   const plotWrap = document.createElement('div');
   plotWrap.className = 'gm-modal-wrap';
@@ -1454,7 +1509,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
 
     const ready = pendingRigChips();
     const PLAIN = {
-      'chip-rig': 'Makes Chips by itself, even while you are away. Come back and press Harvest.',
+      'chip-rig': 'Makes Chips by itself, even while you are away. Come back and press Collect.',
       billboard: 'Shows your plot name in the city.',
       turret: 'Shoots the Glitches that attack your plot in a Night Shift.',
       wall: 'Glitches stop to break it first, so your turrets get more time.',
@@ -1483,6 +1538,13 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
       return { si: acc.si + Math.ceil((it?.buildSi || 8) / 2), chips: acc.chips + Math.ceil((it?.buildChips || 2) / 2) };
     }, { si: 0, chips: 0 });
     const canFix = broken.length && state.silicon >= fixCost.si && state.chips >= fixCost.chips;
+    const TRIPLE = /(\d+)\s*\/\s*(\d+)\s*\/\s*(\d+)/g;
+    const effAt = (it, lv) => {
+      const base = [it.effect, String(it.desc || '').replace(/\s*\(Max \d+\)/, '')].find((t) => t && /\d+\s*\/\s*\d+\s*\/\s*\d+/.test(t));
+      return base ? base.replace(TRIPLE, (_, a, b, c) => [a, b, c][lv - 1]) : '';
+    };
+    const nowEff = currentItem ? effAt(currentItem, curPlacement.lv) : '';
+    const nextEff = currentItem && nextLv ? effAt(currentItem, nextLv) : '';
 
     body.innerHTML = `
       <div class="gmp-name-row gmp-name-top">
@@ -1496,13 +1558,16 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
         <button type="button" class="mc-bal-chip gmp-ask${plotHint === 'score' ? ' on' : ''}" data-phint="score" title="What Plot Score is">${itemSprite('poi-plot', 20)}<b>Plot Score ${plotBuffs.plotScore}</b> <i>?</i></button>
         ${plotBuffs.labels.slice(0, 3).map((l) => `<span class="gmu-buff-pill" title="A bonus from what stands on your plot">${esc(l)}</span>`).join('')}
       </div>
-      <div class="gmp-home">
-        <span><b>YOUR PLOT IS YOUR BASE.</b> It stands in the city, east of the Founder, marked MY PLOT on the map. What you build here works for you while you play: Chip Rigs make Chips, towers raise what you mine and earn, turrets hold it in a Night Shift. A stronger plot means better gear and a deeper Rift.</span>
-        <button type="button" class="gm-poi-go" id="gmp-go-home">Go to my plot (GPS)</button>
+      <div class="gmp-strip">
+        ${broken.length ? `<div class="gmp-act bad"><span><b>${broken.length} broken</b><small>They give nothing until repaired</small></span>
+          <button type="button" class="gm-poi-open" id="gmp-repair" ${canFix ? '' : 'disabled'}>${canFix ? `Repair all · ${fixCost.si} Si · ${fixCost.chips} Chips` : `Repair needs ${need(fixCost.si, fixCost.chips)}`}</button></div>` : ''}
+        ${plotBuffs.rigChipsHr > 0 ? `<div class="gmp-act${ready > 0 ? ' good' : ''}"><span><b>${ready > 0 ? `+${ready} Chips ready` : 'Chip Rigs are working'}</b><small>${ready > 0 ? 'Made by your Chip Rigs' : `Next Chip in about ${Math.max(1, Math.ceil(60 / plotBuffs.rigChipsHr))} min`}</small></span>
+          <button type="button" class="gm-poi-open" id="gmp-harvest" ${ready > 0 ? '' : 'disabled'}>${ready > 0 ? `Collect +${ready}` : 'Nothing yet'}</button></div>`
+          : `<div class="gmp-act"><span><b>${countOnPlot('chip-rig') ? 'Your Chip Rigs are broken' : 'No Chip Rig yet'}</b><small>${countOnPlot('chip-rig') ? 'Repair them and they make Chips again' : 'Build one and it makes Chips while you are away'}</small></span></div>`}
+        <div class="gmp-act"><span><b>Your plot is your base</b><small>East of the Founder, marked MY PLOT on the map</small></span>
+          <button type="button" class="gm-poi-go" id="gmp-go-home">Go to my plot</button></div>
       </div>
       ${hint ? `<div class="gmp-hint"><span><b>${hint[0]}.</b> ${hint[1]}</span>${hint[2] ? `<button type="button" class="gm-poi-go" data-pgo="${hint[2]}">${hint[3]}</button>` : ''}</div>` : ''}
-      ${broken.length ? `<div class="gmp-broken"><b>${broken.length} structure${broken.length > 1 ? 's' : ''} broken in the Night Shift.</b> Broken buildings give nothing until repaired.
-        <button type="button" class="gm-poi-open" id="gmp-repair" ${canFix ? '' : 'disabled'}>Repair all (${fixCost.si} Si · ${fixCost.chips} Chips)</button></div>` : ''}
       <div class="gmp-grid-layout">
         <div class="gmp-left">
           <div class="gmu-box-h"><b>YOUR PLOT · 9 TILES</b><span>${Object.keys(state.plot.placements).length}/9 built</span></div>
@@ -1510,18 +1575,11 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
             const pl = normPlacement(state.plot.placements[idx]);
             const item = pl ? SHOP_CATALOG.find((x) => x.id === pl.id) : null;
             return `<button type="button" class="gmp-tile${idx === selectedSlot ? ' on' : ''}${item ? ' filled' : ''}${state.plot.damaged?.[idx] ? ' broken' : ''}" data-pslot="${idx}">
-              <small>#${idx + 1}${pl ? ` · Lv.${pl.lv}` : ''}${state.plot.damaged?.[idx] ? ' · BROKEN' : ''}</small>
+              <small>#${idx + 1}${pl ? ` · Lv.${pl.lv}` : ''}</small>${state.plot.damaged?.[idx] ? '<em class="gmp-bad">Broken</em>' : ''}
               ${item ? itemSprite(item.id, 34) : '<span class="mc-empty-dot"></span>'}
               <b>${esc(item ? TILE_NAME[item.id] || item.name.split(' ')[0] : 'Empty')}</b>
             </button>`;
           }).join('')}</div>
-          <div class="gmp-harvest-bar">
-            ${plotBuffs.rigChipsHr > 0
-              ? `<span>Chip Rigs: <b>+${ready} Chips</b> ready${ready > 0 ? '' : ` · next one in about ${Math.max(1, Math.ceil(60 / plotBuffs.rigChipsHr))} min`}</span>`
-              : countOnPlot('chip-rig') ? '<span>Your Chip Rigs are broken. Repair them and they make Chips again.</span>'
-              : '<span>Build a Mini Chip Rig and it makes Chips for you to harvest here.</span>'}
-            ${plotBuffs.rigChipsHr > 0 ? `<button type="button" class="gm-poi-open" id="gmp-harvest" ${ready > 0 ? '' : 'disabled'}>${ready > 0 ? `Harvest +${ready}` : 'Nothing yet'}</button>` : ''}
-          </div>
         </div>
         <div class="gmp-right">
           ${currentItem ? `<div class="gmu-box" style="margin-bottom:8px">
@@ -1529,13 +1587,17 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
               ${itemSprite(currentItem.id, 40)}
               <div class="gms-meta">
                 <div class="gms-head"><b>Tile #${selectedSlot + 1}: ${esc(currentItem.name)}</b><span>Lv.${curPlacement.lv} / 3</span></div>
-                <p style="margin:0;font-size:12px;color:#2ee87a">${esc(currentItem.effect || currentItem.desc)}</p>
+                <p style="margin:0;font-size:12px;color:#2ee87a">${esc(nowEff || currentItem.effect || currentItem.desc)}</p>
               </div>
             </div>
+            ${state.plot.damaged?.[selectedSlot] ? '<p class="gmp-badline">Broken in the Night Shift. It gives nothing until you repair it.</p>' : ''}
+            ${nextLv && nextEff ? `<div class="gmp-cmp"><div><small>Now · Lv.${curPlacement.lv}</small><b>${esc(nowEff)}</b></div><i>→</i><div class="up"><small>After · Lv.${nextLv}</small><b>${esc(nextEff)}</b></div></div>` : ''}
             <div class="gm-poi-acts" style="margin-top:8px">
-              ${nextLv ? `<button type="button" class="gm-poi-open" id="gmp-upgrade" ${canUpgrade ? '' : 'disabled'}>${canUpgrade ? `Upgrade to Lv.${nextLv} (${upgCost.si} Si · ${upgCost.chips} Chips)` : `Lv.${nextLv} needs ${need(upgCost.si, upgCost.chips)}`}</button>` : '<button type="button" class="gm-poi-open" disabled>MAX LEVEL (Lv.3)</button>'}
-              <button type="button" class="gm-poi-go" id="gmp-clear-tile">Demolish</button>
+              ${nextLv ? `<button type="button" class="gm-poi-open" id="gmp-upgrade" ${canUpgrade ? '' : 'disabled'}>${canUpgrade ? `Upgrade to Lv.${nextLv} · ${upgCost.si} Si · ${upgCost.chips} Chips` : `Lv.${nextLv} needs ${need(upgCost.si, upgCost.chips)}`}</button>` : '<button type="button" class="gm-poi-open" disabled>MAX LEVEL (Lv.3)</button>'}
             </div>
+            ${plotAskDemolish
+              ? `<div class="gmp-ask-del"><span>Demolish ${esc(TILE_NAME[currentItem.id] || currentItem.name)}? Nothing is paid back.</span><button type="button" id="gmp-clear-tile">Yes, demolish</button><button type="button" id="gmp-keep-tile">Keep it</button></div>`
+              : '<button type="button" class="gmp-del" id="gmp-ask-del">Demolish</button>'}
           </div>` : `<div class="gmu-muted" style="margin-bottom:8px">Tile #${selectedSlot + 1} is <b>empty</b>. Pick something below to build on it.</div>`}
           <div class="gm-map-filters" style="margin-top:0">
             <button type="button" class="b10-sec-pill${plotBuildCat === 'buildings' ? ' on' : ''}" data-pcat="buildings">Buildings</button>
@@ -1560,7 +1622,7 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
       </div>`;
 
     body.querySelectorAll('[data-pslot]').forEach((b) => {
-      b.onclick = () => { selectedSlot = Number(b.dataset.pslot); renderPlotStudio(); };
+      b.onclick = () => { selectedSlot = Number(b.dataset.pslot); plotAskDemolish = false; renderPlotStudio(); };
     });
     body.querySelectorAll('[data-pcat]').forEach((b) => {
       b.onclick = () => { plotBuildCat = b.dataset.pcat; renderPlotStudio(); };
@@ -1598,7 +1660,10 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
       toast?.('PLOT REPAIRED', `${broken.length} structure${broken.length > 1 ? 's' : ''} back online`, 'Buffs and rigs are working again');
       renderPlotStudio();
     });
+    body.querySelector('#gmp-ask-del')?.addEventListener('click', () => { plotAskDemolish = true; renderPlotStudio(); });
+    body.querySelector('#gmp-keep-tile')?.addEventListener('click', () => { plotAskDemolish = false; renderPlotStudio(); });
     body.querySelector('#gmp-clear-tile')?.addEventListener('click', () => {
+      plotAskDemolish = false;
       delete state.plot.placements[selectedSlot];
       if (state.plot.damaged) delete state.plot.damaged[selectedSlot];
       saveState();
@@ -1666,10 +1731,10 @@ export function createGameWorld({ city, toast, getWallet, getBlocky, getCitizenT
   function openPlotStudio(onBack = null) {
     if (getRunning?.()) { toast?.('FINISH THE FIGHT', 'You can build when the shift is over', ''); return; }
     plotBack = typeof onBack === 'function' ? onBack : null;
+    plotAskDemolish = false;
     plotWrap.querySelector('#gmp-back').hidden = !plotBack;
     plotWrap.hidden = false;
-    showInsideEffect('PERSONAL LAND PLOT · BUILD STUDIO', '#ffc83d');
-    renderPlotStudio();
+    renderPlotStudio(); // the window has its own title: no "inside" banner over it
   }
 
   // ---------- MODAL 4: BASE DAILY NEWSSTAND (N) ----------

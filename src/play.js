@@ -456,7 +456,14 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
         <span class="qt-tog">${trackerCollapsed ? 'Show ▾' : 'Hide ▴'}</span>
       </div>
       <div class="qt-xp"><i style="width:${p.pct}%"></i></div>
-      ${trackerCollapsed ? '' : `<div class="qt-list"><em class="qt-cap">TODAY'S CONTRACTS · tap one to see how</em>${p.dailies.map((m) => {
+      ${trackerCollapsed ? (() => {
+        const open = p.dailies.filter((m) => !m.claimed);
+        const m = open.find((d) => d.ready) || open.sort((x, y) => y.cur / y.target - x.cur / x.target)[0];
+        if (!m) return '<div class="qt-one done"><span>All contracts done today</span></div>';
+        const more = open.length - 1;
+        return `<div class="qt-one${m.ready ? ' ready' : ''}"><span>${esc(m.title)}</span>${m.ready ? `<button type="button" class="qt-claim" data-qt-claim="${esc(m.id)}">Claim reward</button>` : `<small>${m.cur}/${m.target}</small>`}</div>
+          ${more > 0 ? `<button type="button" class="qt-all qt-more" data-qt-toggle="1">${more} more task${more > 1 ? 's' : ''} ▾</button>` : ''}`;
+      })() : `<div class="qt-list"><em class="qt-cap">TODAY'S CONTRACTS · tap one to see how</em>${p.dailies.map((m) => {
         if (m.claimed) return `<div class="qt-row done"><span>${esc(m.title)}</span><small>DONE</small></div>`;
         if (m.ready) return `<div class="qt-row ready"><span>${esc(m.title)}</span><button type="button" class="qt-claim" data-qt-claim="${esc(m.id)}">Claim reward</button></div>`;
         const open = trackerHow === m.id, go = contractGo(m.id);
@@ -911,6 +918,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       </div>
       <nav class="lp-seg" id="gm-tasks-tabs" aria-label="Tasks">
         <button type="button" class="lp-seg-btn" data-ttab="season">Season</button>
+        <button type="button" class="lp-seg-btn" data-ttab="crew">Crew</button>
         <button type="button" class="lp-seg-btn" data-ttab="shift">City missions</button>
         <button type="button" class="lp-seg-btn" data-ttab="board">Earn USDC</button>
       </nav>
@@ -1114,8 +1122,9 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     tasksWrap.querySelectorAll('[data-ttab]').forEach((b) => b.classList.toggle('on', b.dataset.ttab === tasksTab));
     tasksWrap.querySelector('.td-title').innerHTML = tasksTab === 'board' ? '<b>TASK BOARD</b><span>Do a task, get paid in USDC on Base</span>'
       : tasksTab === 'season' ? '<b>SEASON 1 · GLITCH WINTER</b><span>Your best 3 runs each day count. Crews add up.</span>'
+      : tasksTab === 'crew' ? '<b>CREWS</b><span>Your points also count for your crew</span>'
       : '<b>CITY MISSIONS</b><span>First Shift and daily city contracts</span>';
-    if (tasksTab === 'season') { renderSeason(); return; }
+    if (tasksTab === 'season' || tasksTab === 'crew') { renderSeason(); return; }
     if (tasksTab === 'board') {
       tasksWrap.querySelector('#gm-tasks-body').replaceChildren(taskBoard.el);
       taskBoard.show();
@@ -1185,10 +1194,10 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     if (!season.cached) body.innerHTML = '<p class="gmu-muted">Loading the season board…</p>';
     let v;
     try { v = await season.view(force); } catch (e) {
-      if (tasksTab === 'season') body.innerHTML = `<p class="gmu-muted">${esc(e.message)}</p>`;
+      if (tasksTab === 'season' || tasksTab === 'crew') body.innerHTML = `<p class="gmu-muted">${esc(e.message)}</p>`;
       return;
     }
-    if (tasksTab !== 'season' || tasksWrap.hidden) return;
+    if ((tasksTab !== 'season' && tasksTab !== 'crew') || tasksWrap.hidden) return;
     if (v.me && v.me.crew !== undefined && v.me.crew !== myCrew) setCrew(v.me.crew);
     const gs = goalStage(v.goal.cleared);
     const pct = Math.min(100, Math.round((v.goal.cleared / gs.target) * 100));
@@ -1203,59 +1212,79 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     const cup = v.cup, cupNow = v.season.now;
     const cupDay = (t) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
     const cupClock = !cup ? '' : cup.phase === 'soon' ? `Starts in ${fmtLeft(cup.startsAt - cupNow)}` : cup.phase === 'live' ? `Ends in ${fmtLeft(Math.max(0, cup.endsAt - cupNow))}` : 'Final result';
-    const cupHtml = !cup ? '' : `
-      <section class="ss-goal ss-cup${cup.phase === 'live' ? ' live' : ''}">
-        <div><b>${esc(cup.name.toUpperCase())} · ${cupDay(cup.startsAt)} – ${cupDay(cup.endsAt)} (UTC)</b><span>${cupClock}${cup.me ? ` · you: ${cup.me.rank ? `#${cup.me.rank} · ` : ''}${cup.me.points.toLocaleString()} pts` : ''}</span></div>
-        <small>One week, Rift only. The season points your Rift runs add while the cup is on are your cup score: your best 3 runs each day count, on any tier. The top ${cup.top} win the Cup Champion fight colour, and the top ${cup.podium} carry a cup mark on the season board. Prizes are looks only.</small>
-        ${cup.players.length ? `<div class="ss-cup-list">${cup.players.slice(0, cup.top).map((p) => `<div class="ss-row${p.you ? ' you' : ''}"><i>${p.rank}</i><b>${esc(p.name)}${p.crew ? ` <em>[${esc(p.crew)}]</em>` : ''}</b><span>${p.points.toLocaleString()}</span></div>`).join('')}</div>` : `<small class="ss-mut">${cup.phase === 'soon' ? 'The board opens when the cup starts. Warm up in the Rift: opening a higher tier now means more points then.' : cup.phase === 'live' ? 'Nobody has scored yet. Be first: enter the Rift.' : 'Nobody scored in this cup.'}</small>`}
-      </section>`;
-    body.innerHTML = `${cupHtml}
-      <section class="ss-goal">
-        <div><b>CITY GOAL TODAY</b><span>${v.goal.cleared.toLocaleString()} / ${gs.target.toLocaleString()} Glitches cleared by everyone</span></div>
-        <div class="ss-meter"><i style="width:${pct}%"></i></div>
-        <small>${gs.stage ? `Stage ${gs.stage} reached: +${Math.round((gs.bonus - 1) * 100)}% silicon and loot for everyone today.${gs.next ? ` Next stage at ${gs.next.at.toLocaleString()}: +${Math.round((gs.next.bonus - 1) * 100)}%.` : ''}` : 'Reach it together and everyone gets +25% silicon and loot for the rest of the day. Then the city can push on to +35% and +50%.'}</small>
-      </section>
-      <section class="ss-goal ss-raid">
-        <div><b>CITY RAID THIS WEEK · ${esc(v.raid.name.toUpperCase())} LV.${v.raid.level || 1}</b><span>${v.raid.hp.toLocaleString()} / ${v.raid.max.toLocaleString()} HP · one health bar for the whole city</span></div>
-        <div class="ss-meter raid"><i style="width:${100 - raidPct}%"></i></div>
-        <small>Every point anyone scores in a Rift or a Night Shift is damage. ${v.raid.cleared ? `It has fallen ${v.raid.cleared} time${v.raid.cleared > 1 ? 's' : ''} this week and came back stronger. ` : ''}You dealt ${myDmg.toLocaleString()}. Each time it falls you get a share for every ${RAID_SHARE.toLocaleString()} damage you dealt: ${v.raid.reward.silicon} Si · ${v.raid.reward.chips} Chips · ${v.raid.reward.cores} Cores.</small>
-        <small class="ss-mut"><b>Rift mutation this week · ${esc(v.mutation.name)}:</b> ${esc(v.mutation.desc)}, from Tier 2 up. Your Rift tier: ${world.riftTier}.</small>
-      </section>
-      <section class="ss-me">
-        ${v.me ? `<div><b>${esc(v.me.name)}</b>${v.me.crew ? ` <em>[${esc(v.me.crew)}]</em>` : ''}<span>Rank ${v.me.rank || '—'} · ${v.me.points.toLocaleString()} pts · today ${v.me.todayCounted.toLocaleString()} (best 3 of ${v.me.runsToday ?? v.me.today.length})</span></div>`
-          : `<div><b>Not on the board yet</b><span>${signed ? 'Play a Rift or a Night Shift: your best 3 runs each day count.' : 'Sign in with X to put your runs on the board. You can still play and help the city goal.'}</span></div>`}
-        ${world.account && !session && !gamePass() ? '<button class="btn primary" type="button" id="ss-sign">Sign in to count my runs</button>' : ''}
-        <span class="ss-left">Ends in ${fmtLeft(Math.max(0, left))}</span>
-      </section>
-      <div class="ss-cols">
-        <section><h4>PLAYERS</h4>${v.players.length ? v.players.slice(0, 20).map((p) => `<div class="ss-row${p.you ? ' you' : ''}"><i>${p.rank}</i><b>${esc(p.name)}${p.crew ? ` <em>[${esc(p.crew)}]</em>` : ''}${p.cup ? ` <u class="ss-cupmark" title="Rift Cup, place ${p.cup}">CUP #${p.cup}</u>` : ''}</b><span>${p.points.toLocaleString()}</span></div>`).join('') : '<p class="gmu-muted">Nobody yet. Be first: enter the Rift.</p>'}</section>
-        <section><h4>CREWS THIS WEEK</h4>${v.crewsWeek.length ? v.crewsWeek.slice(0, 5).map((c) => `<div class="ss-row${c.tag === myCrew ? ' you' : ''}"><i>${c.rank}</i><b>[${esc(c.tag)}] ${esc(c.name)}</b><span>${c.points.toLocaleString()}</span></div>`).join('') : '<p class="gmu-muted">No crew has scored this week yet.</p>'}
-          <h4 style="margin-top:10px">CREWS · SEASON</h4>${v.crews.length ? v.crews.slice(0, 10).map((c) => `<div class="ss-row${c.tag === myCrew ? ' you' : ''}"><i>${c.rank}</i><b>[${esc(c.tag)}] ${esc(c.name)}</b><span>${c.points.toLocaleString()}</span></div>`).join('') : '<p class="gmu-muted">No crews yet. Start one below.</p>'}
-          <form class="ss-crew" id="ss-crew">
-            <input name="tag" maxlength="5" placeholder="TAG" value="${esc(myCrew)}" autocomplete="off" />
-            <input name="name" maxlength="18" placeholder="Crew name (new crews)" autocomplete="off" />
-            <button class="btn primary" type="submit">${myCrew ? 'Switch' : 'Join or start'}</button>
-            ${myCrew ? '<button class="btn" type="button" id="ss-leave">Leave</button>' : ''}
-          </form>
-          <small class="gmu-muted">Your points also count for your crew from the moment you join.</small>
-          ${myCrew ? `<div class="ss-invite"><a class="btn primary" href="${inviteShare}" target="_blank" rel="noopener">Invite on X</a><button class="btn" type="button" id="ss-copy">Copy invite link</button></div>` : ''}
+    // each event is one line; opening it shows the rules
+    const ev = (cls, title, line, pctNow, inner, open = false) => `
+      <details class="ss-ev ${cls}"${open ? ' open' : ''}>
+        <summary><b>${title}</b><span>${line}</span>${pctNow == null ? '' : `<i class="ss-meter"><i style="width:${pctNow}%"></i></i>`}<u>Details</u></summary>
+        <div class="ss-ev-body">${inner}</div>
+      </details>`;
+    const cupHtml = !cup ? '' : ev(`ss-cup${cup.phase === 'live' ? ' live' : ''}`, esc(cup.name.toUpperCase()),
+      `${cupClock}${cup.me ? ` · you: ${cup.me.rank ? `#${cup.me.rank} · ` : ''}${cup.me.points.toLocaleString()} pts` : ''}`, null, `
+        <small>${cupDay(cup.startsAt)} – ${cupDay(cup.endsAt)} (UTC). One week, Rift only. The season points your Rift runs add while the cup is on are your cup score: your best 3 runs each day count, on any tier. The top ${cup.top} win the Cup Champion fight colour, and the top ${cup.podium} carry a cup mark on the season board. Prizes are looks only.</small>
+        ${cup.players.length ? `<div class="ss-cup-list">${cup.players.slice(0, cup.top).map((p) => `<div class="ss-row${p.you ? ' you' : ''}"><i>${p.rank}</i><b>${esc(p.name)}${p.crew ? ` <em>[${esc(p.crew)}]</em>` : ''}</b><span>${p.points.toLocaleString()}</span></div>`).join('')}</div>` : `<small class="ss-mut">${cup.phase === 'soon' ? 'The board opens when the cup starts. Warm up in the Rift: opening a higher tier now means more points then.' : cup.phase === 'live' ? 'Nobody has scored yet. Be first: enter the Rift.' : 'Nobody scored in this cup.'}</small>`}`);
+    // how far the next place up is
+    const above = v.me?.rank > 1 ? v.players.find((p) => p.rank === v.me.rank - 1) : null;
+    const last = v.players[Math.min(19, v.players.length - 1)];
+    const gap = !v.me ? '' : v.me.rank === 1 ? 'You lead the city'
+      : above ? `${(above.points - v.me.points + 1).toLocaleString()} pts to pass #${above.rank}`
+      : last && last.points >= v.me.points ? `${(last.points - v.me.points + 1).toLocaleString()} pts to reach the top ${last.rank}` : 'Play a run to get on the board';
+    const crewRow = (c) => `<div class="ss-row${c.tag === myCrew ? ' you' : ''}"><i>${c.rank}</i><b>[${esc(c.tag)}] ${esc(c.name)}</b><span>${c.points.toLocaleString()}</span></div>`;
+    if (tasksTab === 'crew') {
+      const mine = myCrew ? [...v.crewsWeek, ...v.crews].find((c) => c.tag === myCrew) : null;
+      body.innerHTML = `
+        <section class="ss-top">
+          <div class="ss-rank"><small>YOUR CREW</small><b>${myCrew ? `[${esc(myCrew)}]` : '—'}</b></div>
+          <div class="ss-pts"><b>${myCrew ? esc(mine?.name || 'Your crew') : 'You are not in a crew'}</b><span>${myCrew ? 'Your points count for your crew from the moment you join.' : 'Join one with its tag, or start your own below.'}</span></div>
+          ${myCrew ? `<a class="btn primary" href="${inviteShare}" target="_blank" rel="noopener">Invite on X</a>` : ''}
         </section>
-      </div>
-      <section><h4>LATELY IN THE CITY</h4>${v.feed.length ? v.feed.slice(0, 8).map((f) => `<div class="ss-feed">${esc(f.name)}${f.crew ? ` [${esc(f.crew)}]` : ''} ${f.boss ? `took down The Rugger${f.tier > 1 ? ` on Tier ${f.tier}` : ''}` : `cleared a ${f.mode === 'rift' ? 'Rift run' : 'Night Shift'}`} · ${f.points.toLocaleString()} pts</div>`).join('') : '<p class="gmu-muted">Big runs show up here.</p>'}</section>
-      <div class="ss-acts">
-        <button class="btn primary" type="button" data-go="rift">Go to the Rift</button>
-        <button class="btn" type="button" data-go="beacon">Go to my Night Shift beacon</button>
-        <button class="btn" type="button" id="ss-refresh">Refresh</button>
-      </div>`;
+        <form class="ss-crew" id="ss-crew">
+          <input name="tag" maxlength="5" placeholder="TAG" value="${esc(myCrew)}" autocomplete="off" />
+          <input name="name" maxlength="18" placeholder="Crew name (new crews)" autocomplete="off" />
+          <button class="btn primary" type="submit">${myCrew ? 'Switch' : 'Join or start'}</button>
+          ${myCrew ? '<button class="btn" type="button" id="ss-leave">Leave</button>' : ''}
+          ${myCrew ? '<button class="btn" type="button" id="ss-copy">Copy invite link</button>' : ''}
+        </form>
+        <div class="ss-cols">
+          <section><h4>CREWS THIS WEEK</h4>${v.crewsWeek.length ? v.crewsWeek.slice(0, 10).map(crewRow).join('') : '<p class="gmu-muted">No crew has scored this week yet.</p>'}</section>
+          <section><h4>CREWS · SEASON</h4>${v.crews.length ? v.crews.slice(0, 10).map(crewRow).join('') : '<p class="gmu-muted">No crews yet. Start one above.</p>'}</section>
+        </div>`;
+    } else {
+      body.innerHTML = `
+        <section class="ss-top">
+          <div class="ss-rank"><small>YOUR RANK</small><b>${v.me?.rank ? `#${v.me.rank}` : '—'}</b></div>
+          ${v.me ? `<div class="ss-pts"><b>${v.me.points.toLocaleString()} pts</b><span>${gap}</span><small>${esc(v.me.name)}${v.me.crew ? ` [${esc(v.me.crew)}]` : ''} · today ${v.me.todayCounted.toLocaleString()} (best 3 of ${v.me.runsToday ?? v.me.today.length}) · ends in ${fmtLeft(Math.max(0, left))}</small></div>`
+            : `<div class="ss-pts"><b>Not on the board yet</b><span>${signed ? 'Play a Rift or a Night Shift: your best 3 runs each day count.' : 'Sign in with X to put your runs on the board. You can still play and help the city goal.'}</span><small>Ends in ${fmtLeft(Math.max(0, left))}</small></div>`}
+          <div class="ss-top-acts">
+            ${world.account && !session && !gamePass() ? '<button class="btn" type="button" id="ss-sign">Sign in to count my runs</button>' : ''}
+            <button class="btn primary" type="button" data-go="rift">Enter the Rift</button>
+          </div>
+        </section>
+        ${cupHtml}
+        ${ev('', 'CITY GOAL TODAY', `${v.goal.cleared.toLocaleString()} / ${gs.target.toLocaleString()} Glitches`, pct,
+          `<small>Cleared by everyone, together. ${gs.stage ? `Stage ${gs.stage} reached: +${Math.round((gs.bonus - 1) * 100)}% silicon and loot for everyone today.${gs.next ? ` Next stage at ${gs.next.at.toLocaleString()}: +${Math.round((gs.next.bonus - 1) * 100)}%.` : ''}` : 'Reach it together and everyone gets +25% silicon and loot for the rest of the day. Then the city can push on to +35% and +50%.'}</small>`)}
+        ${ev('ss-raid', `CITY RAID · ${esc(v.raid.name.toUpperCase())} LV.${v.raid.level || 1}`, `${v.raid.hp.toLocaleString()} / ${v.raid.max.toLocaleString()} HP`, 100 - raidPct,
+          `<small>One health bar for the whole city. Every point anyone scores in a Rift or a Night Shift is damage. ${v.raid.cleared ? `It has fallen ${v.raid.cleared} time${v.raid.cleared > 1 ? 's' : ''} this week and came back stronger. ` : ''}You dealt ${myDmg.toLocaleString()}. Each time it falls you get a share for every ${RAID_SHARE.toLocaleString()} damage you dealt: ${v.raid.reward.silicon} Si · ${v.raid.reward.chips} Chips · ${v.raid.reward.cores} Cores.</small>
+          <small class="ss-mut"><b>Rift mutation this week · ${esc(v.mutation.name)}:</b> ${esc(v.mutation.desc)}, from Tier 2 up. Your Rift tier: ${world.riftTier}.</small>`)}
+        <div class="ss-cols">
+          <section><h4>PLAYERS</h4>${v.players.length ? v.players.slice(0, 20).map((p) => `<div class="ss-row${p.you ? ' you' : ''}"><i>${p.rank}</i><b>${esc(p.name)}${p.crew ? ` <em>[${esc(p.crew)}]</em>` : ''}${p.cup ? ` <u class="ss-cupmark" title="Rift Cup, place ${p.cup}">CUP #${p.cup}</u>` : ''}</b><span>${p.points.toLocaleString()}</span></div>`).join('') : '<p class="gmu-muted">Nobody yet. Be first: enter the Rift.</p>'}</section>
+          <section><h4>LATELY IN THE CITY</h4>${v.feed.length ? v.feed.slice(0, 8).map((f) => `<div class="ss-feed">${esc(f.name)}${f.crew ? ` [${esc(f.crew)}]` : ''} ${f.boss ? `took down The Rugger${f.tier > 1 ? ` on Tier ${f.tier}` : ''}` : `cleared a ${f.mode === 'rift' ? 'Rift run' : 'Night Shift'}`} · ${f.points.toLocaleString()} pts</div>`).join('') : '<p class="gmu-muted">Big runs show up here.</p>'}</section>
+        </div>
+        <div class="ss-acts">
+          <button class="btn" type="button" data-go="beacon">Go to my Night Shift beacon</button>
+          <button class="btn" type="button" data-ttab="crew">Crews</button>
+          <button class="btn" type="button" id="ss-refresh">Refresh</button>
+        </div>`;
+    }
     body.querySelector('#ss-sign')?.addEventListener('click', async () => { await world.getSessionToken(true); renderSeason(true); });
-    body.querySelector('#ss-refresh').onclick = () => renderSeason(true);
+    body.querySelector('#ss-refresh')?.addEventListener('click', () => renderSeason(true));
     body.querySelector('#ss-copy')?.addEventListener('click', () => { navigator.clipboard?.writeText(invite).then(() => toast?.('CREW', 'Invite link copied', invite)).catch(() => toast?.('CREW', invite, '')); });
     // came in through a crew invite: the tag is waiting in the form
     const invited = (() => { try { return localStorage.getItem('basecity:crewInvite') || ''; } catch { return ''; } })();
-    if (invited && !myCrew) { const inp = body.querySelector('#ss-crew [name="tag"]'); if (inp) { inp.value = invited; toast?.('CREW INVITE', `You were invited to [${invited}]`, 'Press Join on the Season tab'); } }
+    if (invited && !myCrew) { const inp = body.querySelector('#ss-crew [name="tag"]'); if (inp) { inp.value = invited; toast?.('CREW INVITE', `You were invited to [${invited}]`, 'Press Join on the Crew tab'); } }
     body.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => { const n = GAME_NODES.find((x) => x.id === b.dataset.go); tasksWrap.hidden = true; if (n) navigateTo(n.enter[0], n.enter[1], n.full); }; });
     const msg = (t) => toast?.('CREW', t, '');
-    body.querySelector('#ss-crew').onsubmit = async (e) => {
+    const crewForm = body.querySelector('#ss-crew');
+    if (crewForm) crewForm.onsubmit = async (e) => {
       e.preventDefault();
       const f = new FormData(e.currentTarget);
       if (!season.signedIn) { onConnectWallet?.(); return; }
@@ -1471,7 +1500,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
   runCard.addEventListener('click', (e) => { if (e.target === runCard) runCard.hidden = true; });
 
   function openTasks(tab = 'season') {
-    tasksTab = ['shift', 'board', 'season'].includes(tab) ? tab : 'season';
+    tasksTab = ['shift', 'board', 'season', 'crew'].includes(tab) ? tab : 'season';
     renderTasksModal();
     tasksWrap.hidden = false;
     tasksWrap.querySelectorAll('.td, .gm-tasks-body').forEach((el) => { el.scrollTop = 0; });
@@ -2141,6 +2170,22 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     }
   });
 
+  // Desktop: the E bubble follows its object on screen. Phones keep it above the pad.
+  let promptAnchor = null;
+  const promptV = v3();
+  function placePrompt() {
+    if (!promptEl || !deskHud) return;
+    if (promptEl.hidden || !promptAnchor) { if (promptEl.classList.contains('anchored')) { promptEl.classList.remove('anchored'); promptEl.style.left = ''; promptEl.style.top = ''; } return; }
+    promptV.set(promptAnchor.x, 2.5, promptAnchor.z).project(cam);
+    const w = innerWidth, h = innerHeight;
+    if (promptV.z > 1) { promptEl.classList.remove('anchored'); promptEl.style.left = ''; promptEl.style.top = ''; return; } // behind the camera: back to its place above the bar
+    const x = Math.max(150, Math.min(w - 150, (promptV.x * 0.5 + 0.5) * w));
+    const y = Math.max(120, Math.min(h - 240, (-promptV.y * 0.5 + 0.5) * h));
+    promptEl.classList.add('anchored');
+    promptEl.style.left = `${Math.round(x)}px`;
+    promptEl.style.top = `${Math.round(y)}px`;
+  }
+
   function checkNearby() {
     const s = sim?.();
     if (!s?.standing) { nearLot = null; return; }
@@ -2152,20 +2197,35 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
     }
     if (bestNode) best = { type: 'game-node', node: bestNode, name: bestNode.full };
     nearLot = best;
-    let actionLabel = '', promptKey = 'E';
+    // the bubble has four states: ready (E), waiting (a countdown), blocked (F clears the way), and far (name and distance, no key)
+    let actionLabel = '', promptKey = 'E', promptState = 'ready', anchorNode = null;
     if (nearLot) {
       const nodeCd = world.getCooldownRemaining(nearLot.node.kind);
       actionLabel = nodeCd > 0 ? `${nearLot.node.actionLbl} (Ready in ${world.fmtCooldown(nodeCd)})` : `${nearLot.node.actionLbl} · ${nearLot.node.full}`;
+      if (nodeCd > 0) promptState = 'wait';
       // Glitches on you stop the drill: say so here, with the key that fixes it, instead of a button that does nothing
       const blocked = nearLot.node.kind === 'mine-silicon' && !combat.inRift ? combat.block() : null;
-      if (blocked) { actionLabel = `${blocked}: clear them, then mine`; promptKey = 'F'; }
+      if (blocked) { actionLabel = `${blocked}: clear them, then mine`; promptKey = 'F'; promptState = 'blocked'; }
+      anchorNode = nearLot.node;
+    } else if (deskHud && !combat.running && mode === 'walk') {
+      let far = null, farD = 13;
+      for (const n of GAME_NODES) { const d = Math.hypot(pos.x - n.enter[0], pos.z - n.enter[1]); if (d < farD) { farD = d; far = n; } }
+      if (far) { actionLabel = `${far.full} · ${Math.round(farD)} m`; promptKey = ''; promptState = 'far'; anchorNode = far; }
     }
+    // the bubble sits on the thing it is about: a little past where you stand, toward the building
+    if (anchorNode) {
+      const cx = anchorNode.lot[0] * PITCH, cz = anchorNode.lot[1] * PITCH;
+      const dx = cx - anchorNode.enter[0], dz = cz - anchorNode.enter[1], dl = Math.hypot(dx, dz) || 1, k = Math.min(2.6, dl) / dl;
+      promptAnchor = { x: anchorNode.enter[0] + dx * k, z: anchorNode.enter[1] + dz * k };
+    } else promptAnchor = null;
     if (promptEl) {
-      if (nearLot && !modalOpen()) {
+      if (anchorNode && !modalOpen()) {
         if (promptEl.dataset.label !== actionLabel) {
           promptEl.dataset.label = actionLabel;
-          promptEl.innerHTML = `<i class="key-hint"><kbd>${promptKey}</kbd></i><span>${esc(actionLabel)}</span>`;
-          promptEl.classList.toggle('blocked', promptKey !== 'E');
+          promptEl.innerHTML = `${promptKey ? `<i class="key-hint"><kbd>${promptKey}</kbd></i>` : ''}<span>${esc(actionLabel)}</span>`;
+          promptEl.classList.toggle('blocked', promptState === 'blocked');
+          promptEl.classList.toggle('wait', promptState === 'wait');
+          promptEl.classList.toggle('far', promptState === 'far');
         }
         promptEl.hidden = false;
       } else {
@@ -2501,6 +2561,7 @@ export function createPlayMode({ scene, renderer, city, controls, street, sim, c
       nearAcc = 0;
       checkNearby();
     }
+    placePrompt();
     mapAcc += dt;
     if (mapAcc >= 0.1) {
       mapAcc = 0;
